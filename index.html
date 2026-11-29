@@ -1926,7 +1926,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 94;
+  const APP_VERSION = 95;
   const VAPID_PUBLIC_KEY = "BNnGsjDW3cyau4EW33SrgCXHa6RQEXaDkRkwE2X0hepKwBvGQSAQmgIvKEOQsh3nDcdVj9Fe18e_nkpyvMAB_WI";
   const MAX_VIDEO_MSGS = 30;
   const VIDEO_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -12017,10 +12017,12 @@ ${getHonorificRule(myRole)}
       let title = "IWC 시계";
       let body = "알람시간입니다.";
       let icon = "./icon_ko.png";
+      let badge = "./badge_ko.png";
 
       if (otherRole === "vi") {
         title = "Anh & Em";
         icon = "./icon_vi.png";
+        badge = "./badge_vi.png";
         if (kind === "call") body = "📹 Cuộc gọi video đến!";
         else if (kind === "photo") body = "📷 Hình ảnh mới";
         else if (kind === "video") body = "🎬 Video mới";
@@ -12037,6 +12039,8 @@ ${getHonorificRule(myRole)}
             title,
             body,
             icon,
+            badge,
+            role: otherRole,
             kind,
             vibrate: target.vibrate !== false,
             url: "./"
@@ -12069,6 +12073,8 @@ ${getHonorificRule(myRole)}
         title: isKo ? "IWC 시계" : "Anh & Em",
         body: isKo ? "알람시간입니다." : "💬 Tin nhắn mới (Test)",
         icon: isKo ? "./icon_ko.png" : "./icon_vi.png",
+        badge: isKo ? "./badge_ko.png" : "./badge_vi.png",
+        role: myRole,
         kind: "msg",
         vibrate: pushVibrate,
         url: "./"

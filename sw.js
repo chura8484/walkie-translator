@@ -41,14 +41,16 @@ self.addEventListener("push", (event) => {
 
   const title = data.title || "IWC 시계";
   const body = data.body || "알람시간입니다.";
-  const icon = data.icon || "./icon_ko.png";
+  const isVi = (data.role === "vi") || (typeof data.icon === "string" && data.icon.includes("icon_vi"));
+  const icon = data.icon || (isVi ? "./icon_vi.png" : "./icon_ko.png");
+  const badge = data.badge || (isVi ? "./badge_vi.png" : "./badge_ko.png");
   const kind = data.kind || "msg";
   const useVibrate = data.vibrate !== false;
 
   const options = {
     body,
     icon,
-    badge: icon,
+    badge,
     tag: kind === "call" ? "wt-call" : "wt-msg",
     renotify: true,
     requireInteraction: kind === "call",
