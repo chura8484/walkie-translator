@@ -1925,7 +1925,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 92;
+  const APP_VERSION = 93;
   const VAPID_PUBLIC_KEY = "BNnGsjDW3cyau4EW33SrgCXHa6RQEXaDkRkwE2X0hepKwBvGQSAQmgIvKEOQsh3nDcdVj9Fe18e_nkpyvMAB_WI";
   const MAX_VIDEO_MSGS = 30;
   const VIDEO_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -11839,6 +11839,7 @@ ${getHonorificRule(myRole)}
   }
 
   function updatePushSettingsUI() {
+    try {
     const isKo = (myRole === "ko");
     const lblPush = document.getElementById("settingPushLabel");
     const lblTime = document.getElementById("settingPushTimeLabel");
@@ -11869,6 +11870,7 @@ ${getHonorificRule(myRole)}
     if (relayBox) relayBox.classList.toggle("hidden", !isKo);
     if (relayInp && !relayInp.value) relayInp.value = pushRelayUrl || roomState.pushRelayUrl || "";
     if (relayBtn) relayBtn.textContent = isKo ? "저장" : "Lưu";
+    } catch {}
   }
 
   async function savePushRelayUrl() {
@@ -11991,9 +11993,13 @@ ${getHonorificRule(myRole)}
   }
 
   function canPushCallPartner() {
-    const relay = (pushRelayUrl || roomState.pushRelayUrl || "").trim();
-    const otherSub = roomState.pushSubs?.[getOtherRole()];
-    return Boolean(relay && otherSub && otherSub.enabled && otherSub.subscription && otherSub.subscription.endpoint);
+    try {
+      const relay = (pushRelayUrl || roomState.pushRelayUrl || "").trim();
+      const otherSub = roomState.pushSubs?.[getOtherRole()];
+      return Boolean(relay && otherSub && otherSub.enabled && otherSub.subscription && otherSub.subscription.endpoint);
+    } catch {
+      return false;
+    }
   }
 
   async function sendPushToPartner(kind = "msg") {
