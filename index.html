@@ -1814,6 +1814,7 @@
           <button id="pushVibBtn" onclick="togglePushVibrate()">ON</button>
         </div>
       </div>
+      <button id="pushTestBtn" class="setting-full-btn" onclick="scheduleTestPushToMe()">🧪 30초 후 테스트 알림</button>
     </div>
     <div id="pushRelayBox" class="push-relay-row">
       <input id="pushRelayInput" type="url" placeholder="https://...workers.dev" />
@@ -1925,7 +1926,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 93;
+  const APP_VERSION = 94;
   const VAPID_PUBLIC_KEY = "BNnGsjDW3cyau4EW33SrgCXHa6RQEXaDkRkwE2X0hepKwBvGQSAQmgIvKEOQsh3nDcdVj9Fe18e_nkpyvMAB_WI";
   const MAX_VIDEO_MSGS = 30;
   const VIDEO_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -11870,6 +11871,8 @@ ${getHonorificRule(myRole)}
     if (relayBox) relayBox.classList.toggle("hidden", !isKo);
     if (relayInp && !relayInp.value) relayInp.value = pushRelayUrl || roomState.pushRelayUrl || "";
     if (relayBtn) relayBtn.textContent = isKo ? "저장" : "Lưu";
+    const testBtn = document.getElementById("pushTestBtn");
+    if (testBtn) testBtn.textContent = isKo ? "🧪 30초 후 테스트 알림" : "🧪 Thử thông báo sau 30s";
     } catch {}
   }
 
@@ -12041,6 +12044,61 @@ ${getHonorificRule(myRole)}
         })
       }).catch(() => {});
     } catch {}
+  }
+
+  async function scheduleTestPushToMe() {
+    try {
+      const relay = (pushRelayUrl || roomState.pushRelayUrl || "").trim();
+      if (!relay) {
+        alert(myRole === "ko" ? "먼저 아래에 푸시 중계 서버 주소를 입력하고 저장해 주세요." : "Chưa có máy chủ thông báo.");
+        return;
+      }
+      if (!pushEnabled) {
+        alert(myRole === "ko" ? "먼저 푸시 알림을 ON으로 켜주세요." : "Vui lòng bật thông báo trước.");
+        return;
+      }
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        alert(myRole === "ko" ? "푸시 구독 정보가 없습니다. 푸시 알림을 OFF했다가 다시 ON 해주세요." : "Chưa đăng ký thông báo.");
+        return;
+      }
+
+      const isKo = (myRole === "ko");
+      const payload = {
+        title: isKo ? "IWC 시계" : "Anh & Em",
+        body: isKo ? "알람시간입니다." : "💬 Tin nhắn mới (Test)",
+        icon: isKo ? "./icon_ko.png" : "./icon_vi.png",
+        kind: "msg",
+        vibrate: pushVibrate,
+        url: "./"
+      };
+
+      const swTarget = navigator.serviceWorker.controller || reg.active;
+      if (swTarget) {
+        swTarget.postMessage({
+          type: "SCHEDULE_TEST_PUSH",
+          delayMs: 30000,
+          relay,
+          subscription: sub.toJSON(),
+          payload
+        });
+      } else {
+        setTimeout(() => {
+          fetch(relay, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ subscription: sub.toJSON(), urgency: "high", payload })
+          }).catch(() => {});
+        }, 30000);
+      }
+
+      alert(isKo
+        ? "30초 뒤에 테스트 알림이 발송됩니다.\n지금 앱을 닫거나 화면을 꺼두고 기다려 보세요!"
+        : "Thông báo thử sẽ gửi sau 30 giây. Hãy tắt màn hình hoặc đóng ứng dụng để kiểm tra!");
+    } catch (err) {
+      alert("테스트 알림 실패: " + (err && err.message ? err.message : ""));
+    }
   }
 
   updatePushSettingsUI();

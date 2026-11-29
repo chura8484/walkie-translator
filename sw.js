@@ -10,6 +10,27 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(fetch(event.request));
 });
 
+self.addEventListener("message", (event) => {
+  const msg = event.data;
+  if (!msg || msg.type !== "SCHEDULE_TEST_PUSH") return;
+  const delayMs = Math.max(1000, Number(msg.delayMs || 30000));
+  const relay = msg.relay;
+  const bodyStr = JSON.stringify({
+    subscription: msg.subscription,
+    urgency: "high",
+    payload: msg.payload
+  });
+  event.waitUntil(
+    new Promise((resolve) => setTimeout(resolve, delayMs))
+      .then(() => fetch(relay, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: bodyStr
+      }))
+      .catch(() => {})
+  );
+});
+
 self.addEventListener("push", (event) => {
   let data = {};
   try {
