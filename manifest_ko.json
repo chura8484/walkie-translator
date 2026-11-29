@@ -1,6 +1,6 @@
 {
-  "name": "ㅤ",
-  "short_name": "ㅤ",
+  "name": "IWC 시계",
+  "short_name": "IWC 시계",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -11,7 +11,7 @@
       "src": "./icon_ko.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any"
+      "purpose": "any maskable"
     }
   ]
 }

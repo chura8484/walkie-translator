@@ -21,7 +21,7 @@
         if (m) m.setAttribute("href", "./manifest_ko.json");
         var a = document.getElementById("appleTouchIcon");
         if (a) a.setAttribute("href", "./icon_ko.png");
-        document.title = "\u3164";
+        document.title = "IWC 시계";
       }
       if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
@@ -151,6 +151,12 @@
     }
     .setting-btns button.active { background: #0078ff; color: #fff; border-color: #0078ff; }
     .setting-full-btn { width: 100%; text-align: center; padding: 8px; }
+    .push-settings-box { display: flex; flex-direction: column; gap: 7px; padding-top: 8px; border-top: 1px solid var(--border); }
+    .push-time-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 12px; color: var(--text-sub); }
+    .push-time-row input[type="time"] { width: 88px; padding: 4px 5px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-size: 11.5px; }
+    .push-relay-row { display: flex; gap: 4px; }
+    .push-relay-row input { flex: 1; min-width: 0; padding: 5px 7px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-size: 11px; }
+    .push-relay-row button { padding: 5px 8px; border-radius: 6px; border: 1px solid var(--border); background: #0078ff; color: #fff; font-size: 11px; font-weight: bold; cursor: pointer; white-space: nowrap; }
 
     #installGuideModal {
       position: fixed;
@@ -1788,6 +1794,32 @@
   <button id="mediaGalleryBtn" class="setting-full-btn" onclick="openMediaGalleryModal()">🖼️ 사진/영상 모아보기</button>
   <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">📊 모델 순위 / 앱 정보</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
+  <div class="push-settings-box">
+    <div class="setting-row">
+      <span id="settingPushLabel">🔔 푸시 알림</span>
+      <div class="setting-btns">
+        <button id="pushToggleBtn" onclick="togglePushEnabled()">OFF</button>
+      </div>
+    </div>
+    <div id="pushDetailRows" class="hidden" style="display:flex;flex-direction:column;gap:6px;">
+      <div class="push-time-row">
+        <span id="settingPushTimeLabel">⏰ 시간</span>
+        <input id="pushStartTime" type="time" value="08:00" onchange="savePushTimePrefs()" />
+        <span>~</span>
+        <input id="pushEndTime" type="time" value="22:00" onchange="savePushTimePrefs()" />
+      </div>
+      <div class="setting-row">
+        <span id="settingPushVibLabel">📳 진동</span>
+        <div class="setting-btns">
+          <button id="pushVibBtn" onclick="togglePushVibrate()">ON</button>
+        </div>
+      </div>
+    </div>
+    <div id="pushRelayBox" class="push-relay-row">
+      <input id="pushRelayInput" type="url" placeholder="https://...workers.dev" />
+      <button id="pushRelaySaveBtn" onclick="savePushRelayUrl()">저장</button>
+    </div>
+  </div>
   <div id="settingLangRow" class="setting-row">
     <span id="settingLangLabel">언어</span>
     <div class="setting-btns">
@@ -1893,7 +1925,8 @@
 </footer>
 
 <script>
-  const APP_VERSION = 91;
+  const APP_VERSION = 92;
+  const VAPID_PUBLIC_KEY = "BNnGsjDW3cyau4EW33SrgCXHa6RQEXaDkRkwE2X0hepKwBvGQSAQmgIvKEOQsh3nDcdVj9Fe18e_nkpyvMAB_WI";
   const MAX_VIDEO_MSGS = 30;
   const VIDEO_TTL_MS = 7 * 24 * 60 * 60 * 1000;
   const VIDEO_RECORD_MAX_SEC = 60;
@@ -2557,13 +2590,13 @@
 
   function setupPwaMetaAndManifest() {
     const isKoApp = (systemRole === "ko" && myRole === "ko");
-    const appTitle = isKoApp ? "\u3164" : "Anh & Em";
+    const appTitle = isKoApp ? "IWC 시계" : "Anh & Em";
     document.title = appTitle;
 
     const appleTitleMeta = document.querySelector('meta[name="apple-mobile-web-app-title"]');
-    if (appleTitleMeta) appleTitleMeta.setAttribute("content", isKoApp ? "\u3164" : "Anh & Em");
+    if (appleTitleMeta) appleTitleMeta.setAttribute("content", isKoApp ? "IWC 시계" : "Anh & Em");
     const ogTitleMeta = document.querySelector('meta[property="og:title"]');
-    if (ogTitleMeta) ogTitleMeta.setAttribute("content", isKoApp ? "\u3164" : "Anh & Em");
+    if (ogTitleMeta) ogTitleMeta.setAttribute("content", isKoApp ? "IWC 시계" : "Anh & Em");
 
     generatedAppIconUrl = isKoApp ? generateAnalogClockIcon() : generateDesignAIcon();
     const bannerIcon = document.getElementById("installBannerIcon");
@@ -3383,7 +3416,9 @@
     typing: {},
     diagnostics: {},
     readReceipt: {},
-    callMeta: null
+    callMeta: null,
+    pushSubs: {},
+    pushRelayUrl: ""
   };
   let lastRenderSig = "";
 
@@ -3715,6 +3750,7 @@
     applyThemeAndFont();
     updatePartnerClock();
     updatePwaInstallUI();
+    if (typeof updatePushSettingsUI === "function") updatePushSettingsUI();
 
     if (inAppName) {
       inAppBanner.textContent = `${text.inAppWarn} (${inAppName})`;
@@ -5137,7 +5173,7 @@
     const isPartnerTyping = online && (Date.now() - otherTypingTs < 4500);
     typingIndicator.classList.toggle("hidden", !isPartnerTyping);
 
-    videoCallBtn.disabled = (callState !== "idle") || (!online && systemRole !== "ko");
+    videoCallBtn.disabled = (callState !== "idle") || (!online && !canPushCallPartner() && systemRole !== "ko");
 
     const diag = roomState.diagnostics?.[getOtherRole()];
     if (online && diag && diag.code && (Date.now() - (diag.ts || 0)) < 120000) {
@@ -5882,6 +5918,7 @@ ${getHonorificRule(msgLang)}
       const syncTs = Date.now();
       loadedMsgSyncTs = syncTs;
       await saveMessagesToDb(updatedMessages, syncTs, { upsertMsg: newMsg, throwOnFail: true });
+      sendPushToPartner("photo");
     } catch (err) {
       roomState.messages = (roomState.messages || []).filter(m => m.ts !== msgTs);
       lastRenderSig = "";
@@ -7065,6 +7102,7 @@ Quy tắc:
     const syncTs = Date.now();
     loadedMsgSyncTs = syncTs;
     await saveMessagesToDb(updatedMessages, syncTs, { upsertMsg: newMsg });
+    sendPushToPartner("video");
 
     if (!inCallNow && !videoQueuePaused) {
       processNextVideoJob();
@@ -8800,6 +8838,13 @@ ${getHonorificRule(myRole)}
           roomState.diagnostics = data.diagnostics || {};
           roomState.readReceipt = data.readReceipt || {};
           roomState.callMeta = data.callMeta || null;
+          roomState.pushSubs = data.pushSubs || {};
+          if (data.pushRelayUrl && data.pushRelayUrl !== roomState.pushRelayUrl) {
+            roomState.pushRelayUrl = data.pushRelayUrl;
+            localStorage.setItem("wt_push_relay_url", data.pushRelayUrl);
+            const relayInp = document.getElementById("pushRelayInput");
+            if (relayInp && document.activeElement !== relayInp) relayInp.value = data.pushRelayUrl;
+          }
 
           handleIncomingEmojiBurst(data.emojiBurst);
           handleIncomingDoodleBurst(data.doodleBurst);
@@ -9020,7 +9065,7 @@ ${getHonorificRule(myRole)}
     abortActiveManualRecording();
     prepareLiveAudioContext();
     if (inAppName) alert(t().inAppVideoAlert);
-    if (!isPartnerOnline()) {
+    if (!isPartnerOnline() && !canPushCallPartner()) {
       if (systemRole === "ko") {
         await startSoloVideoTest();
       } else {
@@ -9082,6 +9127,7 @@ ${getHonorificRule(myRole)}
           callId: activeCallId
         }
       });
+      sendPushToPartner("call");
       isStartingCall = false;
     } catch (err) {
       isStartingCall = false;
@@ -9185,7 +9231,7 @@ ${getHonorificRule(myRole)}
     if (meta.status === "ringing" && meta.caller === myRole) {
       if (callState === "outgoing" && !isStartingCall) {
         const timedOut = (Date.now() - (activeCallId || meta.callId || 0)) >= 45000;
-        if (!partnerOnline || timedOut) {
+        if ((!partnerOnline && !canPushCallPartner()) || timedOut) {
           cleanupVideoCall(true);
         }
       }
@@ -11630,6 +11676,7 @@ ${getHonorificRule(myRole)}
         throwOnFail: true
       });
       await finishTurnLock({ lastMsgTs: syncTs });
+      sendPushToPartner("msg");
 
       if (callState === "idle") {
         uploadAudioToFirebase(msgTs, base64Audio, cleanMime);
@@ -11751,6 +11798,7 @@ ${getHonorificRule(myRole)}
       const syncTs = Date.now();
       try {
         await saveMessagesToDb(updatedMessages, syncTs, { upsertMsg: newMsg, throwOnFail: true });
+        sendPushToPartner("msg");
       } catch (saveErr) {
         roomState.messages = (roomState.messages || []).filter(m => m.ts !== msgTs);
         lastRenderSig = "";
@@ -11768,6 +11816,226 @@ ${getHonorificRule(myRole)}
       setProcessingStage("idle");
     }
   }
+
+  /* ================= 진짜 백그라운드 푸시 알림 (Cloudflare Workers 중계) ================= */
+
+  let pushEnabled = localStorage.getItem("wt_push_enabled") === "1";
+  let pushStartTime = localStorage.getItem("wt_push_start") || "08:00";
+  let pushEndTime = localStorage.getItem("wt_push_end") || "22:00";
+  let pushVibrate = localStorage.getItem("wt_push_vibrate") !== "0";
+  let pushRelayUrl = localStorage.getItem("wt_push_relay_url") || "";
+
+  function urlBase64ToUint8Array(base64String) {
+    const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+    const rawData = window.atob(base64);
+    const outputArray = new Uint8Array(rawData.length);
+    for (let i = 0; i < rawData.length; ++i) {
+      outputArray[i] = rawData.charCodeAt(i);
+    }
+    return outputArray;
+  }
+
+  function updatePushSettingsUI() {
+    const isKo = (myRole === "ko");
+    const lblPush = document.getElementById("settingPushLabel");
+    const lblTime = document.getElementById("settingPushTimeLabel");
+    const lblVib = document.getElementById("settingPushVibLabel");
+    const btnToggle = document.getElementById("pushToggleBtn");
+    const btnVib = document.getElementById("pushVibBtn");
+    const detailRows = document.getElementById("pushDetailRows");
+    const inpStart = document.getElementById("pushStartTime");
+    const inpEnd = document.getElementById("pushEndTime");
+    const relayBox = document.getElementById("pushRelayBox");
+    const relayInp = document.getElementById("pushRelayInput");
+    const relayBtn = document.getElementById("pushRelaySaveBtn");
+
+    if (lblPush) lblPush.textContent = isKo ? "🔔 푸시 알림" : "🔔 Thông báo";
+    if (lblTime) lblTime.textContent = isKo ? "⏰ 시간" : "⏰ Giờ";
+    if (lblVib) lblVib.textContent = isKo ? "📳 진동" : "📳 Rung";
+    if (btnToggle) {
+      btnToggle.textContent = pushEnabled ? "ON" : "OFF";
+      btnToggle.classList.toggle("active", pushEnabled);
+    }
+    if (btnVib) {
+      btnVib.textContent = pushVibrate ? "ON" : "OFF";
+      btnVib.classList.toggle("active", pushVibrate);
+    }
+    if (detailRows) detailRows.classList.toggle("hidden", !pushEnabled);
+    if (inpStart) inpStart.value = pushStartTime;
+    if (inpEnd) inpEnd.value = pushEndTime;
+    if (relayBox) relayBox.classList.toggle("hidden", !isKo);
+    if (relayInp && !relayInp.value) relayInp.value = pushRelayUrl || roomState.pushRelayUrl || "";
+    if (relayBtn) relayBtn.textContent = isKo ? "저장" : "Lưu";
+  }
+
+  async function savePushRelayUrl() {
+    const inp = document.getElementById("pushRelayInput");
+    if (!inp) return;
+    const val = inp.value.trim().replace(/\/+$/, "");
+    pushRelayUrl = val;
+    localStorage.setItem("wt_push_relay_url", val);
+    roomState.pushRelayUrl = val;
+    if (roomPass) {
+      await patchRoom({ pushRelayUrl: val });
+    }
+    alert(myRole === "ko" ? "푸시 중계 서버 주소가 저장되었습니다." : "Đã lưu máy chủ thông báo.");
+  }
+
+  async function syncMyPushSubToFirebase(subscriptionObj) {
+    if (!roomPass) return;
+    const payload = {
+      enabled: pushEnabled,
+      start: pushStartTime,
+      end: pushEndTime,
+      vibrate: pushVibrate,
+      role: myRole,
+      subscription: subscriptionObj || null,
+      updatedAt: Date.now()
+    };
+    roomState.pushSubs = { ...(roomState.pushSubs || {}), [myRole]: payload };
+    await patchRoom({ [`pushSubs/${myRole}`]: payload });
+  }
+
+  async function togglePushEnabled() {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+      alert(myRole === "ko"
+        ? "이 브라우저에서는 푸시 알림을 지원하지 않습니다. 홈 화면에 앱으로 설치한 뒤 다시 시도해 주세요."
+        : "Trình duyệt này chưa hỗ trợ thông báo đẩy. Vui lòng thêm vào màn hình chính trước nhé.");
+      return;
+    }
+
+    if (!pushEnabled) {
+      try {
+        const perm = await Notification.requestPermission();
+        if (perm !== "granted") {
+          alert(myRole === "ko" ? "알림 권한이 거부되었습니다. 기기 설정에서 알림을 허용해 주세요." : "Quyền thông báo đã bị từ chối.");
+          return;
+        }
+        const reg = await navigator.serviceWorker.ready;
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) {
+          sub = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+          });
+        }
+        pushEnabled = true;
+        localStorage.setItem("wt_push_enabled", "1");
+        updatePushSettingsUI();
+        await syncMyPushSubToFirebase(sub.toJSON());
+      } catch (err) {
+        alert((myRole === "ko" ? "푸시 알림 설정 실패: " : "Lỗi bật thông báo: ") + (err && err.message ? err.message : ""));
+      }
+    } else {
+      pushEnabled = false;
+      localStorage.setItem("wt_push_enabled", "0");
+      updatePushSettingsUI();
+      await syncMyPushSubToFirebase(null);
+    }
+  }
+
+  async function savePushTimePrefs() {
+    const inpStart = document.getElementById("pushStartTime");
+    const inpEnd = document.getElementById("pushEndTime");
+    if (inpStart && inpStart.value) pushStartTime = inpStart.value;
+    if (inpEnd && inpEnd.value) pushEndTime = inpEnd.value;
+    localStorage.setItem("wt_push_start", pushStartTime);
+    localStorage.setItem("wt_push_end", pushEndTime);
+    if (pushEnabled) {
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        await syncMyPushSubToFirebase(sub ? sub.toJSON() : null);
+      } catch {}
+    }
+  }
+
+  async function togglePushVibrate() {
+    pushVibrate = !pushVibrate;
+    localStorage.setItem("wt_push_vibrate", pushVibrate ? "1" : "0");
+    updatePushSettingsUI();
+    if (pushEnabled) {
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        await syncMyPushSubToFirebase(sub ? sub.toJSON() : null);
+      } catch {}
+    }
+  }
+
+  function isWithinPushTimeWindow(startStr, endStr, targetRole) {
+    if (!startStr || !endStr) return true;
+    try {
+      const tz = targetRole === "ko" ? "Asia/Seoul" : "Asia/Ho_Chi_Minh";
+      const nowStr = new Intl.DateTimeFormat("en-GB", {
+        timeZone: tz,
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false
+      }).format(new Date());
+      const toMin = (s) => {
+        const [h, m] = String(s).split(":").map(Number);
+        return (h || 0) * 60 + (m || 0);
+      };
+      const cur = toMin(nowStr);
+      const st = toMin(startStr);
+      const en = toMin(endStr);
+      if (st <= en) return cur >= st && cur <= en;
+      return cur >= st || cur <= en;
+    } catch {
+      return true;
+    }
+  }
+
+  function canPushCallPartner() {
+    const relay = (pushRelayUrl || roomState.pushRelayUrl || "").trim();
+    const otherSub = roomState.pushSubs?.[getOtherRole()];
+    return Boolean(relay && otherSub && otherSub.enabled && otherSub.subscription && otherSub.subscription.endpoint);
+  }
+
+  async function sendPushToPartner(kind = "msg") {
+    try {
+      const relay = (pushRelayUrl || roomState.pushRelayUrl || "").trim();
+      if (!relay) return;
+      const otherRole = getOtherRole();
+      const target = roomState.pushSubs?.[otherRole];
+      if (!target || !target.enabled || !target.subscription || !target.subscription.endpoint) return;
+      if (!isWithinPushTimeWindow(target.start, target.end, otherRole)) return;
+
+      let title = "IWC 시계";
+      let body = "알람시간입니다.";
+      let icon = "./icon_ko.png";
+
+      if (otherRole === "vi") {
+        title = "Anh & Em";
+        icon = "./icon_vi.png";
+        if (kind === "call") body = "📹 Cuộc gọi video đến!";
+        else if (kind === "photo") body = "📷 Hình ảnh mới";
+        else if (kind === "video") body = "🎬 Video mới";
+        else body = "💬 Tin nhắn mới";
+      }
+
+      fetch(relay, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          subscription: target.subscription,
+          urgency: "high",
+          payload: {
+            title,
+            body,
+            icon,
+            kind,
+            vibrate: target.vibrate !== false,
+            url: "./"
+          }
+        })
+      }).catch(() => {});
+    } catch {}
+  }
+
+  updatePushSettingsUI();
 </script>
 </body>
 </html>
