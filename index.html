@@ -3348,7 +3348,7 @@
 
   let visibleMsgCount = INITIAL_VISIBLE_MSGS;
   let loadedMsgSyncTs = -1;
-    loadedAlbumTs = -1;
+  let loadedAlbumTs = -1;
   let lastRenderedLatestTs = 0;
   let isFetchingMsgs = false;
   let pendingSaveCount = 0;
@@ -5092,7 +5092,6 @@
     return `${FIREBASE_DB_URL}/walkie_test/album_${encodeURIComponent(roomPass)}.json`;
   }
 
-  let loadedAlbumTs = -1;
   async function fetchPhotoAlbumFromDb(targetTs = 0) {
     if (!roomPass) return;
     try {
