@@ -11,8 +11,25 @@
   <meta name="apple-mobile-web-app-title" content="Anh & Em" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#121212" />
-  <link id="appleTouchIcon" rel="apple-touch-icon" href="" />
-  <link id="pwaManifest" rel="manifest" href="" />
+  <link id="appleTouchIcon" rel="apple-touch-icon" href="./icon_vi.png" />
+  <link id="pwaManifest" rel="manifest" href="./manifest_vi.json" />
+  <script>
+    (function () {
+      var lang = (navigator.language || navigator.userLanguage || "").toLowerCase();
+      if (lang.indexOf("ko") === 0) {
+        var m = document.getElementById("pwaManifest");
+        if (m) m.setAttribute("href", "./manifest_ko.json");
+        var a = document.getElementById("appleTouchIcon");
+        if (a) a.setAttribute("href", "./icon_ko.png");
+        document.title = "\u3164";
+      }
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", function () {
+          navigator.serviceWorker.register("./sw.js").catch(function () {});
+        });
+      }
+    })();
+  </script>
   <title>Anh & Em</title>
   <meta property="og:title" content="Anh & Em" />
   <meta property="og:description" content="Phiên dịch trực tiếp Hàn - Việt" />
@@ -1876,7 +1893,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 90;
+  const APP_VERSION = 91;
   const MAX_VIDEO_MSGS = 30;
   const VIDEO_TTL_MS = 7 * 24 * 60 * 60 * 1000;
   const VIDEO_RECORD_MAX_SEC = 60;
@@ -2539,47 +2556,28 @@
   let currentManifestBlobUrl = "";
 
   function setupPwaMetaAndManifest() {
-    const isKoApp = (myRole === "ko");
-    const appTitle = isKoApp ? "시계" : "Anh & Em";
+    const isKoApp = (systemRole === "ko" && myRole === "ko");
+    const appTitle = isKoApp ? "\u3164" : "Anh & Em";
     document.title = appTitle;
 
     const appleTitleMeta = document.querySelector('meta[name="apple-mobile-web-app-title"]');
-    if (appleTitleMeta) appleTitleMeta.setAttribute("content", appTitle);
+    if (appleTitleMeta) appleTitleMeta.setAttribute("content", isKoApp ? "\u3164" : "Anh & Em");
     const ogTitleMeta = document.querySelector('meta[property="og:title"]');
-    if (ogTitleMeta) ogTitleMeta.setAttribute("content", appTitle);
+    if (ogTitleMeta) ogTitleMeta.setAttribute("content", isKoApp ? "\u3164" : "Anh & Em");
 
     generatedAppIconUrl = isKoApp ? generateAnalogClockIcon() : generateDesignAIcon();
-    if (!generatedAppIconUrl) return;
+    const bannerIcon = document.getElementById("installBannerIcon");
+    if (bannerIcon && generatedAppIconUrl) bannerIcon.src = generatedAppIconUrl;
+    const modalIcon = document.getElementById("installModalIcon");
+    if (modalIcon && generatedAppIconUrl) modalIcon.src = generatedAppIconUrl;
 
     const appleIcon = document.getElementById("appleTouchIcon");
-    if (appleIcon) appleIcon.href = generatedAppIconUrl;
+    if (appleIcon) appleIcon.setAttribute("href", isKoApp ? "./icon_ko.png" : "./icon_vi.png");
 
-    const bannerIcon = document.getElementById("installBannerIcon");
-    if (bannerIcon) bannerIcon.src = generatedAppIconUrl;
-
-    const modalIcon = document.getElementById("installModalIcon");
-    if (modalIcon) modalIcon.src = generatedAppIconUrl;
-
-    try {
-      const manifestObj = {
-        name: appTitle,
-        short_name: appTitle,
-        start_url: window.location.origin + window.location.pathname,
-        display: "standalone",
-        background_color: "#0b0c0e",
-        theme_color: "#0b0c0e",
-        icons: [
-          { src: generatedAppIconUrl, sizes: "512x512", type: "image/png", purpose: "any maskable" }
-        ]
-      };
-      if (currentManifestBlobUrl) {
-        try { URL.revokeObjectURL(currentManifestBlobUrl); } catch {}
-      }
-      const blob = new Blob([JSON.stringify(manifestObj)], { type: "application/manifest+json" });
-      currentManifestBlobUrl = URL.createObjectURL(blob);
-      const manifestLink = document.getElementById("pwaManifest");
-      if (manifestLink) manifestLink.href = currentManifestBlobUrl;
-    } catch {}
+    const manifestLink = document.getElementById("pwaManifest");
+    if (manifestLink) {
+      manifestLink.setAttribute("href", isKoApp ? "./manifest_ko.json" : "./manifest_vi.json");
+    }
   }
 
   function isStandaloneMode() {
