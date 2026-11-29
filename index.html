@@ -1926,10 +1926,10 @@
 </footer>
 
 <script>
-  const APP_VERSION = 95;
+  const APP_VERSION = 96;
   const VAPID_PUBLIC_KEY = "BNnGsjDW3cyau4EW33SrgCXHa6RQEXaDkRkwE2X0hepKwBvGQSAQmgIvKEOQsh3nDcdVj9Fe18e_nkpyvMAB_WI";
-  const MAX_VIDEO_MSGS = 30;
-  const VIDEO_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+  const MAX_VIDEO_MSGS = 50;
+  const VIDEO_TTL_MS = 14 * 24 * 60 * 60 * 1000;
   const VIDEO_RECORD_MAX_SEC = 60;
   const VIDEO_GALLERY_MAX_BYTES = 10 * 1024 * 1024;
   const VIDEO_GALLERY_MAX_SEC = 90;
@@ -2332,48 +2332,63 @@
 
   /* ================= 뒤로가기 모달 제어 (사진/편집/설정) ================= */
 
-  let modalHistoryActive = false;
+  let modalHistoryDepth = 0;
+  let suppressNextPopStateCount = 0;
 
-  function hasAnyOverlayOpen() {
+  function countOpenOverlays() {
     const installModal = document.getElementById("installGuideModal");
     const statsModal = document.getElementById("modelStatsModal");
     const galleryModal = document.getElementById("mediaGalleryModal");
     const analysisModal = document.getElementById("mediaAnalysisModal");
     const vModal = document.getElementById("videoModal");
     const vRecModal = document.getElementById("videoRecordModal");
-    return !photoModal.classList.contains("hidden") ||
-      !photoPreviewModal.classList.contains("hidden") ||
-      (analysisModal && !analysisModal.classList.contains("hidden")) ||
-      (vModal && !vModal.classList.contains("hidden")) ||
-      (vRecModal && !vRecModal.classList.contains("hidden")) ||
-      (galleryModal && !galleryModal.classList.contains("hidden")) ||
-      (installModal && !installModal.classList.contains("hidden")) ||
-      (statsModal && !statsModal.classList.contains("hidden")) ||
-      !settingsMenu.classList.contains("hidden") ||
-      !photoMenu.classList.contains("hidden");
+    let cnt = 0;
+    if (!photoModal.classList.contains("hidden")) cnt++;
+    if (!photoPreviewModal.classList.contains("hidden")) cnt++;
+    if (analysisModal && !analysisModal.classList.contains("hidden")) cnt++;
+    if (vModal && !vModal.classList.contains("hidden")) cnt++;
+    if (vRecModal && !vRecModal.classList.contains("hidden")) cnt++;
+    if (galleryModal && !galleryModal.classList.contains("hidden")) cnt++;
+    if (installModal && !installModal.classList.contains("hidden")) cnt++;
+    if (statsModal && !statsModal.classList.contains("hidden")) cnt++;
+    if (!settingsMenu.classList.contains("hidden")) cnt++;
+    if (!photoMenu.classList.contains("hidden")) cnt++;
+    return cnt;
   }
 
   function ensureModalHistory() {
-    if (!modalHistoryActive) {
+    const targetDepth = countOpenOverlays();
+    while (modalHistoryDepth < targetDepth) {
       try {
-        window.history.pushState({ wtModal: true }, "");
-        modalHistoryActive = true;
-      } catch {}
+        window.history.pushState({ wtModal: true, depth: modalHistoryDepth + 1 }, "");
+        modalHistoryDepth++;
+      } catch {
+        break;
+      }
     }
   }
 
   function releaseModalHistoryIfNoneOpen() {
-    if (modalHistoryActive && !hasAnyOverlayOpen()) {
-      modalHistoryActive = false;
+    const targetDepth = countOpenOverlays();
+    if (modalHistoryDepth > targetDepth) {
+      const diff = modalHistoryDepth - targetDepth;
+      modalHistoryDepth = targetDepth;
+      suppressNextPopStateCount += diff;
       try {
-        window.history.back();
-      } catch {}
+        window.history.go(-diff);
+      } catch {
+        suppressNextPopStateCount = Math.max(0, suppressNextPopStateCount - diff);
+      }
     }
   }
 
   window.addEventListener("popstate", () => {
-    if (!modalHistoryActive) return;
-    modalHistoryActive = false;
+    if (suppressNextPopStateCount > 0) {
+      suppressNextPopStateCount--;
+      return;
+    }
+    if (modalHistoryDepth <= 0) return;
+    modalHistoryDepth = Math.max(0, modalHistoryDepth - 1);
 
     const installModal = document.getElementById("installGuideModal");
     const statsModal = document.getElementById("modelStatsModal");
@@ -2401,10 +2416,6 @@
       closeSettingsMenu(true);
     } else if (!photoMenu.classList.contains("hidden")) {
       closePhotoMenu(true);
-    }
-
-    if (hasAnyOverlayOpen()) {
-      ensureModalHistory();
     }
   });
 
@@ -3337,6 +3348,7 @@
 
   let visibleMsgCount = INITIAL_VISIBLE_MSGS;
   let loadedMsgSyncTs = -1;
+    loadedAlbumTs = -1;
   let lastRenderedLatestTs = 0;
   let isFetchingMsgs = false;
   let pendingSaveCount = 0;
@@ -3419,7 +3431,9 @@
     readReceipt: {},
     callMeta: null,
     pushSubs: {},
-    pushRelayUrl: ""
+    pushRelayUrl: "",
+    monthlyTraffic: {},
+    photoAlbum: []
   };
   let lastRenderSig = "";
 
@@ -5033,6 +5047,7 @@
     roomPass = "";
     apiKey = "";
     loadedMsgSyncTs = -1;
+    loadedAlbumTs = -1;
     lastSentReadTs = 0;
     wasPartnerOnline = null;
     emojiInitialized = false;
@@ -5073,6 +5088,68 @@
     return `${FIREBASE_DB_URL}/walkie_test/photos_${encodeURIComponent(roomPass)}`;
   }
 
+  function getPhotoAlbumUrl() {
+    return `${FIREBASE_DB_URL}/walkie_test/album_${encodeURIComponent(roomPass)}.json`;
+  }
+
+  let loadedAlbumTs = -1;
+  async function fetchPhotoAlbumFromDb(targetTs = 0) {
+    if (!roomPass) return;
+    try {
+      const res = await fetchWithTimeout(getPhotoAlbumUrl(), { method: "GET" }, 6000);
+      if (!res.ok) return;
+      const raw = await res.json();
+      const arr = Array.isArray(raw) ? raw.filter(x => x && x.ts) : [];
+      roomState.photoAlbum = arr.sort((a, b) => (a.ts || 0) - (b.ts || 0)).slice(-MAX_PHOTO_MSGS);
+      loadedAlbumTs = targetTs;
+    } catch {}
+  }
+
+  async function savePhotoAlbumToDb(nextAlbum) {
+    if (!roomPass) return;
+    const trimmed = (nextAlbum || [])
+      .filter(x => x && x.ts)
+      .sort((a, b) => (a.ts || 0) - (b.ts || 0));
+    const dropped = trimmed.length > MAX_PHOTO_MSGS ? trimmed.slice(0, trimmed.length - MAX_PHOTO_MSGS) : [];
+    const kept = trimmed.slice(-MAX_PHOTO_MSGS);
+    dropped.forEach(item => {
+      fetch(`${getPhotoBaseUrl()}/${item.ts}.json`, { method: "DELETE" }).catch(() => {});
+      delete photoCache[item.ts];
+      idbDelete("photos", item.ts);
+    });
+    roomState.photoAlbum = kept;
+    const syncTs = Date.now();
+    loadedAlbumTs = syncTs;
+    try {
+      await fetchWithTimeout(getPhotoAlbumUrl(), {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(kept)
+      }, 7000);
+      await patchRoom({ lastAlbumTs: syncTs });
+    } catch {}
+  }
+
+  async function addPhotoToAlbum(ts, lang) {
+    const existing = Array.isArray(roomState.photoAlbum) ? roomState.photoAlbum.slice() : [];
+    // Seed from current messages if album was empty
+    if (existing.length === 0) {
+      (roomState.messages || []).forEach(m => {
+        if (m && m.hasPhoto && m.ts) existing.push({ ts: m.ts, lang: m.lang || "ko" });
+      });
+    }
+    const map = new Map();
+    existing.forEach(x => { if (x && x.ts) map.set(x.ts, { ts: x.ts, lang: x.lang || "ko" }); });
+    map.set(ts, { ts, lang: lang || myRole });
+    await savePhotoAlbumToDb(Array.from(map.values()));
+  }
+
+  async function removePhotoFromAlbum(ts) {
+    const existing = Array.isArray(roomState.photoAlbum) ? roomState.photoAlbum : [];
+    if (!existing.some(x => x && x.ts === ts)) return;
+    await savePhotoAlbumToDb(existing.filter(x => x && x.ts !== ts));
+  }
+
   function getVideoBaseUrl() {
     return `${FIREBASE_DB_URL}/walkie_test/videos_${encodeURIComponent(roomPass)}`;
   }
@@ -5085,6 +5162,7 @@
     stopPolling();
     if (heartbeatTimer) clearInterval(heartbeatTimer);
     loadedMsgSyncTs = -1;
+    loadedAlbumTs = -1;
     lastSentReadTs = 0;
     wasPartnerOnline = null;
     emojiInitialized = false;
@@ -5449,6 +5527,7 @@ ${getHonorificRule(msgLang)}
       delete photoCache[msgTs];
       idbDelete("photos", msgTs);
       fetch(`${getPhotoBaseUrl()}/${msgTs}.json`, { method: "DELETE" }).catch(() => {});
+      removePhotoFromAlbum(msgTs);
     }
     if (target.hasVideo) {
       pendingVideoQueue = pendingVideoQueue.filter(q => q.ts !== msgTs);
@@ -5925,6 +6004,7 @@ ${getHonorificRule(msgLang)}
       const syncTs = Date.now();
       loadedMsgSyncTs = syncTs;
       await saveMessagesToDb(updatedMessages, syncTs, { upsertMsg: newMsg, throwOnFail: true });
+      addPhotoToAlbum(msgTs, myRole);
       sendPushToPartner("photo");
     } catch (err) {
       roomState.messages = (roomState.messages || []).filter(m => m.ts !== msgTs);
@@ -6018,10 +6098,24 @@ ${getHonorificRule(msgLang)}
     return Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
   }
 
+  function getAllMergedMediaItems() {
+    const map = new Map();
+    (roomState.photoAlbum || []).forEach(p => {
+      if (p && p.ts) {
+        map.set(p.ts, { ts: p.ts, lang: p.lang || "ko", hasPhoto: true });
+      }
+    });
+    (roomState.messages || []).forEach(m => {
+      if (!m || !m.ts) return;
+      if (m.hasPhoto || (m.hasVideo && m.videoReady && !isVideoExpiredMsg(m))) {
+        map.set(m.ts, m);
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => (a.ts || 0) - (b.ts || 0));
+  }
+
   function getNavigableMediaList() {
-    return (roomState.messages || []).filter(m =>
-      m && (m.hasPhoto || (m.hasVideo && m.videoReady && !isVideoExpiredMsg(m)))
-    );
+    return getAllMergedMediaItems();
   }
 
   function updateMediaModalCounter(ts, isVideo = false) {
@@ -8485,6 +8579,60 @@ ${getHonorificRule(myRole)}
         showVideoSubtitle(latest);
       }
     }
+    updateDynamicEmojiBar();
+  }
+
+  const DEFAULT_QUICK_EMOJIS = ["😘", "😂", "🥺", "👍", "🥰"];
+  let lastEmojiBarSig = "";
+
+  function updateDynamicEmojiBar() {
+    if (!emojiBar) return;
+    const counts = new Map();
+    const msgs = roomState.messages || [];
+    let emojiRegex = null;
+    try {
+      emojiRegex = new RegExp("\\p{Extended_Pictographic}(?:\\uFE0F|\\u200D\\p{Extended_Pictographic})*", "gu");
+    } catch {
+      emojiRegex = null;
+    }
+    if (emojiRegex) {
+      for (let i = 0; i < msgs.length; i++) {
+        const m = msgs[i];
+        if (!m || m.hasPhoto || m.hasVideo || m.type === "call_log") continue;
+        const txt = String(m.original || "");
+        if (!txt) continue;
+        const matches = txt.match(emojiRegex);
+        if (!matches) continue;
+        for (let j = 0; j < matches.length; j++) {
+          const em = matches[j];
+          if (!em || em === "❤️" || em === "❤") continue;
+          counts.set(em, (counts.get(em) || 0) + 1);
+        }
+      }
+    }
+    const sorted = Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(x => x[0]);
+    const finalList = ["❤️"];
+    for (const em of sorted) {
+      if (finalList.length >= 6) break;
+      if (!finalList.includes(em)) finalList.push(em);
+    }
+    for (const defEm of DEFAULT_QUICK_EMOJIS) {
+      if (finalList.length >= 6) break;
+      if (!finalList.includes(defEm)) finalList.push(defEm);
+    }
+    const sig = finalList.join("|");
+    if (sig === lastEmojiBarSig) return;
+    lastEmojiBarSig = sig;
+    emojiBar.innerHTML = "";
+    finalList.forEach(em => {
+      const btn = document.createElement("button");
+      btn.className = "emoji-quick-btn";
+      btn.textContent = em;
+      btn.onclick = () => sendQuickEmoji(em);
+      emojiBar.appendChild(btn);
+    });
   }
 
   function updatePlayButtonVisual(ts, isPlaying, durSecOverride) {
@@ -8846,6 +8994,11 @@ ${getHonorificRule(myRole)}
           roomState.readReceipt = data.readReceipt || {};
           roomState.callMeta = data.callMeta || null;
           roomState.pushSubs = data.pushSubs || {};
+          roomState.monthlyTraffic = data.monthlyTraffic || {};
+          const serverAlbumTs = Number(data.lastAlbumTs || 0);
+          if (loadedAlbumTs === -1 || serverAlbumTs !== loadedAlbumTs) {
+            fetchPhotoAlbumFromDb(serverAlbumTs);
+          }
           if (data.pushRelayUrl && data.pushRelayUrl !== roomState.pushRelayUrl) {
             roomState.pushRelayUrl = data.pushRelayUrl;
             localStorage.setItem("wt_push_relay_url", data.pushRelayUrl);
@@ -9846,6 +9999,30 @@ ${getHonorificRule(myRole)}
     } catch {}
   }
 
+  let lastSyncedTrafficBytes = 0;
+  let lastSyncedTrafficMonth = "";
+
+  function syncMyMonthlyTrafficToRoom(force = false) {
+    if (!roomPass) return;
+    const curMonth = getCurrentMonthKey();
+    const curBytes = (usageStats && usageStats.monthKey === curMonth) ? Number(usageStats.trafficBytes || 0) : 0;
+    if (!force && lastSyncedTrafficMonth === curMonth && (curBytes - lastSyncedTrafficBytes) < 512 * 1024) {
+      return;
+    }
+    lastSyncedTrafficMonth = curMonth;
+    lastSyncedTrafficBytes = curBytes;
+    patchRoom({ [`monthlyTraffic/${curMonth}/${myRole}`]: curBytes });
+  }
+
+  function getCombinedMonthlyTrafficBytes() {
+    const curMonth = getCurrentMonthKey();
+    const localMy = (usageStats && usageStats.monthKey === curMonth) ? Number(usageStats.trafficBytes || 0) : 0;
+    const monthMap = (roomState.monthlyTraffic && roomState.monthlyTraffic[curMonth]) || {};
+    const serverMy = Number(monthMap[myRole] || 0);
+    const serverOther = Number(monthMap[getOtherRole()] || 0);
+    return Math.max(localMy, serverMy) + serverOther;
+  }
+
   function trackFirebaseTraffic(bytes) {
     const n = Number(bytes || 0);
     if (n <= 0) return;
@@ -9853,16 +10030,15 @@ ${getHonorificRule(myRole)}
     if (usageStats.monthKey !== curMonth) {
       usageStats.monthKey = curMonth;
       usageStats.trafficBytes = 0;
+      lastSyncedTrafficBytes = 0;
     }
     usageStats.trafficBytes += n;
     saveUsageStats();
+    syncMyMonthlyTrafficToRoom(false);
   }
 
   function getDynamicMaxStoredMsgs() {
-    const curMonth = getCurrentMonthKey();
-    const usedBytes = (usageStats && usageStats.monthKey === curMonth)
-      ? Number(usageStats.trafficBytes || 0)
-      : 0;
+    const usedBytes = getCombinedMonthlyTrafficBytes();
     const monthLimitBytes = 10 * 1024 * 1024 * 1024;
     const ratio = usedBytes / monthLimitBytes;
     if (ratio >= 0.85) return 500;
@@ -10489,7 +10665,8 @@ ${getHonorificRule(myRole)}
           usageStats.trafficBytes = 0;
         }
         const monthLimitBytes = 10 * 1024 * 1024 * 1024;
-        const monthPct = ((usageStats.trafficBytes / monthLimitBytes) * 100).toFixed(1);
+        const combinedTrafficBytes = getCombinedMonthlyTrafficBytes();
+        const monthPct = ((combinedTrafficBytes / monthLimitBytes) * 100).toFixed(1);
 
         const curDay = getCurrentDayKey();
         const gemToday = usageStats.dayKey === curDay ? (usageStats.geminiCalls || 0) : 0;
@@ -10497,7 +10674,7 @@ ${getHonorificRule(myRole)}
 
         koBoxEl.innerHTML = `
           <div class="app-info-row"><span>DB 저장 추정 (한도 1GB)</span><strong>약 ${formatBytesHuman(estDbBytes)} (${dbPct}%)</strong></div>
-          <div class="app-info-row"><span>이번 달 트래픽 (한도 10GB)</span><strong>약 ${formatBytesHuman(usageStats.trafficBytes)} (${monthPct}%)</strong></div>
+          <div class="app-info-row"><span>이번 달 트래픽 (합산/10GB)</span><strong>약 ${formatBytesHuman(combinedTrafficBytes)} (${monthPct}%)</strong></div>
           <div class="app-info-row"><span>오늘 AI 호출 (현재 기기)</span><strong>Gemini ${gemToday}회 · Groq ${groqToday}회</strong></div>
         `;
       } else {
@@ -10796,10 +10973,9 @@ ${getHonorificRule(myRole)}
     if (!gridEl) return;
     const text = t();
 
-    const msgs = (roomState.messages || []).slice().reverse();
-    const allPhotos = msgs.filter(m => m && m.hasPhoto);
-    const allVideos = msgs.filter(m => m && m.hasVideo && !isVideoExpiredMsg(m) && m.videoReady);
-    const allMedia = msgs.filter(m => m && (m.hasPhoto || (m.hasVideo && !isVideoExpiredMsg(m) && m.videoReady)));
+    const allMedia = getAllMergedMediaItems().reverse();
+    const allPhotos = allMedia.filter(m => m && m.hasPhoto);
+    const allVideos = allMedia.filter(m => m && m.hasVideo && !isVideoExpiredMsg(m) && m.videoReady);
 
     const tabAllBtn = document.getElementById("galTabAll");
     const tabPhotoBtn = document.getElementById("galTabPhoto");
@@ -11386,9 +11562,12 @@ ${getHonorificRule(myRole)}
         idbDelete("audios", m.ts);
       }
       if (m.hasPhoto) {
-        fetch(`${getPhotoBaseUrl()}/${m.ts}.json`, { method: "DELETE" }).catch(() => {});
-        delete photoCache[m.ts];
-        idbDelete("photos", m.ts);
+        const inAlbum = (roomState.photoAlbum || []).some(p => p && p.ts === m.ts);
+        if (!inAlbum) {
+          fetch(`${getPhotoBaseUrl()}/${m.ts}.json`, { method: "DELETE" }).catch(() => {});
+          delete photoCache[m.ts];
+          idbDelete("photos", m.ts);
+        }
       }
       if (m.hasVideo) {
         fetch(`${getVideoBaseUrl()}/${m.ts}.json`, { method: "DELETE" }).catch(() => {});
