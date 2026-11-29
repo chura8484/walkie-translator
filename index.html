@@ -3760,6 +3760,12 @@
     }
   }
 
+  let pushEnabled = localStorage.getItem("wt_push_enabled") === "1";
+  let pushStartTime = localStorage.getItem("wt_push_start") || "08:00";
+  let pushEndTime = localStorage.getItem("wt_push_end") || "22:00";
+  let pushVibrate = localStorage.getItem("wt_push_vibrate") !== "0";
+  let pushRelayUrl = localStorage.getItem("wt_push_relay_url") || "";
+
   setupPwaMetaAndManifest();
   applyStaticText();
   clockTimer = setInterval(updatePartnerClock, 10000);
@@ -11819,11 +11825,7 @@ ${getHonorificRule(myRole)}
 
   /* ================= 진짜 백그라운드 푸시 알림 (Cloudflare Workers 중계) ================= */
 
-  let pushEnabled = localStorage.getItem("wt_push_enabled") === "1";
-  let pushStartTime = localStorage.getItem("wt_push_start") || "08:00";
-  let pushEndTime = localStorage.getItem("wt_push_end") || "22:00";
-  let pushVibrate = localStorage.getItem("wt_push_vibrate") !== "0";
-  let pushRelayUrl = localStorage.getItem("wt_push_relay_url") || "";
+
 
   function urlBase64ToUint8Array(base64String) {
     const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
