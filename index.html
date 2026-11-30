@@ -1926,7 +1926,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 97;
+  const APP_VERSION = 98;
   const VAPID_PUBLIC_KEY = "BNnGsjDW3cyau4EW33SrgCXHa6RQEXaDkRkwE2X0hepKwBvGQSAQmgIvKEOQsh3nDcdVj9Fe18e_nkpyvMAB_WI";
   const MAX_VIDEO_MSGS = 50;
   const VIDEO_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -5155,6 +5155,28 @@
 
   function getCallSignalUrl(callId) {
     return `${FIREBASE_DB_URL}/walkie_test/call_${encodeURIComponent(roomPass)}/${callId}`;
+  }
+
+  function clearAllAppNotifications() {
+    try {
+      if (!("serviceWorker" in navigator)) return;
+      if (navigator.serviceWorker.controller) {
+        navigator.serviceWorker.controller.postMessage({ type: "CLEAR_ALL_NOTIFICATIONS" });
+      }
+      navigator.serviceWorker.ready.then((reg) => {
+        if (reg && typeof reg.getNotifications === "function") {
+          reg.getNotifications().then((list) => {
+            if (!Array.isArray(list)) return;
+            list.forEach((n) => {
+              try { n.close(); } catch {}
+            });
+          }).catch(() => {});
+        }
+        if (reg && reg.active) {
+          reg.active.postMessage({ type: "CLEAR_ALL_NOTIFICATIONS" });
+        }
+      }).catch(() => {});
+    } catch {}
   }
 
   function startSync() {
@@ -9104,6 +9126,7 @@ ${getHonorificRule(myRole)}
 
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
+      clearAllAppNotifications();
       if (callState === "active" || callState === "test" || callState === "outgoing") {
         requestWakeLock();
       }
@@ -9297,6 +9320,7 @@ ${getHonorificRule(myRole)}
 
   async function acceptVideoCall() {
     if (callState !== "incoming" || !activeCallId || isStartingCall) return;
+    clearAllAppNotifications();
     closeSettingsMenu(false);
     pauseVideoQueueForCall();
     abortActiveManualRecording();
@@ -9351,6 +9375,7 @@ ${getHonorificRule(myRole)}
   }
 
   async function rejectVideoCall() {
+    clearAllAppNotifications();
     await patchRoom({ "callMeta/status": "idle" });
     cleanupVideoCall(false);
   }

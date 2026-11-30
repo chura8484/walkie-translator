@@ -12,7 +12,19 @@ self.addEventListener("fetch", (event) => {
 
 self.addEventListener("message", (event) => {
   const msg = event.data;
-  if (!msg || msg.type !== "SCHEDULE_TEST_PUSH") return;
+  if (!msg || !msg.type) return;
+  if (msg.type === "CLEAR_ALL_NOTIFICATIONS") {
+    event.waitUntil(
+      self.registration.getNotifications().then((list) => {
+        if (!Array.isArray(list)) return;
+        list.forEach((n) => {
+          try { n.close(); } catch {}
+        });
+      }).catch(() => {})
+    );
+    return;
+  }
+  if (msg.type !== "SCHEDULE_TEST_PUSH") return;
   const delayMs = Math.max(1000, Number(msg.delayMs || 30000));
   const relay = msg.relay;
   const bodyStr = JSON.stringify({
@@ -60,7 +72,7 @@ self.addEventListener("push", (event) => {
 
   if (useVibrate) {
     options.vibrate = kind === "call"
-      ? [450, 200, 450, 200, 450, 200, 450]
+      ? [500, 250, 500, 250, 500, 250, 500, 250, 500, 250, 500, 250, 500, 250, 500, 250, 500, 250, 500, 250, 500, 250, 500]
       : [200, 100, 200];
   }
 
