@@ -638,29 +638,45 @@
     #videoSubtitleOverlay {
       position: absolute;
       bottom: 66px;
-      left: 50%;
-      transform: translateX(-50%);
-      max-width: 90%;
-      padding: 9px 15px;
-      border-radius: 12px;
-      background: rgba(0, 0, 0, 0.76);
+      left: 16px;
+      max-width: 82%;
+      padding: 9px 14px;
+      border-radius: 14px;
+      background: rgba(0, 0, 0, 0.84);
       color: #fff;
       font-size: 17px;
       font-weight: bold;
       line-height: 1.4;
-      text-align: center;
+      text-align: left;
       word-break: break-word;
       z-index: 7;
       pointer-events: none;
       opacity: 0;
-      transition: opacity 0.3s ease, bottom 0.2s ease;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+      transition: opacity 0.25s ease, bottom 0.2s ease;
     }
     body.in-video-call.video-fullscreen #videoSubtitleOverlay { bottom: 82px; }
     body.in-video-call.video-fullscreen.video-menu-open #videoSubtitleOverlay { bottom: 184px; }
     body.in-video-call.video-fullscreen.video-menu-open.no-emoji-bar #videoSubtitleOverlay { bottom: 136px; }
     #videoSubtitleOverlay.visible { opacity: 1; }
-    #videoSubtitleOverlay.other { border-left: 4px solid #ff9800; }
-    #videoSubtitleOverlay.mine { border-left: 4px solid #42a5f5; }
+    #videoSubtitleOverlay.other {
+      left: 16px;
+      right: auto;
+      text-align: left;
+      background: rgba(124, 52, 6, 0.92);
+      border: 1.5px solid #ffb74d;
+      border-left: 4px solid #ff9800;
+      border-radius: 16px 16px 16px 4px;
+    }
+    #videoSubtitleOverlay.mine {
+      left: auto;
+      right: 16px;
+      text-align: right;
+      background: rgba(13, 59, 108, 0.92);
+      border: 1.5px solid #64b5f6;
+      border-right: 4px solid #42a5f5;
+      border-radius: 16px 16px 4px 16px;
+    }
 
     #topEndCallBtn {
       position: absolute;
@@ -702,10 +718,10 @@
     .partner-sub-item {
       position: relative;
       max-width: 100%;
-      padding: 10px 15px;
+      padding: 9px 14px;
       border-radius: 18px 18px 18px 4px;
-      background: rgba(18, 20, 26, 0.9);
-      border: 1.5px solid rgba(255, 152, 0, 0.78);
+      background: rgba(124, 52, 6, 0.92);
+      border: 1.5px solid #ffb74d;
       color: #fff;
       text-align: left;
       word-break: break-word;
@@ -1415,15 +1431,20 @@
       min-width: 0;
       min-height: 64px;
       padding: 9px 14px;
-      border-radius: 14px;
-      background: rgba(10, 20, 34, 0.92);
-      border: 1.5px solid #42a5f5;
+      border-radius: 16px 16px 4px 16px;
+      background: rgba(13, 59, 108, 0.92);
+      border: 1.5px solid #64b5f6;
+      border-right: 4px solid #42a5f5;
       color: #fff;
       display: flex;
       flex-direction: column;
       justify-content: center;
       gap: 4px;
       overflow: hidden;
+    }
+    #liveCallBox #liveMyText,
+    #liveCallBox #liveMyTrans {
+      text-align: right;
     }
     #liveCallBox.speaking {
       border-color: #4caf50;
@@ -1814,9 +1835,9 @@
           <button id="pushVibBtn" onclick="togglePushVibrate()">ON</button>
         </div>
       </div>
-      <button id="pushTestBtn" class="setting-full-btn" onclick="scheduleTestPushToMe()">🧪 30초 후 테스트 알림</button>
+      <button id="pushTestBtn" class="setting-full-btn hidden" onclick="scheduleTestPushToMe()">🧪 30초 후 테스트 알림</button>
     </div>
-    <div id="pushRelayBox" class="push-relay-row">
+    <div id="pushRelayBox" class="push-relay-row hidden">
       <input id="pushRelayInput" type="url" placeholder="https://...workers.dev" />
       <button id="pushRelaySaveBtn" onclick="savePushRelayUrl()">저장</button>
     </div>
@@ -1926,7 +1947,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 98;
+  const APP_VERSION = 100;
   const VAPID_PUBLIC_KEY = "BNnGsjDW3cyau4EW33SrgCXHa6RQEXaDkRkwE2X0hepKwBvGQSAQmgIvKEOQsh3nDcdVj9Fe18e_nkpyvMAB_WI";
   const MAX_VIDEO_MSGS = 50;
   const VIDEO_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -2073,6 +2094,9 @@
       callTestBadge: "🧪 테스트 모드 (화면 탭: 메뉴 · 드래그: 낙서)",
       callPartnerOffline: "상대방이 접속 중일 때 영상통화를 걸 수 있습니다.",
       callLogLabel: "📹 영상통화",
+      callMissedLabel: "📵 부재중 영상통화",
+      subLabelMe: "나",
+      subLabelPartner: "상대방",
       typing: "✏️ 상대방이 입력 중...",
       replyPrefix: "↩ 답장: ",
       photoLabel: "📷 사진",
@@ -2224,6 +2248,9 @@
       callTestBadge: "🧪 Chế độ thử nghiệm (Chạm: Menu)",
       callPartnerOffline: "Chỉ có thể gọi video khi đối phương đang online.",
       callLogLabel: "📹 Cuộc gọi video",
+      callMissedLabel: "📵 Cuộc gọi video nhỡ",
+      subLabelMe: "Tôi",
+      subLabelPartner: "Đối phương",
       typing: "✏️ Đối phương đang nhập...",
       replyPrefix: "↩ Trả lời: ",
       photoLabel: "📷 Hình ảnh",
@@ -5180,6 +5207,7 @@
   }
 
   function startSync() {
+    clearAllAppNotifications();
     stopPolling();
     if (heartbeatTimer) clearInterval(heartbeatTimer);
     loadedMsgSyncTs = -1;
@@ -7615,6 +7643,7 @@ Quy tắc:
       if (liveAudioCtx && liveAudioCtx.state === "suspended") {
         liveAudioCtx.resume().catch(() => {});
       }
+      wakeRemoteVideoAudio();
       if (isVideoFull) {
         isVideoMenuOpen = !isVideoMenuOpen;
         document.body.classList.toggle("video-menu-open", isVideoMenuOpen);
@@ -8374,8 +8403,11 @@ ${getHonorificRule(myRole)}
       if (m.type === "call_log") {
         const pill = document.createElement("div");
         pill.className = "call-log-pill";
-        const durText = formatDuration(m.durationSec || 0, true);
-        pill.innerHTML = `<span>${t().callLogLabel} (${durText})</span><span class="call-log-time">${formatMsgTime(m.ts)}</span>`;
+        const isMissedLog = Boolean(m.missed || !m.durationSec);
+        const labelHtml = isMissedLog
+          ? `<span>${t().callMissedLabel}</span>`
+          : `<span>${t().callLogLabel} (${formatDuration(m.durationSec || 0, true)})</span>`;
+        pill.innerHTML = `${labelHtml}<span class="call-log-time">${formatMsgTime(m.ts)}</span>`;
         subtitlesEl.appendChild(pill);
         return;
       }
@@ -8895,8 +8927,8 @@ ${getHonorificRule(myRole)}
     }
   }
 
-  async function appendCallLogMessage(callId, durationSec, checkServerFirst = false) {
-    if (!callId || durationSec < 1) return;
+  async function appendCallLogMessage(callId, durationSec, checkServerFirst = false, isMissed = false) {
+    if (!callId || (!isMissed && durationSec < 1)) return;
 
     try {
       if (checkServerFirst) {
@@ -8911,7 +8943,8 @@ ${getHonorificRule(myRole)}
       const logMsg = {
         type: "call_log",
         callId,
-        durationSec,
+        durationSec: isMissed ? 0 : durationSec,
+        missed: Boolean(isMissed),
         lang: myRole,
         ts: Date.now()
       };
@@ -9318,9 +9351,24 @@ ${getHonorificRule(myRole)}
     }
   }
 
+  function wakeRemoteVideoAudio() {
+    try {
+      if (callState !== "active" || isRemoteMuted) return;
+      remoteVideo.muted = false;
+      remoteVideo.volume = 1.0;
+      const p = remoteVideo.play();
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    } catch {}
+  }
+
   async function acceptVideoCall() {
     if (callState !== "incoming" || !activeCallId || isStartingCall) return;
     clearAllAppNotifications();
+    triggerSilentAudioFocus();
+    try {
+      remoteVideo.muted = false;
+      remoteVideo.volume = 1.0;
+    } catch {}
     closeSettingsMenu(false);
     pauseVideoQueueForCall();
     abortActiveManualRecording();
@@ -9376,8 +9424,12 @@ ${getHonorificRule(myRole)}
 
   async function rejectVideoCall() {
     clearAllAppNotifications();
+    const endedCallId = activeCallId;
     await patchRoom({ "callMeta/status": "idle" });
     cleanupVideoCall(false);
+    if (endedCallId) {
+      await appendCallLogMessage(endedCallId, 0, false, true);
+    }
   }
 
   async function endVideoCall() {
@@ -9386,12 +9438,15 @@ ${getHonorificRule(myRole)}
       cleanupVideoCall(false);
       return;
     }
+    const prevState = callState;
     const endedCallId = activeCallId;
     const durSec = callConnectedAt > 0 ? Math.max(1, Math.floor((Date.now() - callConnectedAt) / 1000)) : 0;
     await patchRoom({ "callMeta/status": "idle" });
     cleanupVideoCall(false);
     if (durSec > 0) {
-      await appendCallLogMessage(endedCallId, durSec, false);
+      await appendCallLogMessage(endedCallId, durSec, false, false);
+    } else if (prevState === "outgoing" && endedCallId) {
+      await appendCallLogMessage(endedCallId, 0, false, true);
     }
   }
 
@@ -9400,13 +9455,16 @@ ${getHonorificRule(myRole)}
 
     if (!meta || meta.status === "idle") {
       if (callState !== "idle" && !isStartingCall) {
+        const prevState = callState;
         const endedCallId = activeCallId;
         const durSec = (callState === "active" && callConnectedAt > 0)
           ? Math.max(1, Math.floor((Date.now() - callConnectedAt) / 1000))
           : 0;
         cleanupVideoCall(false);
         if (durSec > 0 && endedCallId) {
-          setTimeout(() => appendCallLogMessage(endedCallId, durSec, true), 1200);
+          setTimeout(() => appendCallLogMessage(endedCallId, durSec, true, false), 1200);
+        } else if (prevState === "outgoing" && endedCallId) {
+          setTimeout(() => appendCallLogMessage(endedCallId, 0, true, true), 1200);
         }
       }
       return;
@@ -9414,9 +9472,13 @@ ${getHonorificRule(myRole)}
 
     if (meta.status === "ringing" && meta.caller === myRole) {
       if (callState === "outgoing" && !isStartingCall) {
-        const timedOut = (Date.now() - (activeCallId || meta.callId || 0)) >= 45000;
+        const endedCallId = activeCallId || meta.callId;
+        const timedOut = (Date.now() - (endedCallId || 0)) >= 45000;
         if ((!partnerOnline && !canPushCallPartner()) || timedOut) {
           cleanupVideoCall(true);
+          if (endedCallId) {
+            appendCallLogMessage(endedCallId, 0, false, true);
+          }
         }
       }
       return;
@@ -9909,6 +9971,7 @@ ${getHonorificRule(myRole)}
     isRemoteMuted = !isRemoteMuted;
     if (callState === "active") {
       remoteVideo.muted = isRemoteMuted;
+      if (!isRemoteMuted) wakeRemoteVideoAudio();
     }
     updateVideoControlButtons();
   }
@@ -12071,7 +12134,7 @@ ${getHonorificRule(myRole)}
     if (detailRows) detailRows.classList.toggle("hidden", !pushEnabled);
     if (inpStart) inpStart.value = pushStartTime;
     if (inpEnd) inpEnd.value = pushEndTime;
-    if (relayBox) relayBox.classList.toggle("hidden", !isKo);
+    if (relayBox) relayBox.classList.add("hidden");
     if (relayInp && !relayInp.value) relayInp.value = pushRelayUrl || roomState.pushRelayUrl || "";
     if (relayBtn) relayBtn.textContent = isKo ? "저장" : "Lưu";
     const testBtn = document.getElementById("pushTestBtn");
