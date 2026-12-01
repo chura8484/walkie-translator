@@ -76,7 +76,20 @@ self.addEventListener("push", (event) => {
       : [200, 100, 200];
   }
 
-  event.waitUntil(self.registration.showNotification(title, options));
+  const sentAt = Number(data.sentAt || 0);
+  const maxAgeMs = kind === "call" ? 60000 : 120000;
+
+  event.waitUntil((async () => {
+    if (sentAt > 0 && (Date.now() - sentAt) > maxAgeMs) {
+      return;
+    }
+    const clientList = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const hasVisibleClient = clientList.some((c) => c.visibilityState === "visible" || c.focused);
+    if (hasVisibleClient) {
+      return;
+    }
+    await self.registration.showNotification(title, options);
+  })());
 });
 
 self.addEventListener("notificationclick", (event) => {

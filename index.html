@@ -1947,7 +1947,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 100;
+  const APP_VERSION = 101;
   const VAPID_PUBLIC_KEY = "BNnGsjDW3cyau4EW33SrgCXHa6RQEXaDkRkwE2X0hepKwBvGQSAQmgIvKEOQsh3nDcdVj9Fe18e_nkpyvMAB_WI";
   const MAX_VIDEO_MSGS = 50;
   const VIDEO_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -2731,11 +2731,12 @@
     mediaDbPromise = new Promise((resolve) => {
       if (typeof indexedDB === "undefined") { resolve(null); return; }
       try {
-        const req = indexedDB.open("wt_media_cache_v1", 2);
+        const req = indexedDB.open("wt_media_cache_v1", 3);
         req.onupgradeneeded = (e) => {
           const db = e.target.result;
           if (!db.objectStoreNames.contains("photos")) db.createObjectStore("photos", { keyPath: "ts" });
           if (!db.objectStoreNames.contains("audios")) db.createObjectStore("audios", { keyPath: "ts" });
+          if (!db.objectStoreNames.contains("audio_queue")) db.createObjectStore("audio_queue", { keyPath: "ts" });
           if (!db.objectStoreNames.contains("videos")) db.createObjectStore("videos", { keyPath: "ts" });
           if (!db.objectStoreNames.contains("video_queue")) db.createObjectStore("video_queue", { keyPath: "ts" });
         };
@@ -2796,9 +2797,39 @@
     } catch {}
   }
 
-  /* ================= 하이브리드 음성 업로드 (채팅: 번역 후 즉시 / 영통: 종료 후 일괄) ================= */
+  /* ================= 하이브리드 음성 업로드 (자동 재시도 + 20초 안전장치) ================= */
 
+  const AUDIO_UPLOAD_STUCK_MS = 20000;
+  const AUDIO_RETRY_MAX_AGE_MS = 24 * 60 * 60 * 1000;
   let pendingCallAudios = [];
+  let isFlushingAudioQueue = false;
+  let audioUploadingRefreshTimer = null;
+
+  function isAudioStillUploading(m) {
+    if (!m || !m.hasAudio || m.audioReady !== false || !m.ts) return false;
+    return (Date.now() - m.ts) < AUDIO_UPLOAD_STUCK_MS;
+  }
+
+  function scheduleAudioUploadingRefresh(visibleSlice) {
+    if (audioUploadingRefreshTimer) {
+      clearTimeout(audioUploadingRefreshTimer);
+      audioUploadingRefreshTimer = null;
+    }
+    const now = Date.now();
+    let minWait = Infinity;
+    (visibleSlice || []).forEach(m => {
+      if (m && m.hasAudio && m.audioReady === false && m.ts) {
+        const rem = AUDIO_UPLOAD_STUCK_MS - (now - m.ts);
+        if (rem > 0 && rem < minWait) minWait = rem;
+      }
+    });
+    if (isFinite(minWait)) {
+      audioUploadingRefreshTimer = setTimeout(() => {
+        audioUploadingRefreshTimer = null;
+        renderMessages(true);
+      }, minWait + 250);
+    }
+  }
 
   async function markAudioReady(msgTs) {
     const idx = (roomState.messages || []).findIndex(m => m.ts === msgTs);
@@ -2816,9 +2847,11 @@
     await saveMessagesToDb(updated, syncTs, { upsertMsg: updated[idx] });
   }
 
-  async function uploadAudioToFirebase(ts, data, mime) {
+  async function uploadAudioToFirebase(ts, data, mime, prevTries = 0) {
     if (!roomPass || !ts || !data) return false;
-    for (let attempt = 0; attempt < 2; attempt++) {
+    await idbPut("audio_queue", { ts, data, mime, tries: prevTries, lastTryAt: Date.now() });
+
+    for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const res = await fetchWithTimeout(`${getAudioBaseUrl()}/${ts}.json`, {
           method: "PUT",
@@ -2827,26 +2860,66 @@
         }, 12000);
         if (res.ok) {
           trackFirebaseTraffic(data.length + 64);
+          await idbDelete("audio_queue", ts);
           await markAudioReady(ts);
           return true;
         }
       } catch {}
-      if (attempt === 0) await sleepMs(800);
+      if (attempt < 2) await sleepMs(attempt === 0 ? 800 : 1500);
     }
-    await markAudioUnavailable(ts);
+
+    const nextTries = prevTries + 1;
+    if ((Date.now() - ts) > AUDIO_RETRY_MAX_AGE_MS || nextTries >= 6) {
+      await idbDelete("audio_queue", ts);
+      await markAudioUnavailable(ts);
+    } else {
+      await idbPut("audio_queue", { ts, data, mime, tries: nextTries, lastTryAt: Date.now() });
+    }
     return false;
   }
 
-  function flushPendingCallAudios() {
-    if (!roomPass || pendingCallAudios.length === 0) return;
-    const queue = pendingCallAudios.slice();
-    pendingCallAudios = [];
-    (async () => {
-      for (const item of queue) {
-        await uploadAudioToFirebase(item.ts, item.data, item.mime);
+  async function flushPendingAudioQueue() {
+    if (!roomPass || isFlushingAudioQueue) return;
+    isFlushingAudioQueue = true;
+    try {
+      if (pendingCallAudios.length > 0) {
+        const memQueue = pendingCallAudios.slice();
+        pendingCallAudios = [];
+        for (const item of memQueue) {
+          if (item && item.ts && item.data) {
+            await idbPut("audio_queue", { ts: item.ts, data: item.data, mime: item.mime, tries: 0, lastTryAt: 0 });
+          }
+        }
       }
-    })();
+      if (callState !== "idle") return;
+      const items = await idbGetAll("audio_queue");
+      if (!items || items.length === 0) return;
+      items.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+
+      for (const item of items) {
+        if (!roomPass || callState !== "idle") break;
+        if (!item || !item.ts || !item.data) continue;
+        const msg = (roomState.messages || []).find(m => m.ts === item.ts);
+        if ((msg && msg.audioReady === true) || (Date.now() - item.ts > AUDIO_RETRY_MAX_AGE_MS)) {
+          await idbDelete("audio_queue", item.ts);
+          continue;
+        }
+        await uploadAudioToFirebase(item.ts, item.data, item.mime, Number(item.tries || 0));
+      }
+    } catch {} finally {
+      isFlushingAudioQueue = false;
+    }
   }
+
+  function flushPendingCallAudios() {
+    flushPendingAudioQueue();
+  }
+
+  window.addEventListener("online", () => {
+    if (roomPass && callState === "idle") {
+      flushPendingAudioQueue();
+    }
+  });
 
   /* ================= 동영상 백그라운드 변환·업로드 (영통 중 일시정지 / 종료 후 자동 재개) ================= */
 
@@ -5224,6 +5297,7 @@
     sendHeartbeat();
     reportDiag(myDiagCode);
     restorePendingVideoQueueFromIdb();
+    flushPendingAudioQueue();
     pollRoom();
     heartbeatTimer = setInterval(() => {
       if (document.hidden && callState === "idle") return;
@@ -5533,7 +5607,7 @@ ${getHonorificRule(msgLang)}
       const vSt = videoJobStatusMap[m.ts];
       const vSig = vSt ? `${vSt.state}_${vSt.progress}` : "";
       const maText = (m.mediaAnalysis && m.mediaAnalysis[myRole]) ? m.mediaAnalysis[myRole] : "";
-      return `${m.ts}:${m.type || ""}:${(m.hasAudio || m.audioData) ? 1 : 0}:${m.audioReady === false ? 0 : 1}:${m.audioDuration || audioDurationCache[m.ts] || 0}:${m.hasPhoto ? 1 : 0}:${m.hasVideo ? 1 : 0}:${m.videoReady ? 1 : 0}:${m.videoExpired ? 1 : 0}:${vSig}:${m.liked ? 1 : 0}:${m.untranslated ? 1 : 0}:${translatingIncomingSet.has(m.ts) ? 1 : 0}:${analyzingMediaSet.has(m.ts) ? 1 : 0}:${maText.length}:${(m.original || "").length}:${(m.translated || "").length}`;
+      return `${m.ts}:${m.type || ""}:${(m.hasAudio || m.audioData) ? 1 : 0}:${isAudioStillUploading(m) ? 0 : 1}:${m.audioDuration || audioDurationCache[m.ts] || 0}:${m.hasPhoto ? 1 : 0}:${m.hasVideo ? 1 : 0}:${m.videoReady ? 1 : 0}:${m.videoExpired ? 1 : 0}:${vSig}:${m.liked ? 1 : 0}:${m.untranslated ? 1 : 0}:${translatingIncomingSet.has(m.ts) ? 1 : 0}:${analyzingMediaSet.has(m.ts) ? 1 : 0}:${maText.length}:${(m.original || "").length}:${(m.translated || "").length}`;
     }).join("|");
   }
 
@@ -5570,6 +5644,7 @@ ${getHonorificRule(msgLang)}
       pendingCallAudios = pendingCallAudios.filter(a => a.ts !== msgTs);
       delete audioCache[msgTs];
       idbDelete("audios", msgTs);
+      idbDelete("audio_queue", msgTs);
       fetch(`${getAudioBaseUrl()}/${msgTs}.json`, { method: "DELETE" }).catch(() => {});
     }
     if (target.hasPhoto) {
@@ -8532,7 +8607,7 @@ ${getHonorificRule(myRole)}
 
         if (m.hasAudio || (m.audioData && m.audioMime)) {
           const durSec = m.audioDuration || audioDurationCache[m.ts] || 0;
-          const isUploading = Boolean(m.hasAudio && m.audioReady === false);
+          const isUploading = isAudioStillUploading(m);
           const playBtn = document.createElement("button");
           playBtn.className = "play-btn" + (isPlayingThis ? " playing" : "") + (isUploading ? " uploading" : "");
           playBtn.disabled = isUploading;
@@ -8632,6 +8707,7 @@ ${getHonorificRule(myRole)}
         showVideoSubtitle(latest);
       }
     }
+    scheduleAudioUploadingRefresh(visibleSlice);
     updateDynamicEmojiBar();
   }
 
@@ -8756,7 +8832,7 @@ ${getHonorificRule(myRole)}
   }
 
   async function toggleAudio(msg) {
-    if (msg.hasAudio && msg.audioReady === false) return;
+    if (isAudioStillUploading(msg)) return;
     if (currentPlayingTs === msg.ts) {
       stopCurrentAudio();
       return;
@@ -8798,6 +8874,9 @@ ${getHonorificRule(myRole)}
         trackFirebaseTraffic((cached.data || "").length + 64);
         audioCache[targetTs] = cached;
         idbPut("audios", { ts: targetTs, data: cached.data, mime: cached.mime });
+        if (msg.audioReady === false) {
+          markAudioReady(targetTs);
+        }
       }
 
       if (currentPlayingTs !== targetTs) return;
@@ -9166,6 +9245,7 @@ ${getHonorificRule(myRole)}
       if (roomPass) {
         sendHeartbeat();
         pollRoom();
+        if (callState === "idle") flushPendingAudioQueue();
       }
     } else if (callState === "idle") {
       stopPolling();
@@ -11954,6 +12034,7 @@ ${getHonorificRule(myRole)}
       if (callState === "idle") {
         uploadAudioToFirebase(msgTs, base64Audio, cleanMime);
       } else {
+        idbPut("audio_queue", { ts: msgTs, data: base64Audio, mime: cleanMime, tries: 0, lastTryAt: 0 });
         pendingCallAudios.push({ ts: msgTs, data: base64Audio, mime: cleanMime });
       }
     } catch (err) {
@@ -12309,6 +12390,7 @@ ${getHonorificRule(myRole)}
             role: otherRole,
             kind,
             vibrate: target.vibrate !== false,
+            sentAt: Date.now(),
             url: "./"
           }
         })
