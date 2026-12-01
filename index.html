@@ -1947,7 +1947,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 101;
+  const APP_VERSION = 102;
   const VAPID_PUBLIC_KEY = "BNnGsjDW3cyau4EW33SrgCXHa6RQEXaDkRkwE2X0hepKwBvGQSAQmgIvKEOQsh3nDcdVj9Fe18e_nkpyvMAB_WI";
   const MAX_VIDEO_MSGS = 50;
   const VIDEO_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -3447,6 +3447,10 @@
   let wasPartnerOnline = null;
 
   let visibleMsgCount = INITIAL_VISIBLE_MSGS;
+  let hasMoreOlderMsgs = false;
+  let isLoadingOlderMsgs = false;
+  let didCheckLegacyMigration = false;
+  let v2PruneCounter = 0;
   let loadedMsgSyncTs = -1;
   let loadedAlbumTs = -1;
   let lastRenderedLatestTs = 0;
@@ -5000,7 +5004,7 @@
   });
 
   subtitlesEl.addEventListener("scroll", () => {
-    if (subtitlesEl.scrollTop <= 10 && visibleMsgCount < roomState.messages.length) {
+    if (subtitlesEl.scrollTop <= 10 && (visibleMsgCount < roomState.messages.length || hasMoreOlderMsgs)) {
       loadMoreMessages();
     }
     const distFromBottom = subtitlesEl.scrollHeight - subtitlesEl.scrollTop - subtitlesEl.clientHeight;
@@ -5015,14 +5019,68 @@
     scrollBottomBtn.classList.add("hidden");
   }
 
-  function loadMoreMessages() {
-    if (visibleMsgCount >= roomState.messages.length) return;
-    const prevHeight = subtitlesEl.scrollHeight;
-    const prevTop = subtitlesEl.scrollTop;
-    visibleMsgCount = Math.min(roomState.messages.length, visibleMsgCount + LOAD_MORE_STEP);
-    lastRenderSig = "";
-    renderMessages(true);
-    subtitlesEl.scrollTop = prevTop + (subtitlesEl.scrollHeight - prevHeight);
+  async function loadMoreMessages() {
+    if (visibleMsgCount < roomState.messages.length) {
+      const prevHeight = subtitlesEl.scrollHeight;
+      const prevTop = subtitlesEl.scrollTop;
+      visibleMsgCount = Math.min(roomState.messages.length, visibleMsgCount + LOAD_MORE_STEP);
+      lastRenderSig = "";
+      renderMessages(true);
+      subtitlesEl.scrollTop = prevTop + (subtitlesEl.scrollHeight - prevHeight);
+      return;
+    }
+
+    if (!hasMoreOlderMsgs || isLoadingOlderMsgs || !roomPass) return;
+    const oldestTs = roomState.messages[0]?.ts;
+    if (!oldestTs) {
+      hasMoreOlderMsgs = false;
+      lastRenderSig = "";
+      renderMessages(true);
+      return;
+    }
+
+    isLoadingOlderMsgs = true;
+    const hintEl = subtitlesEl.querySelector(".load-more-hint");
+    if (hintEl) hintEl.textContent = "⏳ ...";
+
+    try {
+      const endKey = encodeURIComponent(`"${getMsgKey(oldestTs - 1)}"`);
+      const url = `${getMsgsV2BaseUrl()}.json?orderBy=%22%24key%22&endAt=${endKey}&limitToLast=${LOAD_MORE_STEP}`;
+      const res = await fetchWithTimeout(url, { method: "GET" }, 6000);
+      if (!res.ok) return;
+      const raw = await res.json();
+      const older = raw === null ? [] : coerceMessageArray(raw).sort((a, b) => (a.ts || 0) - (b.ts || 0));
+      if (older.length > 0) {
+        try { trackFirebaseTraffic(JSON.stringify(older).length); } catch {}
+      }
+
+      if (older.length < LOAD_MORE_STEP) {
+        hasMoreOlderMsgs = false;
+      }
+
+      if (older.length > 0) {
+        const prevHeight = subtitlesEl.scrollHeight;
+        const prevTop = subtitlesEl.scrollTop;
+
+        const map = new Map();
+        older.forEach(m => { if (m && m.ts) map.set(m.ts, m); });
+        (roomState.messages || []).forEach(m => { if (m && m.ts) map.set(m.ts, m); });
+        roomState.messages = Array.from(map.values()).sort((a, b) => (a.ts || 0) - (b.ts || 0));
+        visibleMsgCount = roomState.messages.length;
+
+        lastRenderSig = "";
+        renderMessages(true);
+        subtitlesEl.scrollTop = prevTop + (subtitlesEl.scrollHeight - prevHeight);
+      } else {
+        lastRenderSig = "";
+        renderMessages(true);
+      }
+    } catch {
+      lastRenderSig = "";
+      renderMessages(true);
+    } finally {
+      isLoadingOlderMsgs = false;
+    }
   }
 
   function getReplyDisplayText(replyObj) {
@@ -5158,6 +5216,9 @@
     seenLiveSubIds.clear();
     myLiveSubEvents = [];
     visibleMsgCount = INITIAL_VISIBLE_MSGS;
+    hasMoreOlderMsgs = false;
+    isLoadingOlderMsgs = false;
+    didCheckLegacyMigration = false;
     stopPolling();
     if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
     if (emojiClearTimer) { clearTimeout(emojiClearTimer); emojiClearTimer = null; }
@@ -5178,6 +5239,14 @@
 
   function getMsgsBaseUrl() {
     return `${FIREBASE_DB_URL}/walkie_test/msgs_${encodeURIComponent(roomPass)}`;
+  }
+
+  function getMsgsV2BaseUrl() {
+    return `${FIREBASE_DB_URL}/walkie_test/msgs_v2_${encodeURIComponent(roomPass)}`;
+  }
+
+  function getMsgKey(ts) {
+    return "m_" + String(Math.max(0, Math.floor(Number(ts) || 0))).padStart(15, "0");
   }
 
   function getAudioBaseUrl() {
@@ -5294,6 +5363,9 @@
     liveSubInitialized = false;
     seenLiveSubIds.clear();
     visibleMsgCount = INITIAL_VISIBLE_MSGS;
+    hasMoreOlderMsgs = false;
+    isLoadingOlderMsgs = false;
+    didCheckLegacyMigration = false;
     sendHeartbeat();
     reportDiag(myDiagCode);
     restorePendingVideoQueueFromIdb();
@@ -5603,7 +5675,7 @@ ${getHonorificRule(msgLang)}
     const startIdx = Math.max(0, total - visibleMsgCount);
     const visibleSlice = msgs.slice(startIdx);
     const otherReadTs = Number(roomState.readReceipt?.[getOtherRole()] || 0);
-    return `${startIdx}|${myRole}|${currentPlayingTs}|${otherReadTs}|` + visibleSlice.map(m => {
+    return `${startIdx}|${hasMoreOlderMsgs ? 1 : 0}|${myRole}|${currentPlayingTs}|${otherReadTs}|` + visibleSlice.map(m => {
       const vSt = videoJobStatusMap[m.ts];
       const vSig = vSt ? `${vSt.state}_${vSt.progress}` : "";
       const maText = (m.mediaAnalysis && m.mediaAnalysis[myRole]) ? m.mediaAnalysis[myRole] : "";
@@ -8453,10 +8525,10 @@ ${getHonorificRule(myRole)}
 
     subtitlesEl.innerHTML = "";
 
-    if (startIdx > 0) {
+    if (startIdx > 0 || hasMoreOlderMsgs) {
       const hint = document.createElement("div");
       hint.className = "load-more-hint";
-      hint.textContent = `${t().loadMore} (${startIdx})`;
+      hint.textContent = startIdx > 0 ? `${t().loadMore} (${startIdx})` : t().loadMore;
       hint.onclick = loadMoreMessages;
       subtitlesEl.appendChild(hint);
     }
@@ -8936,13 +9008,21 @@ ${getHonorificRule(myRole)}
     return [];
   }
 
-  async function fetchServerMessagesWithRetry() {
+  function stripInlineAudioFromMsg(m) {
+    if (!m || typeof m !== "object") return m;
+    const { audioData, audioMime, ...rest } = m;
+    return rest;
+  }
+
+  async function fetchServerMessagesWithRetry(limit = INITIAL_VISIBLE_MSGS) {
+    const url = `${getMsgsV2BaseUrl()}.json?orderBy=%22%24key%22&limitToLast=${limit}`;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const res = await fetchWithTimeout(`${getMsgsBaseUrl()}.json`, { method: "GET" }, 6000);
+        const res = await fetchWithTimeout(url, { method: "GET" }, 6000);
         if (res.ok) {
           const data = await res.json();
-          return { ok: true, messages: data === null ? [] : coerceMessageArray(data) };
+          const arr = data === null ? [] : coerceMessageArray(data).sort((a, b) => (a.ts || 0) - (b.ts || 0));
+          return { ok: true, messages: arr };
         }
       } catch {}
       if (attempt === 0) await sleepMs(400);
@@ -8950,46 +9030,149 @@ ${getHonorificRule(myRole)}
     return { ok: false, messages: null };
   }
 
+  async function pruneOldMessagesV2() {
+    if (!roomPass) return;
+    try {
+      const res = await fetchWithTimeout(`${getMsgsV2BaseUrl()}.json?shallow=true`, { method: "GET" }, 6000);
+      if (!res.ok) return;
+      const keyObj = await res.json();
+      if (!keyObj || typeof keyObj !== "object") return;
+      const keys = Object.keys(keyObj).sort();
+      const maxAllowed = getDynamicMaxStoredMsgs();
+      if (keys.length <= maxAllowed) return;
+      const excessKeys = keys.slice(0, keys.length - maxAllowed);
+      const patchNulls = {};
+      excessKeys.forEach(k => { patchNulls[k] = null; });
+      await fetchWithTimeout(`${getMsgsV2BaseUrl()}.json`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patchNulls)
+      }, 7000);
+    } catch {}
+  }
+
+  async function migrateLegacyMessagesIfNeeded(inlineLegacyMessages) {
+    if (!roomPass || didCheckLegacyMigration) return null;
+    didCheckLegacyMigration = true;
+    try {
+      let legacyList = [];
+      const res = await fetchWithTimeout(`${getMsgsBaseUrl()}.json`, { method: "GET" }, 8000);
+      if (res.ok) {
+        const raw = await res.json();
+        if (raw !== null) legacyList = coerceMessageArray(raw);
+      }
+      if (legacyList.length === 0 && Array.isArray(inlineLegacyMessages) && inlineLegacyMessages.length > 0) {
+        legacyList = inlineLegacyMessages;
+      }
+      if (legacyList.length === 0) return [];
+
+      const dedup = new Map();
+      legacyList.forEach(m => {
+        if (m && typeof m === "object" && m.ts) {
+          dedup.set(m.ts, stripInlineAudioFromMsg(m));
+        }
+      });
+      const sorted = Array.from(dedup.values()).sort((a, b) => (a.ts || 0) - (b.ts || 0));
+      const v2Map = {};
+      sorted.forEach(m => {
+        v2Map[getMsgKey(m.ts)] = m;
+      });
+
+      const bodyStr = JSON.stringify(v2Map);
+      const putRes = await fetchWithTimeout(`${getMsgsV2BaseUrl()}.json`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: bodyStr
+      }, 15000);
+      if (!putRes.ok) return null;
+      trackFirebaseTraffic(bodyStr.length);
+
+      // 사진 앨범이 비어 있으면 기존 사진 목록도 함께 시드
+      if (!roomState.photoAlbum || roomState.photoAlbum.length === 0) {
+        const photoEntries = sorted
+          .filter(m => m && m.hasPhoto && m.ts)
+          .map(m => ({ ts: m.ts, lang: m.lang || "ko" }));
+        if (photoEntries.length > 0) {
+          savePhotoAlbumToDb(photoEntries);
+        }
+      }
+
+      return sorted;
+    } catch {
+      didCheckLegacyMigration = false;
+      return null;
+    }
+  }
+
   async function saveMessagesToDb(updatedMessages, syncTs, opts = {}) {
     pendingSaveCount++;
     try {
-      const serverRes = await fetchServerMessagesWithRetry();
-      if (!serverRes.ok) {
-        if (opts.throwOnFail) throw new Error("network_save_failed");
-        return false;
-      }
-
-      const msgMap = new Map();
-      serverRes.messages.forEach(m => {
-        if (m && m.ts) msgMap.set(m.ts, m);
-      });
-
       if (opts.deletedTs) {
-        msgMap.delete(opts.deletedTs);
+        const delUrl = `${getMsgsV2BaseUrl()}/${getMsgKey(opts.deletedTs)}.json`;
+        let ok = false;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const res = await fetchWithTimeout(delUrl, { method: "DELETE" }, 6000);
+            if (res.ok) { ok = true; break; }
+          } catch {}
+          if (attempt === 0) await sleepMs(400);
+        }
+        if (!ok) {
+          if (opts.throwOnFail) throw new Error("network_save_failed");
+          return false;
+        }
+        roomState.messages = (roomState.messages || []).filter(m => m.ts !== opts.deletedTs);
       } else if (opts.upsertMsg && opts.upsertMsg.ts) {
-        msgMap.set(opts.upsertMsg.ts, opts.upsertMsg);
+        const cleanMsg = stripInlineAudioFromMsg(opts.upsertMsg);
+        const serialized = JSON.stringify(cleanMsg);
+        const putUrl = `${getMsgsV2BaseUrl()}/${getMsgKey(cleanMsg.ts)}.json`;
+        let ok = false;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const res = await fetchWithTimeout(putUrl, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: serialized
+            }, 7000);
+            if (res.ok) { ok = true; break; }
+          } catch {}
+          if (attempt === 0) await sleepMs(400);
+        }
+        if (!ok) {
+          if (opts.throwOnFail) throw new Error("network_save_failed");
+          return false;
+        }
+        trackFirebaseTraffic(serialized.length + 32);
+
+        const msgMap = new Map();
+        (roomState.messages || []).forEach(m => { if (m && m.ts) msgMap.set(m.ts, m); });
+        msgMap.set(cleanMsg.ts, cleanMsg);
+        roomState.messages = Array.from(msgMap.values()).sort((a, b) => (a.ts || 0) - (b.ts || 0));
+        visibleMsgCount = Math.max(visibleMsgCount, roomState.messages.length);
+
+        v2PruneCounter++;
+        if (v2PruneCounter % 30 === 0) {
+          pruneOldMessagesV2();
+        }
       } else {
-        coerceMessageArray(updatedMessages).forEach(m => {
-          if (m && m.ts) msgMap.set(m.ts, m);
+        const arr = coerceMessageArray(updatedMessages);
+        const patchObj = {};
+        arr.forEach(m => {
+          if (m && m.ts) patchObj[getMsgKey(m.ts)] = stripInlineAudioFromMsg(m);
         });
+        const serialized = JSON.stringify(patchObj);
+        const res = await fetchWithTimeout(`${getMsgsV2BaseUrl()}.json`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: serialized
+        }, 7000);
+        if (!res.ok) {
+          if (opts.throwOnFail) throw new Error("network_save_failed");
+          return false;
+        }
+        trackFirebaseTraffic(serialized.length);
       }
 
-      const mergedMessages = normalizeAndTrimMessages(Array.from(msgMap.values()));
-
-      const serializedMsgs = JSON.stringify(mergedMessages);
-      const putRes = await fetchWithTimeout(`${getMsgsBaseUrl()}.json`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: serializedMsgs
-      }, 7000);
-
-      if (!putRes.ok) {
-        if (opts.throwOnFail) throw new Error("network_save_failed");
-        return false;
-      }
-      trackFirebaseTraffic(serializedMsgs.length);
-
-      roomState.messages = mergedMessages;
       loadedMsgSyncTs = syncTs;
       lastRenderSig = "";
       renderMessages(true);
@@ -9010,14 +9193,15 @@ ${getHonorificRule(myRole)}
     if (!callId || (!isMissed && durationSec < 1)) return;
 
     try {
+      let recentList = roomState.messages || [];
       if (checkServerFirst) {
-        const serverRes = await fetchServerMessagesWithRetry();
+        const serverRes = await fetchServerMessagesWithRetry(INITIAL_VISIBLE_MSGS);
         if (serverRes.ok) {
-          roomState.messages = serverRes.messages;
+          recentList = serverRes.messages;
         }
       }
 
-      if ((roomState.messages || []).some(m => m.type === "call_log" && m.callId === callId)) return;
+      if (recentList.some(m => m.type === "call_log" && m.callId === callId)) return;
 
       const logMsg = {
         type: "call_log",
@@ -9047,30 +9231,45 @@ ${getHonorificRule(myRole)}
     );
 
     try {
-      const res = await fetchWithTimeout(`${getMsgsBaseUrl()}.json`, { method: "GET" }, 6000);
+      const url = `${getMsgsV2BaseUrl()}.json?orderBy=%22%24key%22&limitToLast=${INITIAL_VISIBLE_MSGS}`;
+      const res = await fetchWithTimeout(url, { method: "GET" }, 6000);
       if (!res.ok) return;
       const rawFetched = await res.json();
       if (pendingSaveCount > 0) return;
 
-      const fetched = rawFetched === null ? [] : coerceMessageArray(rawFetched);
-      if (fetched.length > 0) {
+      let fetched = rawFetched === null ? [] : coerceMessageArray(rawFetched).sort((a, b) => (a.ts || 0) - (b.ts || 0));
+      let migratedTotalCount = 0;
+
+      if (fetched.length === 0 && !didCheckLegacyMigration) {
+        const migrated = await migrateLegacyMessagesIfNeeded(legacyMessages);
+        if (Array.isArray(migrated) && migrated.length > 0) {
+          migratedTotalCount = migrated.length;
+          fetched = migrated.slice(-INITIAL_VISIBLE_MSGS);
+        }
+      } else if (fetched.length > 0) {
+        didCheckLegacyMigration = true;
         try { trackFirebaseTraffic(JSON.stringify(fetched).length); } catch {}
       }
 
-      if (fetched.length > 0) {
+      if (isInitialLoad) {
         roomState.messages = fetched;
-      } else if (Array.isArray(legacyMessages) && legacyMessages.length > 0) {
-        roomState.messages = legacyMessages;
-        const ts = Date.now();
-        await fetchWithTimeout(`${getMsgsBaseUrl()}.json`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(legacyMessages)
-        }, 7000);
-        await patchRoom({ lastMsgTs: ts, messages: null });
-        targetSyncTs = ts;
-      } else if (rawFetched === null) {
-        roomState.messages = [];
+        visibleMsgCount = Math.max(INITIAL_VISIBLE_MSGS, fetched.length);
+        hasMoreOlderMsgs = migratedTotalCount > 0
+          ? (migratedTotalCount > INITIAL_VISIBLE_MSGS)
+          : (fetched.length >= INITIAL_VISIBLE_MSGS);
+      } else {
+        if (fetched.length === 0) {
+          roomState.messages = [];
+          hasMoreOlderMsgs = false;
+        } else {
+          const recentMinTs = fetched[0].ts || 0;
+          const olderKept = (roomState.messages || []).filter(m => m && m.ts && m.ts < recentMinTs);
+          const mergedMap = new Map();
+          olderKept.forEach(m => mergedMap.set(m.ts, m));
+          fetched.forEach(m => { if (m && m.ts) mergedMap.set(m.ts, m); });
+          roomState.messages = Array.from(mergedMap.values()).sort((a, b) => (a.ts || 0) - (b.ts || 0));
+          visibleMsgCount = Math.max(visibleMsgCount, roomState.messages.length);
+        }
       }
 
       if (!isInitialLoad) {
@@ -9084,6 +9283,7 @@ ${getHonorificRule(myRole)}
       if (lastOverlayMsgTs === 0) {
         lastOverlayMsgTs = getLatestMessageTs();
       }
+      lastRenderSig = "";
       renderMessages(true);
       syncMyReadReceipt();
       if (myRole === "ko") {
