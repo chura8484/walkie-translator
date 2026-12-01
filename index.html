@@ -608,6 +608,71 @@
     #mediaReanalyzeBtn { background: #0078ff; }
     #mediaAnalysisCloseBtn { background: #555; }
 
+    #retranslateModal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.78);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 99;
+      padding: 18px;
+    }
+    .retrans-card {
+      width: 100%;
+      max-width: 360px;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.55);
+    }
+    .retrans-card h3 { font-size: 15.5px; text-align: center; }
+    #retranslateInput {
+      width: 100%;
+      min-height: 92px;
+      max-height: 200px;
+      resize: vertical;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 10px 12px;
+      font-size: 14.5px;
+      line-height: 1.5;
+    }
+    .retrans-note {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      text-align: left;
+    }
+    .retrans-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .retrans-actions-row {
+      display: flex;
+      gap: 8px;
+    }
+    .retrans-actions button {
+      flex: 1;
+      padding: 11px 10px;
+      border: none;
+      border-radius: 10px;
+      font-size: 13.5px;
+      font-weight: bold;
+      color: #fff;
+      cursor: pointer;
+    }
+    #retranslateEditBtn { background: #0078ff; }
+    #retranslateAutoBtn { background: #2e7d32; }
+    #retranslateCancelBtn { background: #555; }
+
     #videoSection { position: relative; width: 100%; flex: 1; min-height: 0; background: #000; overflow: hidden; border-bottom: 1px solid var(--border); }
     #videoSection.split { flex: none; height: 42dvh; }
     body.in-video-call.video-fullscreen #videoSection { height: 100%; border-bottom: none; }
@@ -1203,7 +1268,7 @@
     #photoCloseBtn, #photoConfirmCancelBtn { background: #555; }
 
     #chatArea { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-    #subtitles { flex: 1; padding: 12px 14px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+    #subtitles { flex: 1; padding: 12px 14px 26px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; min-height: 0; }
     .load-more-hint { text-align: center; font-size: 12px; color: var(--text-muted); padding: 4px 0 8px; cursor: pointer; }
 
     .date-divider { align-self: center; background: var(--divider-bg); color: var(--text-sub); font-size: 11px; font-weight: bold; padding: 4px 12px; border-radius: 12px; margin: 4px 0; }
@@ -1695,6 +1760,21 @@
   </div>
 </div>
 
+<div id="retranslateModal" class="hidden" onclick="if(event.target===this) closeRetranslateModal()">
+  <div class="retrans-card">
+    <h3 id="retranslateModalTitle">🔄 재번역 / 원문 수정</h3>
+    <textarea id="retranslateInput" rows="3" placeholder="인식된 원문을 수정하세요..."></textarea>
+    <div id="retranslateAudioNote" class="retrans-note hidden">※ 기존 음성 파일은 그대로 유지됩니다.</div>
+    <div class="retrans-actions">
+      <div class="retrans-actions-row">
+        <button id="retranslateEditBtn" onclick="submitEditedRetranslate()">✏️ 수정 후 번역</button>
+        <button id="retranslateAutoBtn" onclick="submitAutoRetranslate()">🔄 자동 재번역</button>
+      </div>
+      <button id="retranslateCancelBtn" onclick="closeRetranslateModal()">취소</button>
+    </div>
+  </div>
+</div>
+
 <div id="photoModal" class="hidden">
   <div id="photoModalCounter" class="media-modal-counter hidden"></div>
   <div id="photoModalStage">
@@ -1947,7 +2027,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 102;
+  const APP_VERSION = 103;
   const VAPID_PUBLIC_KEY = "BNnGsjDW3cyau4EW33SrgCXHa6RQEXaDkRkwE2X0hepKwBvGQSAQmgIvKEOQsh3nDcdVj9Fe18e_nkpyvMAB_WI";
   const MAX_VIDEO_MSGS = 50;
   const VIDEO_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -2199,7 +2279,13 @@
       liveStatusSpeaking: "🔴 음성 인식 중...",
       liveStatusTranslating: "🌐 번역 중...",
       liveStatusMuted: "🔇 마이크 음소거됨 (실시간 번역 일시정지)",
-      livePlaceholderIdle: "조용할 때 말하면 자동으로 번역됩니다"
+      livePlaceholderIdle: "조용할 때 말하면 자동으로 번역됩니다",
+      retransModalTitle: "🔄 재번역 / 원문 수정",
+      retransPlaceholder: "인식된 원문을 수정하세요...",
+      retransAudioNote: "※ 기존 음성 파일은 그대로 유지됩니다.",
+      retransEditBtn: "✏️ 수정 후 번역",
+      retransAutoBtn: "🔄 자동 재번역",
+      retransCancelBtn: "취소"
     },
     vi: {
       lockTitle: "🔒 Nhập mật khẩu phòng",
@@ -2353,7 +2439,13 @@
       liveStatusSpeaking: "🔴 Đang nghe giọng nói...",
       liveStatusTranslating: "🌐 Đang dịch...",
       liveStatusMuted: "🔇 Mic đang tắt (Tạm dừng dịch)",
-      livePlaceholderIdle: "Nói khi yên tĩnh để tự động dịch"
+      livePlaceholderIdle: "Nói khi yên tĩnh để tự động dịch",
+      retransModalTitle: "🔄 Dịch lại / Sửa nội dung",
+      retransPlaceholder: "Chỉnh sửa nội dung gốc...",
+      retransAudioNote: "※ File ghi âm gốc vẫn được giữ nguyên.",
+      retransEditBtn: "✏️ Sửa & Dịch",
+      retransAutoBtn: "🔄 Tự dịch lại",
+      retransCancelBtn: "Hủy"
     }
   };
 
@@ -2367,11 +2459,13 @@
     const statsModal = document.getElementById("modelStatsModal");
     const galleryModal = document.getElementById("mediaGalleryModal");
     const analysisModal = document.getElementById("mediaAnalysisModal");
+    const retransModal = document.getElementById("retranslateModal");
     const vModal = document.getElementById("videoModal");
     const vRecModal = document.getElementById("videoRecordModal");
     let cnt = 0;
     if (!photoModal.classList.contains("hidden")) cnt++;
     if (!photoPreviewModal.classList.contains("hidden")) cnt++;
+    if (retransModal && !retransModal.classList.contains("hidden")) cnt++;
     if (analysisModal && !analysisModal.classList.contains("hidden")) cnt++;
     if (vModal && !vModal.classList.contains("hidden")) cnt++;
     if (vRecModal && !vRecModal.classList.contains("hidden")) cnt++;
@@ -2421,9 +2515,12 @@
     const statsModal = document.getElementById("modelStatsModal");
     const galleryModal = document.getElementById("mediaGalleryModal");
     const analysisModal = document.getElementById("mediaAnalysisModal");
+    const retransModal = document.getElementById("retranslateModal");
     const vModal = document.getElementById("videoModal");
     const vRecModal = document.getElementById("videoRecordModal");
-    if (analysisModal && !analysisModal.classList.contains("hidden")) {
+    if (retransModal && !retransModal.classList.contains("hidden")) {
+      closeRetranslateModal(true);
+    } else if (analysisModal && !analysisModal.classList.contains("hidden")) {
       closeMediaAnalysisModal(true);
     } else if (vModal && !vModal.classList.contains("hidden")) {
       closeVideoModal(true);
@@ -3454,6 +3551,9 @@
   let loadedMsgSyncTs = -1;
   let loadedAlbumTs = -1;
   let lastRenderedLatestTs = 0;
+  let isStickyBottom = true;
+  let retranslateTargetTs = 0;
+  let retranslateTargetBtn = null;
   let isFetchingMsgs = false;
   let pendingSaveCount = 0;
 
@@ -3849,6 +3949,18 @@
     if (maReBtn) maReBtn.textContent = text.mediaReanalyzeBtn;
     const maClBtn = document.getElementById("mediaAnalysisCloseBtn");
     if (maClBtn) maClBtn.textContent = text.photoClose;
+    const rtTitle = document.getElementById("retranslateModalTitle");
+    if (rtTitle) rtTitle.textContent = text.retransModalTitle;
+    const rtInp = document.getElementById("retranslateInput");
+    if (rtInp) rtInp.placeholder = text.retransPlaceholder;
+    const rtNote = document.getElementById("retranslateAudioNote");
+    if (rtNote) rtNote.textContent = text.retransAudioNote;
+    const rtEdit = document.getElementById("retranslateEditBtn");
+    if (rtEdit) rtEdit.textContent = text.retransEditBtn;
+    const rtAuto = document.getElementById("retranslateAutoBtn");
+    if (rtAuto) rtAuto.textContent = text.retransAutoBtn;
+    const rtCancel = document.getElementById("retranslateCancelBtn");
+    if (rtCancel) rtCancel.textContent = text.retransCancelBtn;
     const msBtn = document.getElementById("modelStatsBtn");
     if (msBtn) msBtn.textContent = text.modelStatsBtn;
     const msTitle = document.getElementById("modelStatsTitle");
@@ -5008,15 +5120,27 @@
       loadMoreMessages();
     }
     const distFromBottom = subtitlesEl.scrollHeight - subtitlesEl.scrollTop - subtitlesEl.clientHeight;
+    isStickyBottom = distFromBottom < 120;
     scrollBottomBtn.classList.toggle("hidden", distFromBottom < 140);
   });
 
   function scrollToBottom(smooth = false) {
+    isStickyBottom = true;
     subtitlesEl.scrollTo({
       top: subtitlesEl.scrollHeight,
       behavior: smooth ? "smooth" : "auto"
     });
     scrollBottomBtn.classList.add("hidden");
+  }
+
+  if (typeof ResizeObserver !== "undefined") {
+    try {
+      new ResizeObserver(() => {
+        if (isStickyBottom && !document.hidden) {
+          scrollToBottom(false);
+        }
+      }).observe(subtitlesEl);
+    } catch {}
   }
 
   async function loadMoreMessages() {
@@ -5219,6 +5343,8 @@
     hasMoreOlderMsgs = false;
     isLoadingOlderMsgs = false;
     didCheckLegacyMigration = false;
+    lastRenderedLatestTs = 0;
+    isStickyBottom = true;
     stopPolling();
     if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
     if (emojiClearTimer) { clearTimeout(emojiClearTimer); emojiClearTimer = null; }
@@ -5366,6 +5492,8 @@
     hasMoreOlderMsgs = false;
     isLoadingOlderMsgs = false;
     didCheckLegacyMigration = false;
+    lastRenderedLatestTs = 0;
+    isStickyBottom = true;
     sendHeartbeat();
     reportDiag(myDiagCode);
     restorePendingVideoQueueFromIdb();
@@ -5543,6 +5671,10 @@
   function getLatestMessageTs() {
     const msgs = roomState.messages || [];
     return msgs.length > 0 ? (msgs[msgs.length - 1].ts || 0) : 0;
+  }
+
+  function getNextMessageTs() {
+    return Math.max(Date.now(), getLatestMessageTs() + 1);
   }
 
   function updateNoTranslateUI() {
@@ -5801,6 +5933,133 @@ ${getHonorificRule(msgLang)}
     return `[이전 대화 문맥 참고]\n${lines.join("\n")}\n\n`;
   }
 
+  function openRetranslateModal(msgTs, btnEl) {
+    if (isProcessing || !apiKey) return;
+    const target = (roomState.messages || []).find(m => m.ts === msgTs);
+    if (!target || !target.original || target.lang !== myRole) return;
+
+    retranslateTargetTs = msgTs;
+    retranslateTargetBtn = btnEl || null;
+
+    const modal = document.getElementById("retranslateModal");
+    const inp = document.getElementById("retranslateInput");
+    const note = document.getElementById("retranslateAudioNote");
+    if (!modal || !inp) return;
+
+    inp.value = target.original || "";
+    if (note) {
+      note.classList.toggle("hidden", !(target.hasAudio || target.audioData));
+    }
+    modal.classList.remove("hidden");
+    ensureModalHistory();
+    setTimeout(() => {
+      try { inp.focus(); } catch {}
+    }, 60);
+  }
+
+  function closeRetranslateModal(fromPopState = false) {
+    const modal = document.getElementById("retranslateModal");
+    if (!modal || modal.classList.contains("hidden")) return;
+    modal.classList.add("hidden");
+    retranslateTargetTs = 0;
+    retranslateTargetBtn = null;
+    if (!fromPopState) releaseModalHistoryIfNoneOpen();
+  }
+
+  async function submitAutoRetranslate() {
+    const msgTs = retranslateTargetTs;
+    const btnEl = retranslateTargetBtn;
+    closeRetranslateModal(false);
+    if (!msgTs) return;
+    await retranslateMessage(msgTs, btnEl);
+  }
+
+  async function submitEditedRetranslate() {
+    const msgTs = retranslateTargetTs;
+    const btnEl = retranslateTargetBtn;
+    const inp = document.getElementById("retranslateInput");
+    const editedOrig = (inp ? inp.value : "").trim();
+    if (!editedOrig) {
+      if (inp) inp.focus();
+      return;
+    }
+    closeRetranslateModal(false);
+    if (!msgTs || isProcessing || !apiKey) return;
+
+    const idx = (roomState.messages || []).findIndex(m => m.ts === msgTs);
+    if (idx === -1) return;
+    const target = roomState.messages[idx];
+    if (!target || target.lang !== myRole) return;
+
+    const origBtnText = btnEl ? btnEl.textContent : "🔄";
+    if (btnEl) {
+      btnEl.textContent = "⏳";
+      btnEl.disabled = true;
+    }
+
+    try {
+      const msgLang = target.lang || myRole;
+      const sourceLang = msgLang === "ko" ? "한국어" : "베트남어";
+      const targetLang = msgLang === "ko" ? "베트남어" : "한국어";
+      const slCode = msgLang === "ko" ? "ko" : "vi";
+      const tlCode = msgLang === "ko" ? "vi" : "ko";
+      const contextText = buildContextBeforeTs(msgTs);
+
+      const systemInstruction = `너는 한국어와 베트남어 실시간 전문 통역사야.
+[규칙]
+${getHonorificRule(msgLang)}
+- 원문의 뜻을 절대 바꾸거나 없는 말을 지어내지 말고, 문맥에 가장 자연스러운 구어체 ${targetLang} 번역문 1가지만 출력해. (설명 금지)`;
+      const userPrompt = `${contextText}[${sourceLang} → ${targetLang} 번역]
+${editedOrig}`;
+
+      let newTrans = "";
+      try {
+        const data = await callGeminiWithFallback({
+          system_instruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+          generationConfig: { temperature: 0.2, maxOutputTokens: 280 }
+        }, { baseTimeoutMs: 6000, fallbackTimeoutMs: 8000 });
+        const parts = data.candidates?.[0]?.content?.parts || [];
+        for (const p of parts) {
+          if (p.thought) continue;
+          if (p.text && p.text.trim()) { newTrans = p.text.trim(); break; }
+        }
+      } catch {}
+
+      if (!newTrans) {
+        try {
+          newTrans = await translateWithGroq(systemInstruction, userPrompt);
+        } catch {}
+      }
+      if (!newTrans) {
+        newTrans = await translateWithFreeGoogle(editedOrig, slCode, tlCode);
+      }
+
+      if (newTrans) {
+        const curIdx = (roomState.messages || []).findIndex(m => m.ts === msgTs);
+        if (curIdx !== -1) {
+          const updated = roomState.messages.map((m, i) =>
+            i === curIdx ? { ...m, original: editedOrig, translated: newTrans } : m
+          );
+          roomState.messages = updated;
+          lastRenderSig = "";
+          renderMessages(true);
+
+          const syncTs = Date.now();
+          loadedMsgSyncTs = syncTs;
+          await saveMessagesToDb(updated, syncTs, { upsertMsg: updated[curIdx] });
+        }
+      }
+    } catch {
+      alert(t().errTranslateFail);
+    } finally {
+      if (btnEl) {
+        btnEl.textContent = origBtnText;
+        btnEl.disabled = false;
+      }
+    }
+  }
+
   async function retranslateMessage(msgTs, btnEl) {
     if (isProcessing || !apiKey) return;
     const idx = roomState.messages.findIndex(m => m.ts === msgTs);
@@ -5808,9 +6067,11 @@ ${getHonorificRule(msgLang)}
     const target = roomState.messages[idx];
     if (!target.original || target.lang !== myRole) return;
 
-    const origBtnText = btnEl.textContent;
-    btnEl.textContent = "⏳";
-    btnEl.disabled = true;
+    const origBtnText = btnEl ? btnEl.textContent : "🔄";
+    if (btnEl) {
+      btnEl.textContent = "⏳";
+      btnEl.disabled = true;
+    }
 
     try {
       const msgLang = target.lang || myRole;
@@ -5901,8 +6162,10 @@ ${getHonorificRule(msgLang)}
     } catch {
       alert(t().errTranslateFail);
     } finally {
-      btnEl.textContent = origBtnText;
-      btnEl.disabled = false;
+      if (btnEl) {
+        btnEl.textContent = origBtnText;
+        btnEl.disabled = false;
+      }
     }
   }
 
@@ -6167,7 +6430,7 @@ ${getHonorificRule(msgLang)}
   }
 
   async function sendCompressedPhoto(dataUrl) {
-    const msgTs = Date.now();
+    const msgTs = getNextMessageTs();
     isProcessing = true;
     setProcessingStage("translating");
     try {
@@ -6220,14 +6483,14 @@ ${getHonorificRule(msgLang)}
       (subtitlesEl.scrollHeight - subtitlesEl.scrollTop - subtitlesEl.clientHeight) < 280;
 
     const attachSrc = (dataUrl) => {
-      const shouldScroll = allowAutoScroll && checkNearBottom();
+      const shouldScroll = allowAutoScroll || isStickyBottom || checkNearBottom();
       imgEl.onload = () => {
-        if (shouldScroll) scrollToBottom(false);
+        if (shouldScroll || isStickyBottom) scrollToBottom(false);
       };
       imgEl.src = dataUrl;
       imgEl.classList.remove("hidden");
       placeholderEl.classList.add("hidden");
-      if (shouldScroll) requestAnimationFrame(() => scrollToBottom(false));
+      if (shouldScroll || isStickyBottom) requestAnimationFrame(() => scrollToBottom(false));
     };
 
     if (photoCache[ts]) {
@@ -7347,7 +7610,7 @@ Quy tắc:
 
   async function enqueueVideoForSending(fileOrBlob, mime, durationSec, needsTranscode, preThumb = "") {
     if (!roomPass) return;
-    const msgTs = Date.now();
+    const msgTs = getNextMessageTs();
     let thumbDataUrl = preThumb;
     if (!thumbDataUrl) {
       const meta = await inspectVideoFileMeta(fileOrBlob);
@@ -8517,11 +8780,14 @@ ${getHonorificRule(myRole)}
     lastRenderSig = sig;
 
     const prevScrollTop = subtitlesEl.scrollTop;
+    const distBefore = subtitlesEl.scrollHeight - subtitlesEl.scrollTop - subtitlesEl.clientHeight;
+    const wasAtBottom = !preserveScroll || isStickyBottom || distBefore < 120;
     const latest = msgs[msgs.length - 1];
     const hasNewMsg = Boolean(latest && latest.ts && latest.ts > lastRenderedLatestTs);
     if (latest && latest.ts) lastRenderedLatestTs = Math.max(lastRenderedLatestTs, latest.ts);
 
-    const allowPhotoAutoScroll = !preserveScroll || hasNewMsg;
+    const shouldStickToBottom = wasAtBottom || hasNewMsg;
+    const allowPhotoAutoScroll = shouldStickToBottom;
 
     subtitlesEl.innerHTML = "";
 
@@ -8584,10 +8850,8 @@ ${getHonorificRule(myRole)}
         if (m.videoThumb) {
           const thumbImg = document.createElement("img");
           thumbImg.className = "msg-video-thumb";
-          const shouldScrollAfterThumb = allowPhotoAutoScroll &&
-            ((subtitlesEl.scrollHeight - subtitlesEl.scrollTop - subtitlesEl.clientHeight) < 320);
           thumbImg.onload = () => {
-            if (shouldScrollAfterThumb) scrollToBottom(false);
+            if (allowPhotoAutoScroll || isStickyBottom) scrollToBottom(false);
           };
           thumbImg.src = m.videoThumb;
           videoWrap.appendChild(thumbImg);
@@ -8721,7 +8985,7 @@ ${getHonorificRule(myRole)}
         const retransBtn = document.createElement("button");
         retransBtn.className = "msg-act-btn";
         retransBtn.textContent = "🔄";
-        retransBtn.onclick = () => retranslateMessage(m.ts, retransBtn);
+        retransBtn.onclick = () => openRetranslateModal(m.ts, retransBtn);
         actDiv.appendChild(retransBtn);
       }
 
@@ -8766,11 +9030,12 @@ ${getHonorificRule(myRole)}
       subtitlesEl.appendChild(div);
     });
 
-    if (preserveScroll && !hasNewMsg) {
-      subtitlesEl.scrollTop = prevScrollTop;
-    } else {
+    if (shouldStickToBottom) {
       scrollToBottom(false);
       requestAnimationFrame(() => scrollToBottom(false));
+      setTimeout(() => { if (isStickyBottom) scrollToBottom(false); }, 120);
+    } else {
+      subtitlesEl.scrollTop = prevScrollTop;
     }
 
     if (latest && latest.ts && latest.ts > lastOverlayMsgTs) {
@@ -9209,7 +9474,7 @@ ${getHonorificRule(myRole)}
         durationSec: isMissed ? 0 : durationSec,
         missed: Boolean(isMissed),
         lang: myRole,
-        ts: Date.now()
+        ts: getNextMessageTs()
       };
       const updatedMessages = buildUpdatedMessages(logMsg);
       roomState.messages = updatedMessages;
@@ -12006,7 +12271,7 @@ ${getHonorificRule(myRole)}
   }
 
   async function translateAudioAndBroadcast(audioBlob, cleanMime, durationSec = 0, backupTranscript = "") {
-    const msgTs = Date.now();
+    let msgTs = 0;
 
     try {
       setProcessingStage("recognizing");
@@ -12136,8 +12401,6 @@ ${getHonorificRule(myRole)}
       if (preferGeminiAudio) {
         // 일반 채팅 베트남어: 1순위 Gemini 오디오 직접 청취 -> 실패 시 Groq whisper-large-v3 풀버전 자동 백업
         base64Audio = await blobToBase64(audioBlob);
-        audioCache[msgTs] = { data: base64Audio, mime: cleanMime };
-        idbPut("audios", { ts: msgTs, data: base64Audio, mime: cleanMime });
 
         let geminiDirectOk = false;
         try {
@@ -12172,9 +12435,6 @@ ${getHonorificRule(myRole)}
         const groqRes = await transcribeWithGroq(audioBlob, cleanMime, slCode);
         base64Audio = await base64Promise;
 
-        audioCache[msgTs] = { data: base64Audio, mime: cleanMime };
-        idbPut("audios", { ts: msgTs, data: base64Audio, mime: cleanMime });
-
         if (groqRes.ok && groqRes.text) {
           orig = groqRes.text;
         } else if (fallbackText) {
@@ -12193,14 +12453,16 @@ ${getHonorificRule(myRole)}
       }
 
       if (!orig) {
-        delete audioCache[msgTs];
-        idbDelete("audios", msgTs);
         statusEl.textContent = t().noVoice;
         statusEl.style.color = "#ff9800";
         setTimeout(updatePartnerStatusUI, 2500);
         await finishTurnLock();
         return;
       }
+
+      msgTs = getNextMessageTs();
+      audioCache[msgTs] = { data: base64Audio, mime: cleanMime };
+      idbPut("audios", { ts: msgTs, data: base64Audio, mime: cleanMime });
 
       const newMsg = {
         lang: myRole,
@@ -12238,11 +12500,13 @@ ${getHonorificRule(myRole)}
         pendingCallAudios.push({ ts: msgTs, data: base64Audio, mime: cleanMime });
       }
     } catch (err) {
-      roomState.messages = (roomState.messages || []).filter(m => m.ts !== msgTs);
-      lastRenderSig = "";
-      renderMessages(true);
-      delete audioCache[msgTs];
-      idbDelete("audios", msgTs);
+      if (msgTs) {
+        roomState.messages = (roomState.messages || []).filter(m => m.ts !== msgTs);
+        lastRenderSig = "";
+        renderMessages(true);
+        delete audioCache[msgTs];
+        idbDelete("audios", msgTs);
+      }
       const isNetErr = (err && (err.message === "network_save_failed" || err.name === "TypeError"));
       alert(isNetErr ? t().errNetworkSend : t().errTranslateFail);
       await finishTurnLock();
@@ -12330,7 +12594,7 @@ ${getHonorificRule(myRole)}
         }
       }
 
-      const msgTs = Date.now();
+      const msgTs = getNextMessageTs();
       const newMsg = {
         lang: myRole,
         original: spokenText,
