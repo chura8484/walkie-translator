@@ -1267,6 +1267,9 @@
     .msg-video-badge.working {
       background: rgba(0, 120, 255, 0.9);
     }
+    .msg-video-badge.failed {
+      background: rgba(211, 47, 47, 0.92);
+    }
 
     #photoPreviewModal { position: fixed; inset: 0; background: rgba(0,0,0,0.94); display: flex; flex-direction: column; align-items: center; justify-content: space-between; z-index: 95; padding: 14px; gap: 10px; }
     .photo-preview-stage { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; }
@@ -2008,7 +2011,7 @@
     <button id="replyCancelBtn" onclick="clearReplyTarget()">✕</button>
   </div>
 
-  <div id="emojiBar" class="hidden">
+  <div id="emojiBar">
     <button class="emoji-quick-btn" onmousedown="if(isComposingTextForEmoji())event.preventDefault()" ontouchstart="" onclick="sendQuickEmoji('❤️')">❤️</button>
     <button class="emoji-quick-btn" onmousedown="if(isComposingTextForEmoji())event.preventDefault()" ontouchstart="" onclick="sendQuickEmoji('😘')">😘</button>
     <button class="emoji-quick-btn" onmousedown="if(isComposingTextForEmoji())event.preventDefault()" ontouchstart="" onclick="sendQuickEmoji('😂')">😂</button>
@@ -2057,12 +2060,13 @@
 </footer>
 
 <script>
-  const APP_VERSION = 104;
+  const APP_VERSION = 106;
   const VAPID_PUBLIC_KEY = "BNnGsjDW3cyau4EW33SrgCXHa6RQEXaDkRkwE2X0hepKwBvGQSAQmgIvKEOQsh3nDcdVj9Fe18e_nkpyvMAB_WI";
   const MAX_VIDEO_MSGS = 50;
   const VIDEO_TTL_MS = 14 * 24 * 60 * 60 * 1000;
   const VIDEO_RECORD_MAX_SEC = 60;
-  const VIDEO_GALLERY_MAX_BYTES = 10 * 1024 * 1024;
+  const VIDEO_GALLERY_MAX_BYTES = 12 * 1024 * 1024;
+  const VIDEO_DIRECT_UPLOAD_MAX_BYTES = 12 * 1024 * 1024;
   const VIDEO_GALLERY_MAX_SEC = 90;
   const VIDEO_TARGET_HEIGHT = 480;
   const VIDEO_TARGET_BPS = 800000;
@@ -2086,7 +2090,7 @@
   const MODEL_35_LITE = "gemini-3.5-flash-lite";
   const MODEL_31_LITE = "gemini-3.1-flash-lite";
   const MAX_CONTEXT_MSGS = 4;
-  const MAX_AUDIO_MSGS = 500;
+  const MAX_AUDIO_MSGS = 2000;
   const MAX_PHOTO_MSGS = 100;
   const MAX_STORED_MSGS = 2000;
   const INITIAL_VISIBLE_MSGS = 30;
@@ -2097,9 +2101,14 @@
   const SILENT_WAV_DATA_URL = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 
   const ICE_CONFIG = {
+    bundlePolicy: "max-bundle",
+    rtcpMuxPolicy: "require",
+    iceCandidatePoolSize: 4,
     iceServers: [
       { urls: "stun:stun.relay.metered.ca:80" },
       { urls: "stun:stun.l.google.com:19302" },
+      { urls: "stun:stun1.l.google.com:19302" },
+      { urls: "stun:stun2.l.google.com:19302" },
       {
         urls: "turn:standard.relay.metered.ca:80",
         username: "a758c868c6007a4937aa9c41",
@@ -2231,7 +2240,12 @@
       videoPartnerPreparing: "⏳ 상대방 동영상 준비 중...",
       videoPausedCall: "⏸️ 통화 종료 후 자동 전송",
       videoTranscoding: "⚙️ 변환 중",
+      videoRetranscoding: "⚙️ 2차 압축 중",
+      videoMuteTranscoding: "⚙️ 무음 압축 중",
       videoUploading: "☁️ 업로드 중...",
+      videoSendFailedRetry: "⚠️ 전송 실패 · 터치해서 재시도",
+      videoTooLargeRetry: "⚠️ 12MB 초과 · 터치해서 재압축",
+      videoRetryMissing: "원본 파일이 만료되어 다시 선택해 주세요.",
       videoFullscreen: "⛶ 전체화면",
       videoExitFullscreen: "⛶ 축소",
       videoRotate: "🔄 회전",
@@ -2393,7 +2407,12 @@
       videoPartnerPreparing: "⏳ Đối phương đang gửi video...",
       videoPausedCall: "⏸️ Tự động gửi sau cuộc gọi",
       videoTranscoding: "⚙️ Đang nén",
+      videoRetranscoding: "⚙️ Nén lần 2",
+      videoMuteTranscoding: "⚙️ Nén không tiếng",
       videoUploading: "☁️ Đang tải lên...",
+      videoSendFailedRetry: "⚠️ Gửi lỗi · Chạm để thử lại",
+      videoTooLargeRetry: "⚠️ Quá 12MB · Chạm để nén lại",
+      videoRetryMissing: "Không tìm thấy video gốc. Vui lòng chọn lại video.",
       videoFullscreen: "⛶ Toàn màn hình",
       videoExitFullscreen: "⛶ Thu nhỏ",
       videoRotate: "🔄 Xoay",
@@ -3114,6 +3133,14 @@
           await idbDelete("video_queue", item.ts);
           continue;
         }
+        if (item.failed) {
+          videoJobStatusMap[item.ts] = {
+            state: "failed",
+            reason: item.failReason || "upload_fail",
+            progress: 0
+          };
+          continue;
+        }
         if (!pendingVideoQueue.some(q => q.ts === item.ts)) {
           pendingVideoQueue.push({
             ts: item.ts,
@@ -3191,38 +3218,59 @@
     return "";
   }
 
-  function transcodeVideoTo480p(inputBlob, maxSec, onProgress) {
+  function transcodeVideoTo480p(inputBlob, maxSec, onProgress, transcodeOpts = {}) {
     return new Promise((resolve, reject) => {
+      const targetHeight = transcodeOpts.targetHeight || VIDEO_TARGET_HEIGHT;
+      const targetBps = transcodeOpts.videoBps || VIDEO_TARGET_BPS;
+      const forceMuted = Boolean(transcodeOpts.forceMuted);
+
       const srcUrl = URL.createObjectURL(inputBlob);
       const vid = document.createElement("video");
       vid.src = srcUrl;
-      vid.muted = false;
+      vid.muted = forceMuted;
       vid.playsInline = true;
+      vid.setAttribute("playsinline", "");
+      vid.setAttribute("webkit-playsinline", "");
       vid.preload = "auto";
 
       let cancelled = false;
+      let settled = false;
       let recorder = null;
       let progressTimer = null;
+      let metaTimeout = null;
       let audioCtxTmp = null;
 
       const cleanup = () => {
         if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+        if (metaTimeout) { clearTimeout(metaTimeout); metaTimeout = null; }
         try { vid.pause(); vid.removeAttribute("src"); vid.load(); } catch {}
         try { URL.revokeObjectURL(srcUrl); } catch {}
         if (audioCtxTmp) { audioCtxTmp.close().catch(() => {}); audioCtxTmp = null; }
       };
+
+      const failOnce = (err) => {
+        if (settled) return;
+        settled = true;
+        activeTranscodeCancel = null;
+        cleanup();
+        reject(err);
+      };
+
+      metaTimeout = setTimeout(() => {
+        if (!settled) failOnce(new Error("video_meta_timeout"));
+      }, 10000);
 
       activeTranscodeCancel = () => {
         cancelled = true;
         if (recorder && recorder.state !== "inactive") {
           try { recorder.stop(); } catch {}
         }
-        cleanup();
-        reject(new Error("transcode_paused"));
+        failOnce(new Error("transcode_paused"));
       };
 
       vid.onloadedmetadata = () => {
-        if (cancelled) return;
+        if (cancelled || settled) return;
+        if (metaTimeout) { clearTimeout(metaTimeout); metaTimeout = null; }
         const rawDur = (isFinite(vid.duration) && vid.duration > 0) ? vid.duration : maxSec;
         const targetDur = Math.min(rawDur, maxSec);
         const origW = vid.videoWidth || 640;
@@ -3231,8 +3279,8 @@
         let outW = origW;
         let outH = origH;
         const shortSide = Math.min(origW, origH);
-        if (shortSide > VIDEO_TARGET_HEIGHT) {
-          const scale = VIDEO_TARGET_HEIGHT / shortSide;
+        if (shortSide > targetHeight) {
+          const scale = targetHeight / shortSide;
           outW = Math.round((origW * scale) / 2) * 2;
           outH = Math.round((origH * scale) / 2) * 2;
         }
@@ -3243,28 +3291,29 @@
         const ctx = canvas.getContext("2d");
 
         if (typeof canvas.captureStream !== "function" || typeof MediaRecorder === "undefined") {
-          cleanup();
-          reject(new Error("transcode_unsupported"));
+          failOnce(new Error("transcode_unsupported"));
           return;
         }
 
         const canvasStream = canvas.captureStream(24);
         const combinedTracks = [...canvasStream.getVideoTracks()];
 
-        try {
-          const AC = window.AudioContext || window.webkitAudioContext;
-          if (AC) {
-            audioCtxTmp = new AC();
-            const srcNode = audioCtxTmp.createMediaElementSource(vid);
-            const destNode = audioCtxTmp.createMediaStreamDestination();
-            srcNode.connect(destNode);
-            destNode.stream.getAudioTracks().forEach(tr => combinedTracks.push(tr));
-          }
-        } catch {}
+        if (!forceMuted) {
+          try {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) {
+              audioCtxTmp = new AC();
+              const srcNode = audioCtxTmp.createMediaElementSource(vid);
+              const destNode = audioCtxTmp.createMediaStreamDestination();
+              srcNode.connect(destNode);
+              destNode.stream.getAudioTracks().forEach(tr => combinedTracks.push(tr));
+            }
+          } catch {}
+        }
 
         const outStream = new MediaStream(combinedTracks);
         const mime = pickVideoRecorderMime();
-        const opts = { videoBitsPerSecond: VIDEO_TARGET_BPS, audioBitsPerSecond: 64000 };
+        const opts = { videoBitsPerSecond: targetBps, audioBitsPerSecond: 64000 };
         if (mime) opts.mimeType = mime;
 
         const chunks = [];
@@ -3280,10 +3329,15 @@
         };
         recorder.onstop = () => {
           activeTranscodeCancel = null;
-          if (cancelled) return;
+          if (cancelled || settled) return;
+          settled = true;
           const outBlob = new Blob(chunks, { type: actualMime });
           const finalSec = Math.max(1, Math.round(targetDur));
           cleanup();
+          if (outBlob.size === 0) {
+            reject(new Error("transcode_empty"));
+            return;
+          }
           resolve({ blob: outBlob, mime: actualMime, durationSec: finalSec });
         };
 
@@ -3312,16 +3366,15 @@
         vid.play().then(() => {
           requestAnimationFrame(drawFrame);
         }).catch((err) => {
-          activeTranscodeCancel = null;
-          cleanup();
-          reject(err);
+          if (recorder && recorder.state !== "inactive") {
+            try { recorder.stop(); } catch {}
+          }
+          failOnce(err || new Error("video_play_blocked"));
         });
       };
 
       vid.onerror = () => {
-        activeTranscodeCancel = null;
-        cleanup();
-        reject(new Error("video_decode_error"));
+        failOnce(new Error("video_decode_error"));
       };
     });
   }
@@ -3334,7 +3387,7 @@
       }
       const ctrl = new AbortController();
       activeVideoAbortCtrl = ctrl;
-      const timer = setTimeout(() => ctrl.abort(), 45000);
+      const timer = setTimeout(() => ctrl.abort(), 60000);
       try {
         const res = await fetch(`${getVideoBaseUrl()}/${ts}.json`, {
           method: "PUT",
@@ -3360,6 +3413,54 @@
     return false;
   }
 
+  async function retryFailedVideoJob(msgTs) {
+    if (!roomPass || !msgTs) return;
+    if (pendingVideoQueue.some(q => q.ts === msgTs)) return;
+    triggerSilentAudioFocus();
+    const saved = await idbGet("video_queue", msgTs);
+    if (!saved || !saved.blob) {
+      alert(t().videoRetryMissing);
+      return;
+    }
+    const needsTrans = (saved.blob.size > VIDEO_DIRECT_UPLOAD_MAX_BYTES);
+    await idbPut("video_queue", {
+      ...saved,
+      needsTranscode: needsTrans,
+      failed: false,
+      failReason: ""
+    });
+    pendingVideoQueue.push({
+      ts: msgTs,
+      blob: saved.blob,
+      mime: saved.mime || "video/mp4",
+      durationSec: saved.durationSec || 1,
+      needsTranscode: needsTrans
+    });
+    setVideoJobStatus(msgTs, {
+      state: callState !== "idle" ? "paused" : (needsTrans ? "transcoding" : "uploading"),
+      progress: 0
+    });
+    if (callState === "idle" && !videoQueuePaused) {
+      processNextVideoJob();
+    }
+  }
+
+  async function markVideoJobRetryableFail(job, reason) {
+    await idbPut("video_queue", {
+      ts: job.ts,
+      blob: job.blob,
+      mime: job.mime || "video/mp4",
+      durationSec: job.durationSec || 1,
+      needsTranscode: Boolean(job.needsTranscode),
+      failed: true,
+      failReason: reason || "upload_fail"
+    });
+    if (pendingVideoQueue[0] && pendingVideoQueue[0].ts === job.ts) {
+      pendingVideoQueue.shift();
+    }
+    setVideoJobStatus(job.ts, { state: "failed", reason: reason || "upload_fail", progress: 0 });
+  }
+
   async function processNextVideoJob() {
     if (isProcessingVideoQueue || videoQueuePaused || callState !== "idle" || !roomPass) return;
     if (pendingVideoQueue.length === 0) return;
@@ -3368,49 +3469,106 @@
     const job = pendingVideoQueue[0];
 
     try {
-      let workBlob = job.blob;
+      const origBlob = job.blob;
+      let workBlob = origBlob;
       let workMime = job.mime || "video/mp4";
       let workDur = job.durationSec || 1;
 
-      if (job.needsTranscode) {
+      if (workBlob.size > VIDEO_DIRECT_UPLOAD_MAX_BYTES) {
+        let compressedOk = false;
+
+        // 1차 압축: 480p · 800kbps (소리 포함)
         setVideoJobStatus(job.ts, { state: "transcoding", progress: 1 });
-        const converted = await transcodeVideoTo480p(workBlob, VIDEO_GALLERY_MAX_SEC, (pct) => {
-          if (!videoQueuePaused && callState === "idle") {
-            setVideoJobStatus(job.ts, { state: "transcoding", progress: pct });
+        try {
+          const stage1 = await transcodeVideoTo480p(origBlob, VIDEO_GALLERY_MAX_SEC, (pct) => {
+            if (!videoQueuePaused && callState === "idle") {
+              setVideoJobStatus(job.ts, { state: "transcoding", progress: pct });
+            }
+          }, { targetHeight: VIDEO_TARGET_HEIGHT, videoBps: VIDEO_TARGET_BPS, forceMuted: false });
+          workBlob = stage1.blob;
+          workMime = stage1.mime;
+          workDur = stage1.durationSec;
+          compressedOk = (workBlob.size <= VIDEO_DIRECT_UPLOAD_MAX_BYTES);
+        } catch (err1) {
+          if (err1 && err1.message === "transcode_paused") throw err1;
+          compressedOk = false;
+        }
+
+        if (videoQueuePaused || callState !== "idle") {
+          setVideoJobStatus(job.ts, { state: "paused", progress: 0 });
+          return;
+        }
+
+        // 2차 재압축: 360p · 500kbps (소리 포함 유지)
+        if (!compressedOk) {
+          setVideoJobStatus(job.ts, { state: "retranscoding", progress: 1 });
+          try {
+            const stage2 = await transcodeVideoTo480p(origBlob, VIDEO_GALLERY_MAX_SEC, (pct) => {
+              if (!videoQueuePaused && callState === "idle") {
+                setVideoJobStatus(job.ts, { state: "retranscoding", progress: pct });
+              }
+            }, { targetHeight: 360, videoBps: 500000, forceMuted: false });
+            workBlob = stage2.blob;
+            workMime = stage2.mime;
+            workDur = stage2.durationSec;
+            compressedOk = (workBlob.size <= VIDEO_DIRECT_UPLOAD_MAX_BYTES);
+          } catch (err2) {
+            if (err2 && err2.message === "transcode_paused") throw err2;
+            compressedOk = false;
           }
-        });
-        workBlob = converted.blob;
-        workMime = converted.mime;
-        workDur = converted.durationSec;
-        job.blob = workBlob;
-        job.mime = workMime;
-        job.durationSec = workDur;
-        job.needsTranscode = false;
-        await idbPut("video_queue", {
-          ts: job.ts,
-          blob: workBlob,
-          mime: workMime,
-          durationSec: workDur,
-          needsTranscode: false
-        });
+        }
+
+        if (videoQueuePaused || callState !== "idle") {
+          setVideoJobStatus(job.ts, { state: "paused", progress: 0 });
+          return;
+        }
+
+        // 3차 최후 압축: 2차까지 실패(유음 자동재생 차단 등) 또는 여전히 12MB 초과 시에만 360p 무음 우회
+        if (!compressedOk) {
+          setVideoJobStatus(job.ts, { state: "mutetranscoding", progress: 1 });
+          try {
+            const stage3 = await transcodeVideoTo480p(origBlob, VIDEO_GALLERY_MAX_SEC, (pct) => {
+              if (!videoQueuePaused && callState === "idle") {
+                setVideoJobStatus(job.ts, { state: "mutetranscoding", progress: pct });
+              }
+            }, { targetHeight: 360, videoBps: 500000, forceMuted: true });
+            workBlob = stage3.blob;
+            workMime = stage3.mime;
+            workDur = stage3.durationSec;
+            compressedOk = (workBlob.size <= VIDEO_DIRECT_UPLOAD_MAX_BYTES);
+          } catch (err3) {
+            if (err3 && err3.message === "transcode_paused") throw err3;
+            compressedOk = false;
+          }
+        }
+
+        if (videoQueuePaused || callState !== "idle") {
+          setVideoJobStatus(job.ts, { state: "paused", progress: 0 });
+          return;
+        }
+
+        if (compressedOk) {
+          job.blob = workBlob;
+          job.mime = workMime;
+          job.durationSec = workDur;
+          job.needsTranscode = false;
+          await idbPut("video_queue", {
+            ts: job.ts,
+            blob: workBlob,
+            mime: workMime,
+            durationSec: workDur,
+            needsTranscode: false,
+            failed: false
+          });
+        } else {
+          await markVideoJobRetryableFail(job, "too_large");
+          return;
+        }
       }
 
       if (videoQueuePaused || callState !== "idle") {
         setVideoJobStatus(job.ts, { state: "paused", progress: 0 });
         return;
-      }
-
-      if (workBlob.size > 11.5 * 1024 * 1024) {
-        // 11.5MB 초과 시 16MB JSON 한도 보호를 위해 1회 더 480p 압축 시도
-        setVideoJobStatus(job.ts, { state: "transcoding", progress: 1 });
-        const reConverted = await transcodeVideoTo480p(workBlob, VIDEO_GALLERY_MAX_SEC, (pct) => {
-          if (!videoQueuePaused && callState === "idle") {
-            setVideoJobStatus(job.ts, { state: "transcoding", progress: pct });
-          }
-        });
-        workBlob = reConverted.blob;
-        workMime = reConverted.mime;
-        workDur = reConverted.durationSec;
       }
 
       setVideoJobStatus(job.ts, { state: "uploading", progress: 100 });
@@ -3429,17 +3587,13 @@
         pendingVideoQueue.shift();
         await markVideoReady(job.ts, workDur);
       } else {
-        await idbDelete("video_queue", job.ts);
-        pendingVideoQueue.shift();
-        await markVideoFailedOrExpired(job.ts);
+        await markVideoJobRetryableFail(job, "upload_fail");
       }
     } catch (err) {
       if (err && (err.message === "transcode_paused" || err.message === "video_paused_for_call")) {
         setVideoJobStatus(job.ts, { state: "paused", progress: 0 });
       } else {
-        await idbDelete("video_queue", job.ts);
-        pendingVideoQueue.shift();
-        await markVideoFailedOrExpired(job.ts);
+        await markVideoJobRetryableFail(job, "upload_fail");
       }
     } finally {
       isProcessingVideoQueue = false;
@@ -3658,8 +3812,13 @@
   let lastInboundAudioBytes = -1;
   let lastInboundFrames = -1;
   let freezeStreakSec = 0;
+  let videoFreezeStreakSec = 0;
+  let consecutiveReconnectFails = 0;
   let lastReconnectAttemptAt = 0;
+  let lastFullAutoResetAt = 0;
   let lastHandledReconnectReqTs = 0;
+  let lastHandledFullResetReqTs = 0;
+  let isPollingSignaling = false;
   let wakeLockSentinel = null;
 
   let lastSentReadTs = 0;
@@ -4048,6 +4207,7 @@
 
   setupPwaMetaAndManifest();
   applyStaticText();
+  updateDynamicEmojiBar();
   clockTimer = setInterval(updatePartnerClock, 10000);
 
   document.addEventListener("click", (e) => {
@@ -5213,8 +5373,6 @@
     }
 
     isLoadingOlderMsgs = true;
-    const hintEl = subtitlesEl.querySelector(".load-more-hint");
-    if (hintEl) hintEl.textContent = "⏳ ...";
 
     try {
       const endKey = encodeURIComponent(`"${getMsgKey(oldestTs - 1)}"`);
@@ -5743,9 +5901,8 @@
       statusEl.style.color = "#8e8e8e";
     }
 
-    const showEmoji = online || callState === "test";
-    emojiBar.classList.toggle("hidden", !showEmoji);
-    document.body.classList.toggle("no-emoji-bar", !showEmoji);
+    emojiBar.classList.remove("hidden");
+    document.body.classList.remove("no-emoji-bar");
 
     const otherTypingTs = roomState.typing?.[getOtherRole()] || 0;
     const isPartnerTyping = online && (Date.now() - otherTypingTs < 4500);
@@ -5977,7 +6134,8 @@ ${getHonorificRule(msgLang)}
     const startIdx = Math.max(0, total - visibleMsgCount);
     const visibleSlice = msgs.slice(startIdx);
     const otherReadTs = Number(roomState.readReceipt?.[getOtherRole()] || 0);
-    return `${startIdx}|${hasMoreOlderMsgs ? 1 : 0}|${myRole}|${currentPlayingTs}|${otherReadTs}|` + visibleSlice.map(m => {
+    const srvTotal = (serverCountsCache && serverCountsCache.msgs !== null) ? serverCountsCache.msgs : total;
+    return `${startIdx}|${hasMoreOlderMsgs ? 1 : 0}|${srvTotal}|${myRole}|${currentPlayingTs}|${otherReadTs}|` + visibleSlice.map(m => {
       const vSt = videoJobStatusMap[m.ts];
       const vSig = vSt ? `${vSt.state}_${vSt.progress}` : "";
       const maText = (m.mediaAnalysis && m.mediaAnalysis[myRole]) ? m.mediaAnalysis[myRole] : "";
@@ -7785,10 +7943,10 @@ Quy tắc:
 
   async function handleVideoFileSelected(file, fromNativeCapture = false) {
     if (!file || !roomPass) return;
+    triggerSilentAudioFocus();
     const meta = await inspectVideoFileMeta(file);
-    const maxAllowedSec = fromNativeCapture ? VIDEO_RECORD_MAX_SEC : VIDEO_GALLERY_MAX_SEC;
-    const needsTranscode = (file.size > VIDEO_GALLERY_MAX_BYTES) || (meta.duration > maxAllowedSec + 0.5);
-    const displayDur = Math.max(1, Math.min(maxAllowedSec, Math.round(meta.duration)));
+    const needsTranscode = (file.size > VIDEO_DIRECT_UPLOAD_MAX_BYTES);
+    const displayDur = Math.max(1, Math.round(meta.duration));
     await enqueueVideoForSending(file, file.type || "video/mp4", displayDur, needsTranscode, meta.thumbDataUrl);
   }
 
@@ -8089,7 +8247,7 @@ Quy tắc:
       insertEmojiIntoTextInput(emoji);
       return;
     }
-    if (!roomPass || (!isPartnerOnline() && callState !== "test")) return;
+    if (!roomPass) return;
     const now = Date.now();
     const id = `${now}_${Math.random().toString(36).slice(2, 6)}`;
     triggerEmojiEffect(emoji);
@@ -8987,13 +9145,7 @@ ${getHonorificRule(myRole)}
 
     subtitlesEl.innerHTML = "";
 
-    if (startIdx > 0 || hasMoreOlderMsgs) {
-      const hint = document.createElement("div");
-      hint.className = "load-more-hint";
-      hint.textContent = startIdx > 0 ? `${t().loadMore} (${startIdx})` : t().loadMore;
-      hint.onclick = loadMoreMessages;
-      subtitlesEl.appendChild(hint);
-    }
+
 
     let lastDateKey = "";
 
@@ -9041,7 +9193,8 @@ ${getHonorificRule(myRole)}
         const videoWrap = document.createElement("div");
         const jobSt = videoJobStatusMap[m.ts];
         const isPlayable = Boolean(m.videoReady);
-        videoWrap.className = "msg-video-wrap" + (isPlayable ? "" : " disabled");
+        const isRetryableFail = Boolean(!isPlayable && isMine && jobSt && jobSt.state === "failed");
+        videoWrap.className = "msg-video-wrap" + ((isPlayable || isRetryableFail) ? "" : " disabled");
 
         if (m.videoThumb) {
           const thumbImg = document.createElement("img");
@@ -9078,10 +9231,24 @@ ${getHonorificRule(myRole)}
           videoWrap.onclick = () => openVideoModal(m);
         } else {
           const stBadge = document.createElement("div");
-          stBadge.className = "msg-video-badge " + (jobSt && jobSt.state === "paused" ? "paused" : "working");
+          const badgeClass = (jobSt && jobSt.state === "failed")
+            ? "failed"
+            : (jobSt && jobSt.state === "paused" ? "paused" : "working");
+          stBadge.className = "msg-video-badge " + badgeClass;
           if (jobSt) {
-            if (jobSt.state === "paused") {
+            if (jobSt.state === "failed") {
+              stBadge.textContent = jobSt.reason === "too_large"
+                ? t().videoTooLargeRetry
+                : t().videoSendFailedRetry;
+              if (isMine) {
+                videoWrap.onclick = () => retryFailedVideoJob(m.ts);
+              }
+            } else if (jobSt.state === "paused") {
               stBadge.textContent = t().videoPausedCall;
+            } else if (jobSt.state === "mutetranscoding") {
+              stBadge.textContent = `${t().videoMuteTranscoding} ${jobSt.progress || 0}%`;
+            } else if (jobSt.state === "retranscoding") {
+              stBadge.textContent = `${t().videoRetranscoding} ${jobSt.progress || 0}%`;
             } else if (jobSt.state === "transcoding") {
               stBadge.textContent = `${t().videoTranscoding} ${jobSt.progress || 0}%`;
             } else {
@@ -9642,6 +9809,7 @@ ${getHonorificRule(myRole)}
       if (!opts.skipPatchRoom) {
         await patchRoom({ lastMsgTs: syncTs });
       }
+      fetchServerShallowCounts();
       return true;
     } catch (err) {
       if (opts.throwOnFail) throw err;
@@ -9748,6 +9916,7 @@ ${getHonorificRule(myRole)}
       lastRenderSig = "";
       renderMessages(true);
       syncMyReadReceipt();
+      fetchServerShallowCounts();
       if (myRole === "ko") {
         translatePendingIncomingMessages();
       }
@@ -10330,6 +10499,7 @@ ${getHonorificRule(myRole)}
         pc.onicecandidate = null;
         pc.ontrack = null;
         pc.oniceconnectionstatechange = null;
+        pc.onconnectionstatechange = null;
         pc.close();
         pc = null;
       }
@@ -10424,13 +10594,80 @@ ${getHonorificRule(myRole)}
     lastInboundAudioBytes = -1;
     lastInboundFrames = -1;
     freezeStreakSec = 0;
+    videoFreezeStreakSec = 0;
+    consecutiveReconnectFails = 0;
+  }
+
+  function nudgeRemoteVideoDecoder() {
+    try {
+      const stream = remoteVideo.srcObject;
+      if (!stream) return;
+      if (remoteVideo.paused) {
+        remoteVideo.play().catch(() => {});
+        return;
+      }
+      // 멈춘 모바일 하드웨어 디코더 깨우기 (srcObject 가벼운 재연결)
+      remoteVideo.srcObject = null;
+      remoteVideo.srcObject = stream;
+      remoteVideo.muted = isRemoteMuted;
+      remoteVideo.volume = 1.0;
+      remoteVideo.play().catch(() => {});
+    } catch {}
+  }
+
+  async function triggerFullSessionReset(reason = "") {
+    if (callState !== "active" || isResettingCall || isStartingCall || !roomPass || !activeCallId) return;
+    const now = Date.now();
+    if (now - lastFullAutoResetAt < 20000) return;
+    lastFullAutoResetAt = now;
+    consecutiveReconnectFails = 0;
+
+    remoteStatusBadge.classList.remove("test-badge", "top-badge");
+    remoteStatusBadge.textContent = reason ? `${t().callResetting} (${reason})` : t().callResetting;
+    remoteStatusBadge.classList.remove("hidden");
+
+    if (isCaller) {
+      const newCallId = Math.max(Date.now(), (activeCallId || 0) + 1);
+      isResettingCall = true;
+      try {
+        await fetch(`${getCallSignalUrl(newCallId)}.json`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ createdAt: newCallId })
+        });
+        await patchRoom({
+          callMeta: {
+            status: "active",
+            caller: myRole,
+            callId: newCallId,
+            resetAt: newCallId
+          }
+        });
+        await restartVideoCallSession(newCallId, true, true);
+      } catch {
+        isResettingCall = false;
+      }
+    } else {
+      fetch(`${getCallSignalUrl(activeCallId)}/fullResetReq.json`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ts: now, by: myRole, reason })
+      }).catch(() => {});
+    }
   }
 
   function triggerAutoReconnect(reason = "") {
-    if (callState !== "active" || !pc || !activeCallId) return;
+    if (callState !== "active" || !pc || !activeCallId || isResettingCall) return;
     const now = Date.now();
     if (now - lastReconnectAttemptAt < 4500) return;
     lastReconnectAttemptAt = now;
+    consecutiveReconnectFails++;
+
+    // 2회 연속 ICE 재협상으로도 복구되지 않으면 새 세션으로 자동 초기화
+    if (consecutiveReconnectFails >= 3) {
+      triggerFullSessionReset(reason || "auto");
+      return;
+    }
 
     remoteStatusBadge.classList.remove("test-badge", "top-badge");
     remoteStatusBadge.textContent = reason ? `${t().callReconnecting} (${reason})` : t().callReconnecting;
@@ -10453,6 +10690,7 @@ ${getHonorificRule(myRole)}
     lastInboundAudioBytes = -1;
     lastInboundFrames = -1;
     freezeStreakSec = 0;
+    videoFreezeStreakSec = 0;
 
     mediaWatchdogTimer = setInterval(async () => {
       if (callState !== "active" && callState !== "test") {
@@ -10470,7 +10708,7 @@ ${getHonorificRule(myRole)}
         remoteVideo.play().catch(() => {});
       }
 
-      if (callState !== "active" || !pc) return;
+      if (callState !== "active" || !pc || isResettingCall) return;
 
       try {
         const stats = await pc.getStats();
@@ -10497,25 +10735,57 @@ ${getHonorificRule(myRole)}
             lastInboundAudioBytes = aBytes;
             lastInboundFrames = vFrames;
             freezeStreakSec = 0;
+            videoFreezeStreakSec = 0;
           }
           return;
         }
 
-        const videoMoved = (vBytes > lastInboundVideoBytes) || (vFrames > lastInboundFrames);
-        const audioMoved = (aBytes > lastInboundAudioBytes);
+        const vFramesDelta = (vFrames >= 0 && lastInboundFrames >= 0) ? (vFrames - lastInboundFrames) : 0;
+        const vBytesDelta = (vBytes >= 0 && lastInboundVideoBytes >= 0) ? (vBytes - lastInboundVideoBytes) : 0;
+        const aBytesDelta = (aBytes >= 0 && lastInboundAudioBytes >= 0) ? (aBytes - lastInboundAudioBytes) : 0;
+
+        // 실제 프레임 디코딩 증가 여부 (재전송/패딩 패킷에 속지 않음)
+        const videoDecodedMoved = vFramesDelta > 0;
+        // 단순 무음/keepalive(수십 바이트) 제외, 의미 있는 음성 수신 여부
+        const audioReallyMoved = aBytesDelta >= 150;
 
         if (vBytes >= 0) lastInboundVideoBytes = vBytes;
         if (aBytes >= 0) lastInboundAudioBytes = aBytes;
         if (vFrames >= 0) lastInboundFrames = vFrames;
 
-        if (videoMoved || audioMoved) {
+        const remoteStreamObj = remoteVideo.srcObject;
+        const remoteVideoTrack = (remoteStreamObj && typeof remoteStreamObj.getVideoTracks === "function")
+          ? remoteStreamObj.getVideoTracks()[0]
+          : null;
+        const hasLiveRemoteVideo = Boolean(remoteVideoTrack && remoteVideoTrack.readyState === "live" && !remoteVideoTrack.muted);
+
+        if (videoDecodedMoved) {
+          videoFreezeStreakSec = 0;
+        } else if (hasLiveRemoteVideo) {
+          videoFreezeStreakSec++;
+        }
+
+        if (videoDecodedMoved || audioReallyMoved) {
           freezeStreakSec = 0;
           const st = pc.iceConnectionState;
-          if (st === "connected" || st === "completed") {
+          const cst = pc.connectionState;
+          if ((st === "connected" || st === "completed") && cst !== "failed" && cst !== "disconnected" && videoFreezeStreakSec < 3) {
+            consecutiveReconnectFails = 0;
             remoteStatusBadge.classList.add("hidden");
+          }
+          // 소리는 들어와도 화면 디코딩만 멈춘 경우
+          if (videoFreezeStreakSec === 3) {
+            nudgeRemoteVideoDecoder();
+          } else if (videoFreezeStreakSec >= 5 && vBytesDelta < 1000) {
+            triggerAutoReconnect("video");
+          } else if (videoFreezeStreakSec >= 7) {
+            triggerAutoReconnect("video");
           }
         } else {
           freezeStreakSec++;
+          if (freezeStreakSec === 2) {
+            nudgeRemoteVideoDecoder();
+          }
           if (freezeStreakSec >= 3) {
             triggerAutoReconnect("freeze");
           }
@@ -10526,6 +10796,10 @@ ${getHonorificRule(myRole)}
 
   async function initPeerConnection() {
     if (pc) {
+      pc.onicecandidate = null;
+      pc.ontrack = null;
+      pc.oniceconnectionstatechange = null;
+      pc.onconnectionstatechange = null;
       pc.close();
       pc = null;
     }
@@ -10535,6 +10809,7 @@ ${getHonorificRule(myRole)}
     lastAnswerTs = 0;
     lastReconnectAttemptAt = 0;
     lastHandledReconnectReqTs = Date.now();
+    lastHandledFullResetReqTs = Date.now();
 
     pc = new RTCPeerConnection(ICE_CONFIG);
 
@@ -10545,9 +10820,10 @@ ${getHonorificRule(myRole)}
     applyVideoBitrateLimit();
 
     pc.ontrack = (event) => {
-      if (event.streams && event.streams[0]) {
-        if (remoteVideo.srcObject !== event.streams[0]) {
-          remoteVideo.srcObject = event.streams[0];
+      const targetStream = (event.streams && event.streams[0]) ? event.streams[0] : null;
+      if (targetStream) {
+        if (remoteVideo.srcObject !== targetStream) {
+          remoteVideo.srcObject = targetStream;
         }
         remoteVideo.muted = isRemoteMuted;
         remoteVideo.volume = 1.0;
@@ -10556,6 +10832,14 @@ ${getHonorificRule(myRole)}
           p.then(() => hideUnmuteAudioBadge()).catch(() => {
             if (!isRemoteMuted) showUnmuteAudioBadge();
           });
+        }
+        if (event.track) {
+          event.track.onunmute = () => {
+            if (callState === "active") {
+              remoteVideo.muted = isRemoteMuted;
+              remoteVideo.play().catch(() => {});
+            }
+          };
         }
         remoteStatusBadge.classList.add("hidden");
         startCallTimer();
@@ -10573,16 +10857,17 @@ ${getHonorificRule(myRole)}
       }
     };
 
-    pc.oniceconnectionstatechange = () => {
-      if (!pc) return;
-      const st = pc.iceConnectionState;
+    const handleConnectionStateDrop = (st) => {
+      if (!pc || callState !== "active" || isResettingCall) return;
       if (st === "connected" || st === "completed") {
         remoteStatusBadge.classList.add("hidden");
         freezeStreakSec = 0;
+        videoFreezeStreakSec = 0;
+        consecutiveReconnectFails = 0;
         startCallTimer();
         startMediaWatchdog();
         if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
-      } else if (st === "checking" || st === "new") {
+      } else if (st === "checking" || st === "new" || st === "connecting") {
         remoteStatusBadge.classList.remove("test-badge", "top-badge");
         remoteStatusBadge.textContent = `${t().callConnecting} (${st})`;
         remoteStatusBadge.classList.remove("hidden");
@@ -10596,11 +10881,28 @@ ${getHonorificRule(myRole)}
         if (!reconnectTimer) {
           reconnectTimer = setTimeout(() => {
             reconnectTimer = null;
-            if (pc && callState === "active" && (pc.iceConnectionState === "disconnected" || pc.iceConnectionState === "failed")) {
+            if (pc && callState === "active" && (
+              pc.iceConnectionState === "disconnected" ||
+              pc.iceConnectionState === "failed" ||
+              pc.connectionState === "disconnected" ||
+              pc.connectionState === "failed"
+            )) {
               triggerAutoReconnect("disconnected");
             }
-          }, 1000);
+          }, 1500);
         }
+      }
+    };
+
+    pc.oniceconnectionstatechange = () => {
+      if (!pc) return;
+      handleConnectionStateDrop(pc.iceConnectionState);
+    };
+
+    pc.onconnectionstatechange = () => {
+      if (!pc) return;
+      if (pc.connectionState === "failed" || pc.connectionState === "disconnected" || pc.connectionState === "connected") {
+        handleConnectionStateDrop(pc.connectionState);
       }
     };
   }
@@ -10640,15 +10942,19 @@ ${getHonorificRule(myRole)}
   }
 
   async function pollSignaling() {
-    if (callState !== "active" || !activeCallId || !pc) return;
+    if (callState !== "active" || !activeCallId || !pc || isResettingCall || isPollingSignaling) return;
+    isPollingSignaling = true;
     try {
       const res = await fetch(`${getCallSignalUrl(activeCallId)}.json`);
-      if (!res.ok) return;
+      if (!res.ok || !pc || callState !== "active" || isResettingCall) return;
       const data = await res.json();
-      if (!data) return;
+      if (!data || !pc || callState !== "active" || isResettingCall) return;
 
       if (!isCaller && data.offer && data.offer.ts > lastOfferTs) {
         lastOfferTs = data.offer.ts;
+        if (pc.signalingState !== "stable") {
+          try { await pc.setLocalDescription({ type: "rollback" }); } catch {}
+        }
         await pc.setRemoteDescription(new RTCSessionDescription({
           type: data.offer.type,
           sdp: data.offer.sdp
@@ -10660,6 +10966,13 @@ ${getHonorificRule(myRole)}
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ type: answer.type, sdp: answer.sdp, ts: Date.now() })
         });
+      }
+
+      if (isCaller && data.fullResetReq && data.fullResetReq.ts > lastHandledFullResetReqTs) {
+        lastHandledFullResetReqTs = data.fullResetReq.ts;
+        isPollingSignaling = false;
+        await triggerFullSessionReset(data.fullResetReq.reason || "partner");
+        return;
       }
 
       if (isCaller && data.reconnectReq && data.reconnectReq.ts > lastHandledReconnectReqTs) {
@@ -10681,7 +10994,7 @@ ${getHonorificRule(myRole)}
       }
 
       const otherIce = data[`ice_${getOtherRole()}`];
-      if (otherIce && pc.remoteDescription) {
+      if (otherIce && pc && pc.remoteDescription) {
         for (const [key, cand] of Object.entries(otherIce)) {
           if (processedIceKeys.has(key)) continue;
           processedIceKeys.add(key);
@@ -10690,7 +11003,9 @@ ${getHonorificRule(myRole)}
           } catch {}
         }
       }
-    } catch {}
+    } catch {} finally {
+      isPollingSignaling = false;
+    }
   }
 
   function cleanupVideoCall(resetRemote = false) {
@@ -10720,9 +11035,12 @@ ${getHonorificRule(myRole)}
       pc.onicecandidate = null;
       pc.ontrack = null;
       pc.oniceconnectionstatechange = null;
+      pc.onconnectionstatechange = null;
       pc.close();
       pc = null;
     }
+    isPollingSignaling = false;
+    lastFullAutoResetAt = 0;
 
     if (localStream) {
       localStream.getTracks().forEach(tr => tr.stop());
@@ -11032,6 +11350,9 @@ ${getHonorificRule(myRole)}
   function estimateCurrentDbStorageBytes() {
     const msgs = roomState.messages || [];
     let total = 0;
+    let loadedAudios = 0;
+    let loadedPhotos = 0;
+    let loadedVideos = 0;
     try {
       total += JSON.stringify(msgs).length;
     } catch {
@@ -11040,17 +11361,27 @@ ${getHonorificRule(myRole)}
     for (const m of msgs) {
       if (!m) continue;
       if (m.hasAudio || m.audioData) {
+        loadedAudios++;
         const c = audioCache[m.ts];
         total += (c && c.data) ? c.data.length : 42000;
       }
       if (m.hasPhoto) {
+        loadedPhotos++;
         const p = photoCache[m.ts];
         total += p ? p.length : 95000;
       }
       if (m.hasVideo && !isVideoExpiredMsg(m)) {
+        loadedVideos++;
         const v = videoCache[m.ts];
         total += (v && v.data) ? v.data.length : 2800000;
       }
+    }
+    if (serverCountsCache) {
+      const extraMsgs = Math.max(0, (serverCountsCache.msgs || 0) - msgs.length);
+      const extraAudios = Math.max(0, (serverCountsCache.audios || 0) - loadedAudios);
+      const extraPhotos = Math.max(0, (serverCountsCache.photos || 0) - loadedPhotos);
+      const extraVideos = Math.max(0, (serverCountsCache.videos || 0) - loadedVideos);
+      total += extraMsgs * 320 + extraAudios * 42000 + extraPhotos * 95000 + extraVideos * 2800000;
     }
     return total;
   }
@@ -12057,10 +12388,14 @@ ${getHonorificRule(myRole)}
         videos: validVideoCnt,
         fetchedAt: now
       };
+      if (Array.isArray(msgKeys)) {
+        hasMoreOlderMsgs = msgKeys.length > (roomState.messages || []).length;
+      }
       const modal = document.getElementById("modelStatsModal");
       if (modal && !modal.classList.contains("hidden")) {
         renderModelStatsModal();
       }
+      renderMessages(true);
     } catch {}
   }
 
