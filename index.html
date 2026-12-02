@@ -2060,7 +2060,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 106;
+  const APP_VERSION = 107;
   const VAPID_PUBLIC_KEY = "BNnGsjDW3cyau4EW33SrgCXHa6RQEXaDkRkwE2X0hepKwBvGQSAQmgIvKEOQsh3nDcdVj9Fe18e_nkpyvMAB_WI";
   const MAX_VIDEO_MSGS = 50;
   const VIDEO_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -3715,6 +3715,8 @@
   let seenEmojiIds = new Set();
   let emojiInitialized = false;
   let emojiClearTimer = null;
+  const DEFAULT_QUICK_EMOJIS = ["😘", "😂", "🥺", "👍", "🥰"];
+  let lastEmojiBarSig = "";
 
   let activeDoodles = [];
   let currentDoodleStroke = null;
@@ -4207,7 +4209,6 @@
 
   setupPwaMetaAndManifest();
   applyStaticText();
-  updateDynamicEmojiBar();
   clockTimer = setInterval(updatePartnerClock, 10000);
 
   document.addEventListener("click", (e) => {
@@ -9410,9 +9411,6 @@ ${getHonorificRule(myRole)}
     scheduleAudioUploadingRefresh(visibleSlice);
     updateDynamicEmojiBar();
   }
-
-  const DEFAULT_QUICK_EMOJIS = ["😘", "😂", "🥺", "👍", "🥰"];
-  let lastEmojiBarSig = "";
 
   function updateDynamicEmojiBar() {
     if (!emojiBar) return;
