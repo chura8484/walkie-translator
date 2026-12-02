@@ -699,6 +699,25 @@
     #remoteStatusBadge { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(0,0,0,0.72); color: #fff; padding: 9px 16px; border-radius: 20px; font-size: 14px; font-weight: bold; z-index: 4; pointer-events: none; white-space: nowrap; }
     #remoteStatusBadge.top-badge { top: 14px; transform: translateX(-50%); background: rgba(0, 0, 0, 0.72); font-size: 13px; padding: 6px 14px; }
     #remoteStatusBadge.test-badge { top: 44px; transform: translateX(-50%); background: rgba(239, 108, 0, 0.85); font-size: 12px; padding: 5px 12px; }
+    #unmuteAudioBadge {
+      position: absolute;
+      top: 56px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 19;
+      padding: 9px 16px;
+      border-radius: 22px;
+      border: 1.5px solid rgba(255,255,255,0.45);
+      background: rgba(211, 47, 47, 0.92);
+      color: #fff;
+      font-size: 13.5px;
+      font-weight: bold;
+      white-space: nowrap;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.5);
+    }
+    #unmuteAudioBadge:active { transform: translateX(-50%) scale(0.95); }
+    .ko-honorific-box { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
 
     #videoSubtitleOverlay {
       position: absolute;
@@ -1922,6 +1941,15 @@
       <button id="pushRelaySaveBtn" onclick="savePushRelayUrl()">저장</button>
     </div>
   </div>
+  <div id="koHonorificBox" class="ko-honorific-box hidden">
+    <div class="setting-row">
+      <span>💬 상대방 호칭</span>
+    </div>
+    <div class="push-relay-row">
+      <input id="koHonorificInput" type="text" placeholder="예: em be, 애기야, 이름" />
+      <button id="koHonorificSaveBtn" onclick="saveKoPartnerHonorific()">저장</button>
+    </div>
+  </div>
   <div id="settingLangRow" class="setting-row">
     <span id="settingLangLabel">언어</span>
     <div class="setting-btns">
@@ -1937,6 +1965,7 @@
   <div id="callTimerBadge" class="hidden">00:00</div>
   <button id="topEndCallBtn" onclick="endVideoCall()" title="통화 종료">📵</button>
   <div id="remoteStatusBadge" class="hidden">연결 중...</div>
+  <button id="unmuteAudioBadge" class="hidden" onclick="handleUnmuteAudioBadgeClick()">🔇 터치해서 소리 켜기</button>
   <div id="videoSubtitleOverlay"></div>
   <div id="partnerSubtitleStack"></div>
 
@@ -1954,6 +1983,7 @@
     <button class="vc-btn active" id="vcLiveBtn" onclick="toggleLiveTranslate()" title="실시간 번역 ON/OFF">🌐</button>
     <button class="vc-btn" id="vcFitBtn" onclick="toggleVideoFit()" title="화면 비율 전환">⛶</button>
     <button class="vc-btn" id="vcRatioBtn" onclick="toggleVideoRatio()" title="채팅 보기/숨기기">💬</button>
+    <button class="vc-btn hidden" id="vcResetBtn" onclick="resetActiveVideoCall()" title="통화 연결 초기화">🔁</button>
   </div>
 </section>
 
@@ -1979,12 +2009,12 @@
   </div>
 
   <div id="emojiBar" class="hidden">
-    <button class="emoji-quick-btn" onclick="sendQuickEmoji('❤️')">❤️</button>
-    <button class="emoji-quick-btn" onclick="sendQuickEmoji('😘')">😘</button>
-    <button class="emoji-quick-btn" onclick="sendQuickEmoji('😂')">😂</button>
-    <button class="emoji-quick-btn" onclick="sendQuickEmoji('🥺')">🥺</button>
-    <button class="emoji-quick-btn" onclick="sendQuickEmoji('👍')">👍</button>
-    <button class="emoji-quick-btn" onclick="sendQuickEmoji('🥰')">🥰</button>
+    <button class="emoji-quick-btn" onmousedown="if(isComposingTextForEmoji())event.preventDefault()" ontouchstart="" onclick="sendQuickEmoji('❤️')">❤️</button>
+    <button class="emoji-quick-btn" onmousedown="if(isComposingTextForEmoji())event.preventDefault()" ontouchstart="" onclick="sendQuickEmoji('😘')">😘</button>
+    <button class="emoji-quick-btn" onmousedown="if(isComposingTextForEmoji())event.preventDefault()" ontouchstart="" onclick="sendQuickEmoji('😂')">😂</button>
+    <button class="emoji-quick-btn" onmousedown="if(isComposingTextForEmoji())event.preventDefault()" ontouchstart="" onclick="sendQuickEmoji('🥺')">🥺</button>
+    <button class="emoji-quick-btn" onmousedown="if(isComposingTextForEmoji())event.preventDefault()" ontouchstart="" onclick="sendQuickEmoji('👍')">👍</button>
+    <button class="emoji-quick-btn" onmousedown="if(isComposingTextForEmoji())event.preventDefault()" ontouchstart="" onclick="sendQuickEmoji('🥰')">🥰</button>
   </div>
 
   <div id="photoMenu" class="hidden">
@@ -2027,7 +2057,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 103;
+  const APP_VERSION = 104;
   const VAPID_PUBLIC_KEY = "BNnGsjDW3cyau4EW33SrgCXHa6RQEXaDkRkwE2X0hepKwBvGQSAQmgIvKEOQsh3nDcdVj9Fe18e_nkpyvMAB_WI";
   const MAX_VIDEO_MSGS = 50;
   const VIDEO_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -2285,7 +2315,9 @@
       retransAudioNote: "※ 기존 음성 파일은 그대로 유지됩니다.",
       retransEditBtn: "✏️ 수정 후 번역",
       retransAutoBtn: "🔄 자동 재번역",
-      retransCancelBtn: "취소"
+      retransCancelBtn: "취소",
+      unmuteAudioBadge: "🔇 터치해서 소리 켜기",
+      callResetting: "🔄 영상통화 초기화 중..."
     },
     vi: {
       lockTitle: "🔒 Nhập mật khẩu phòng",
@@ -2445,7 +2477,9 @@
       retransAudioNote: "※ File ghi âm gốc vẫn được giữ nguyên.",
       retransEditBtn: "✏️ Sửa & Dịch",
       retransAutoBtn: "🔄 Tự dịch lại",
-      retransCancelBtn: "Hủy"
+      retransCancelBtn: "Hủy",
+      unmuteAudioBadge: "🔇 Chạm để bật âm thanh",
+      callResetting: "🔄 Đang kết nối lại..."
     }
   };
 
@@ -3116,6 +3150,7 @@
     const syncTs = Date.now();
     loadedMsgSyncTs = syncTs;
     await saveMessagesToDb(updated, syncTs, { upsertMsg: updated[idx] });
+    addVideoToAlbum(updated[idx]);
   }
 
   async function markVideoFailedOrExpired(msgTs) {
@@ -3139,6 +3174,7 @@
     const syncTs = Date.now();
     loadedMsgSyncTs = syncTs;
     await saveMessagesToDb(updated, syncTs, { upsertMsg: updated[idx] });
+    removeVideoFromAlbum(msgTs);
   }
 
   function pickVideoRecorderMime() {
@@ -3548,8 +3584,12 @@
   let isLoadingOlderMsgs = false;
   let didCheckLegacyMigration = false;
   let v2PruneCounter = 0;
+  let koPartnerHonorific = (localStorage.getItem("wt_ko_partner_name") || "em bé").trim() || "em bé";
   let loadedMsgSyncTs = -1;
   let loadedAlbumTs = -1;
+  let loadedVideoAlbumTs = -1;
+  let didSeedVideoAlbum = false;
+  let serverCountsCache = null;
   let lastRenderedLatestTs = 0;
   let isStickyBottom = true;
   let retranslateTargetTs = 0;
@@ -3559,6 +3599,7 @@
 
   let callState = "idle";
   let isStartingCall = false;
+  let isResettingCall = false;
   let activeCallId = 0;
   let isCaller = false;
   let pc = null;
@@ -3637,7 +3678,8 @@
     pushSubs: {},
     pushRelayUrl: "",
     monthlyTraffic: {},
-    photoAlbum: []
+    photoAlbum: [],
+    videoAlbum: []
   };
   let lastRenderSig = "";
 
@@ -3692,6 +3734,8 @@
   const doodleCanvas = document.getElementById("doodleCanvas");
   const callTimerBadge = document.getElementById("callTimerBadge");
   const remoteStatusBadge = document.getElementById("remoteStatusBadge");
+  const unmuteAudioBadge = document.getElementById("unmuteAudioBadge");
+  const vcResetBtn = document.getElementById("vcResetBtn");
   const videoSubtitleOverlay = document.getElementById("videoSubtitleOverlay");
   const partnerSubtitleStack = document.getElementById("partnerSubtitleStack");
   const vcLiveBtn = document.getElementById("vcLiveBtn");
@@ -3982,6 +4026,11 @@
     updatePartnerClock();
     updatePwaInstallUI();
     if (typeof updatePushSettingsUI === "function") updatePushSettingsUI();
+    if (unmuteAudioBadge) unmuteAudioBadge.textContent = text.unmuteAudioBadge;
+    const khBox = document.getElementById("koHonorificBox");
+    const khInp = document.getElementById("koHonorificInput");
+    if (khBox) khBox.classList.toggle("hidden", myRole !== "ko");
+    if (khInp && document.activeElement !== khInp) khInp.value = koPartnerHonorific;
 
     if (inAppName) {
       inAppBanner.textContent = `${text.inAppWarn} (${inAppName})`;
@@ -5330,6 +5379,9 @@
     apiKey = "";
     loadedMsgSyncTs = -1;
     loadedAlbumTs = -1;
+    loadedVideoAlbumTs = -1;
+    didSeedVideoAlbum = false;
+    serverCountsCache = null;
     lastSentReadTs = 0;
     wasPartnerOnline = null;
     emojiInitialized = false;
@@ -5444,6 +5496,121 @@
     await savePhotoAlbumToDb(existing.filter(x => x && x.ts !== ts));
   }
 
+  function getVideoAlbumUrl() {
+    return `${FIREBASE_DB_URL}/walkie_test/video_album_${encodeURIComponent(roomPass)}.json`;
+  }
+
+  async function fetchVideoAlbumFromDb(targetTs = 0) {
+    if (!roomPass) return;
+    try {
+      const res = await fetchWithTimeout(getVideoAlbumUrl(), { method: "GET" }, 6000);
+      if (!res.ok) return;
+      const raw = await res.json();
+      const now = Date.now();
+      const arr = Array.isArray(raw)
+        ? raw.filter(x => x && x.ts && (now - x.ts <= VIDEO_TTL_MS))
+        : [];
+      roomState.videoAlbum = arr.sort((a, b) => (a.ts || 0) - (b.ts || 0)).slice(-MAX_VIDEO_MSGS);
+      loadedVideoAlbumTs = targetTs;
+      if (roomState.videoAlbum.length === 0 && !didSeedVideoAlbum) {
+        seedVideoAlbumFromServer();
+      }
+    } catch {}
+  }
+
+  async function saveVideoAlbumToDb(nextAlbum) {
+    if (!roomPass) return;
+    const now = Date.now();
+    const valid = (nextAlbum || [])
+      .filter(x => x && x.ts && (now - x.ts <= VIDEO_TTL_MS))
+      .sort((a, b) => (a.ts || 0) - (b.ts || 0));
+    const kept = valid.slice(-MAX_VIDEO_MSGS);
+    roomState.videoAlbum = kept;
+    const syncTs = Date.now();
+    loadedVideoAlbumTs = syncTs;
+    try {
+      await fetchWithTimeout(getVideoAlbumUrl(), {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(kept)
+      }, 7000);
+      await patchRoom({ lastVideoAlbumTs: syncTs });
+    } catch {}
+  }
+
+  async function addVideoToAlbum(msg) {
+    if (!msg || !msg.ts) return;
+    const existing = Array.isArray(roomState.videoAlbum) ? roomState.videoAlbum.slice() : [];
+    const map = new Map();
+    existing.forEach(x => { if (x && x.ts) map.set(x.ts, x); });
+    map.set(msg.ts, {
+      ts: msg.ts,
+      lang: msg.lang || myRole,
+      hasVideo: true,
+      videoReady: true,
+      videoExpired: false,
+      videoDuration: msg.videoDuration || 1,
+      videoThumb: msg.videoThumb || ""
+    });
+    await saveVideoAlbumToDb(Array.from(map.values()));
+  }
+
+  async function removeVideoFromAlbum(ts) {
+    const existing = Array.isArray(roomState.videoAlbum) ? roomState.videoAlbum : [];
+    if (!existing.some(x => x && x.ts === ts)) return;
+    await saveVideoAlbumToDb(existing.filter(x => x && x.ts !== ts));
+  }
+
+  async function seedVideoAlbumFromServer() {
+    if (!roomPass || didSeedVideoAlbum) return;
+    didSeedVideoAlbum = true;
+    try {
+      const res = await fetchWithTimeout(`${getVideoBaseUrl()}.json?shallow=true`, { method: "GET" }, 6000);
+      if (!res.ok) return;
+      const keyObj = await res.json();
+      if (!keyObj || typeof keyObj !== "object") return;
+      const now = Date.now();
+      const validTsList = Object.keys(keyObj)
+        .map(k => Number(k))
+        .filter(ts => Number.isFinite(ts) && ts > 0 && (now - ts <= VIDEO_TTL_MS))
+        .sort((a, b) => a - b)
+        .slice(-MAX_VIDEO_MSGS);
+      if (validTsList.length === 0) return;
+
+      const entries = [];
+      for (const ts of validTsList) {
+        let meta = (roomState.messages || []).find(m => m && m.ts === ts);
+        if (!meta) {
+          try {
+            const mRes = await fetchWithTimeout(`${getMsgsV2BaseUrl()}/${getMsgKey(ts)}.json`, { method: "GET" }, 5000);
+            if (mRes.ok) {
+              const mObj = await mRes.json();
+              if (mObj && mObj.ts) meta = mObj;
+            }
+          } catch {}
+        }
+        entries.push({
+          ts,
+          lang: (meta && meta.lang) || "ko",
+          hasVideo: true,
+          videoReady: true,
+          videoExpired: false,
+          videoDuration: (meta && meta.videoDuration) || 0,
+          videoThumb: (meta && meta.videoThumb) || ""
+        });
+      }
+      if (entries.length > 0) {
+        await saveVideoAlbumToDb(entries);
+        const galleryModal = document.getElementById("mediaGalleryModal");
+        if (galleryModal && !galleryModal.classList.contains("hidden")) {
+          renderMediaGallery();
+        }
+      }
+    } catch {
+      didSeedVideoAlbum = false;
+    }
+  }
+
   function getVideoBaseUrl() {
     return `${FIREBASE_DB_URL}/walkie_test/videos_${encodeURIComponent(roomPass)}`;
   }
@@ -5480,6 +5647,9 @@
     if (heartbeatTimer) clearInterval(heartbeatTimer);
     loadedMsgSyncTs = -1;
     loadedAlbumTs = -1;
+    loadedVideoAlbumTs = -1;
+    didSeedVideoAlbum = false;
+    serverCountsCache = null;
     lastSentReadTs = 0;
     wasPartnerOnline = null;
     emojiInitialized = false;
@@ -5864,6 +6034,7 @@ ${getHonorificRule(msgLang)}
       idbDelete("videos", msgTs);
       idbDelete("video_queue", msgTs);
       fetch(`${getVideoBaseUrl()}/${msgTs}.json`, { method: "DELETE" }).catch(() => {});
+      removeVideoFromAlbum(msgTs);
     }
 
     const updated = roomState.messages.filter(m => m.ts !== msgTs);
@@ -6562,6 +6733,19 @@ ${getHonorificRule(msgLang)}
     (roomState.photoAlbum || []).forEach(p => {
       if (p && p.ts) {
         map.set(p.ts, { ts: p.ts, lang: p.lang || "ko", hasPhoto: true });
+      }
+    });
+    (roomState.videoAlbum || []).forEach(v => {
+      if (v && v.ts && !isVideoExpiredMsg({ hasVideo: true, ts: v.ts })) {
+        map.set(v.ts, {
+          ts: v.ts,
+          lang: v.lang || "ko",
+          hasVideo: true,
+          videoReady: true,
+          videoExpired: false,
+          videoDuration: v.videoDuration || 0,
+          videoThumb: v.videoThumb || ""
+        });
       }
     });
     (roomState.messages || []).forEach(m => {
@@ -7880,7 +8064,31 @@ Quy tắc:
     }
   }
 
+  function isComposingTextForEmoji() {
+    const inFullscreenCall = (callState === "active" || callState === "test" || callState === "outgoing") && isVideoFull;
+    if (inFullscreenCall || !textInput) return false;
+    return (document.activeElement === textInput) || (textInput.value.length > 0);
+  }
+
+  function insertEmojiIntoTextInput(emoji) {
+    if (!textInput || !emoji) return;
+    const val = textInput.value || "";
+    const start = typeof textInput.selectionStart === "number" ? textInput.selectionStart : val.length;
+    const end = typeof textInput.selectionEnd === "number" ? textInput.selectionEnd : val.length;
+    textInput.value = val.slice(0, start) + emoji + val.slice(end);
+    const nextPos = start + emoji.length;
+    try {
+      textInput.focus();
+      textInput.setSelectionRange(nextPos, nextPos);
+    } catch {}
+    textInput.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
   function sendQuickEmoji(emoji) {
+    if (isComposingTextForEmoji()) {
+      insertEmojiIntoTextInput(emoji);
+      return;
+    }
     if (!roomPass || (!isPartnerOnline() && callState !== "test")) return;
     const now = Date.now();
     const id = `${now}_${Math.random().toString(36).slice(2, 6)}`;
@@ -8376,21 +8584,9 @@ Quy tắc:
     if (!tracks || tracks.length === 0) return;
 
     try {
-      // iOS Safari에서는 WebRTC 오디오 트랙을 clone()하면 무음(0)이 나오는 경우가 있어 원본 트랙 직접 연결
-      if (isIOSDevice()) {
-        liveSourceStream = new MediaStream([tracks[0]]);
-        liveStopSourceOnFinish = false;
-      } else {
-        try {
-          const cloned = tracks[0].clone();
-          cloned.enabled = true;
-          liveSourceStream = new MediaStream([cloned]);
-          liveStopSourceOnFinish = true;
-        } catch {
-          liveSourceStream = new MediaStream([tracks[0]]);
-          liveStopSourceOnFinish = false;
-        }
-      }
+      // Android Chrome 및 iOS Safari 모두에서 WebRTC 음성 송출 충돌(무음 현상)을 방지하기 위해 clone() 없이 원본 트랙 직접 공유
+      liveSourceStream = new MediaStream([tracks[0]]);
+      liveStopSourceOnFinish = false;
 
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
       if (!AudioContextClass) return;
@@ -9096,6 +9292,7 @@ ${getHonorificRule(myRole)}
       const btn = document.createElement("button");
       btn.className = "emoji-quick-btn";
       btn.textContent = em;
+      btn.onmousedown = (e) => { if (isComposingTextForEmoji()) e.preventDefault(); };
       btn.onclick = () => sendQuickEmoji(em);
       emojiBar.appendChild(btn);
     });
@@ -9597,6 +9794,10 @@ ${getHonorificRule(myRole)}
           if (loadedAlbumTs === -1 || serverAlbumTs !== loadedAlbumTs) {
             fetchPhotoAlbumFromDb(serverAlbumTs);
           }
+          const serverVideoAlbumTs = Number(data.lastVideoAlbumTs || 0);
+          if (loadedVideoAlbumTs === -1 || serverVideoAlbumTs !== loadedVideoAlbumTs) {
+            fetchVideoAlbumFromDb(serverVideoAlbumTs);
+          }
           if (data.pushRelayUrl && data.pushRelayUrl !== roomState.pushRelayUrl) {
             roomState.pushRelayUrl = data.pushRelayUrl;
             localStorage.setItem("wt_push_relay_url", data.pushRelayUrl);
@@ -9820,6 +10021,7 @@ ${getHonorificRule(myRole)}
 
   async function requestVideoCall() {
     if (callState !== "idle" || isStartingCall) return;
+    triggerSilentAudioFocus();
     closeSettingsMenu(false);
     pauseVideoQueueForCall();
     abortActiveManualRecording();
@@ -9896,13 +10098,33 @@ ${getHonorificRule(myRole)}
     }
   }
 
+  function showUnmuteAudioBadge() {
+    if (!unmuteAudioBadge || callState !== "active" || isRemoteMuted) return;
+    unmuteAudioBadge.textContent = t().unmuteAudioBadge;
+    unmuteAudioBadge.classList.remove("hidden");
+  }
+
+  function hideUnmuteAudioBadge() {
+    if (unmuteAudioBadge) unmuteAudioBadge.classList.add("hidden");
+  }
+
+  function handleUnmuteAudioBadgeClick() {
+    triggerSilentAudioFocus();
+    prepareLiveAudioContext();
+    wakeRemoteVideoAudio();
+  }
+
   function wakeRemoteVideoAudio() {
     try {
       if (callState !== "active" || isRemoteMuted) return;
       remoteVideo.muted = false;
       remoteVideo.volume = 1.0;
       const p = remoteVideo.play();
-      if (p && typeof p.catch === "function") p.catch(() => {});
+      if (p && typeof p.then === "function") {
+        p.then(() => hideUnmuteAudioBadge()).catch(() => showUnmuteAudioBadge());
+      } else {
+        hideUnmuteAudioBadge();
+      }
     } catch {}
   }
 
@@ -10051,6 +10273,101 @@ ${getHonorificRule(myRole)}
       showVideoUI(true);
       startCallerWebRTC();
       return;
+    }
+
+    if (meta.status === "active" && callState === "active" && meta.callId && meta.callId !== activeCallId && !isResettingCall && !isStartingCall) {
+      const asCaller = (meta.caller === myRole);
+      restartVideoCallSession(meta.callId, asCaller);
+      return;
+    }
+  }
+
+  async function resetActiveVideoCall() {
+    if (myRole !== "ko" || callState !== "active" || isResettingCall || isStartingCall || !roomPass) return;
+    triggerSilentAudioFocus();
+    prepareLiveAudioContext();
+    const newCallId = Math.max(Date.now(), (activeCallId || 0) + 1);
+    isResettingCall = true;
+    try {
+      remoteStatusBadge.classList.remove("test-badge", "top-badge");
+      remoteStatusBadge.textContent = t().callResetting;
+      remoteStatusBadge.classList.remove("hidden");
+
+      await fetch(`${getCallSignalUrl(newCallId)}.json`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ createdAt: newCallId })
+      });
+      await patchRoom({
+        callMeta: {
+          status: "active",
+          caller: myRole,
+          callId: newCallId,
+          resetAt: newCallId
+        }
+      });
+      await restartVideoCallSession(newCallId, true, true);
+    } catch {
+      isResettingCall = false;
+    }
+  }
+
+  async function restartVideoCallSession(newCallId, asCaller, alreadyLocked = false) {
+    if (callState !== "active" || (!alreadyLocked && isResettingCall)) return;
+    isResettingCall = true;
+    try {
+      remoteStatusBadge.classList.remove("test-badge", "top-badge");
+      remoteStatusBadge.textContent = t().callResetting;
+      remoteStatusBadge.classList.remove("hidden");
+      hideUnmuteAudioBadge();
+
+      if (signalPollTimer) { clearInterval(signalPollTimer); signalPollTimer = null; }
+      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      stopMediaWatchdog();
+      stopLiveTranslateEngine(false);
+
+      if (pc) {
+        pc.onicecandidate = null;
+        pc.ontrack = null;
+        pc.oniceconnectionstatechange = null;
+        pc.close();
+        pc = null;
+      }
+      if (localStream) {
+        localStream.getTracks().forEach(tr => tr.stop());
+        localStream = null;
+      }
+
+      remoteVideo.srcObject = null;
+      localVideo.srcObject = null;
+
+      const freshStream = await acquireVideoStream(currentFacingMode);
+      if (callState !== "active") {
+        freshStream.getTracks().forEach(tr => tr.stop());
+        return;
+      }
+      freshStream.getAudioTracks().forEach(tr => { tr.enabled = !isMuted; });
+      freshStream.getVideoTracks().forEach(tr => { tr.enabled = !isCamOff; });
+      localStream = freshStream;
+      activeCallId = newCallId;
+      isCaller = asCaller;
+
+      syncLocalVideoPreview();
+      await initPeerConnection();
+      startSignalPolling();
+      if (asCaller) {
+        await sendOffer(false);
+      }
+      if (isLiveTranslateEnabled && !isMuted) {
+        prepareLiveAudioContext();
+        startLiveTranslateEngine();
+      }
+      updateVideoControlButtons();
+      updateLiveCallUI();
+    } catch {
+      remoteStatusBadge.textContent = t().callReconnecting;
+    } finally {
+      isResettingCall = false;
     }
   }
 
@@ -10229,9 +10546,17 @@ ${getHonorificRule(myRole)}
 
     pc.ontrack = (event) => {
       if (event.streams && event.streams[0]) {
-        remoteVideo.srcObject = event.streams[0];
+        if (remoteVideo.srcObject !== event.streams[0]) {
+          remoteVideo.srcObject = event.streams[0];
+        }
         remoteVideo.muted = isRemoteMuted;
-        remoteVideo.play().catch(() => {});
+        remoteVideo.volume = 1.0;
+        const p = remoteVideo.play();
+        if (p && typeof p.then === "function") {
+          p.then(() => hideUnmuteAudioBadge()).catch(() => {
+            if (!isRemoteMuted) showUnmuteAudioBadge();
+          });
+        }
         remoteStatusBadge.classList.add("hidden");
         startCallTimer();
         startMediaWatchdog();
@@ -10411,6 +10736,8 @@ ${getHonorificRule(myRole)}
     callModal.classList.add("hidden");
     remoteStatusBadge.classList.add("hidden");
     remoteStatusBadge.classList.remove("test-badge", "top-badge");
+    hideUnmuteAudioBadge();
+    isResettingCall = false;
 
     isStartingCall = false;
     callState = "idle";
@@ -10568,6 +10895,9 @@ ${getHonorificRule(myRole)}
     vcFitBtn.classList.toggle("active", isVideoContain);
     vcRatioBtn.textContent = isVideoFull ? "💬" : "⤢";
     vcRatioBtn.classList.toggle("active", !isVideoFull);
+    if (vcResetBtn) {
+      vcResetBtn.classList.toggle("hidden", !(myRole === "ko" && callState === "active"));
+    }
   }
 
   function cyclePipPosition() {
@@ -11264,9 +11594,10 @@ ${getHonorificRule(myRole)}
     listEl.appendChild(gtItem);
 
     const msgs = roomState.messages || [];
-    const audioCount = msgs.filter(m => m.hasAudio || m.audioData).length;
-    const photoCount = msgs.filter(m => m.hasPhoto).length;
-    const videoCount = msgs.filter(m => m.hasVideo && !isVideoExpiredMsg(m)).length;
+    const totalMsgCount = (serverCountsCache && serverCountsCache.msgs !== null) ? serverCountsCache.msgs : msgs.length;
+    const audioCount = (serverCountsCache && serverCountsCache.audios !== null) ? serverCountsCache.audios : msgs.filter(m => m.hasAudio || m.audioData).length;
+    const photoCount = (serverCountsCache && serverCountsCache.photos !== null) ? serverCountsCache.photos : Math.max((roomState.photoAlbum || []).length, msgs.filter(m => m.hasPhoto).length);
+    const videoCount = (serverCountsCache && serverCountsCache.videos !== null) ? serverCountsCache.videos : Math.max((roomState.videoAlbum || []).length, msgs.filter(m => m.hasVideo && !isVideoExpiredMsg(m)).length);
     const lastModelStr = modelStats.lastUsedModel
       ? `${modelStats.lastUsedModel} (${(modelStats.lastLatencyMs / 1000).toFixed(1)}s)`
       : text.infoNone;
@@ -11275,7 +11606,7 @@ ${getHonorificRule(myRole)}
     infoEl.innerHTML = `
       <div class="app-info-row"><span>${text.infoVersion}</span><strong>v${APP_VERSION}</strong></div>
       <div class="app-info-row"><span>${text.infoLastModel}</span><strong>${lastModelStr}</strong></div>
-      <div class="app-info-row"><span>${text.infoMsgs}</span><strong>${msgs.length} / ${getDynamicMaxStoredMsgs()}</strong></div>
+      <div class="app-info-row"><span>${text.infoMsgs}</span><strong>${totalMsgCount} / ${getDynamicMaxStoredMsgs()}</strong></div>
       <div class="app-info-row"><span>${text.infoAudios}</span><strong>${audioCount} / ${MAX_AUDIO_MSGS}</strong></div>
       <div class="app-info-row"><span>${text.infoPhotos}</span><strong>${photoCount} / ${MAX_PHOTO_MSGS}</strong></div>
       <div class="app-info-row"><span>${text.infoVideos}</span><strong>${videoCount} / ${MAX_VIDEO_MSGS}</strong></div>
@@ -11695,11 +12026,50 @@ ${getHonorificRule(myRole)}
     });
   }
 
+  async function fetchServerShallowCounts() {
+    if (!roomPass) return;
+    try {
+      const fetchKeys = async (url) => {
+        try {
+          const r = await fetchWithTimeout(`${url}.json?shallow=true`, { method: "GET" }, 5000);
+          if (!r.ok) return null;
+          const obj = await r.json();
+          if (!obj || typeof obj !== "object") return [];
+          return Object.keys(obj);
+        } catch {
+          return null;
+        }
+      };
+      const [msgKeys, audioKeys, photoKeys, videoKeys] = await Promise.all([
+        fetchKeys(getMsgsV2BaseUrl()),
+        fetchKeys(getAudioBaseUrl()),
+        fetchKeys(getPhotoBaseUrl()),
+        fetchKeys(getVideoBaseUrl())
+      ]);
+      const now = Date.now();
+      const validVideoCnt = Array.isArray(videoKeys)
+        ? videoKeys.filter(k => { const ts = Number(k); return Number.isFinite(ts) && ts > 0 && (now - ts <= VIDEO_TTL_MS); }).length
+        : null;
+      serverCountsCache = {
+        msgs: Array.isArray(msgKeys) ? msgKeys.length : null,
+        audios: Array.isArray(audioKeys) ? audioKeys.length : null,
+        photos: Array.isArray(photoKeys) ? photoKeys.length : null,
+        videos: validVideoCnt,
+        fetchedAt: now
+      };
+      const modal = document.getElementById("modelStatsModal");
+      if (modal && !modal.classList.contains("hidden")) {
+        renderModelStatsModal();
+      }
+    } catch {}
+  }
+
   function openModelStatsModal() {
     settingsMenu.classList.add("hidden");
     renderModelStatsModal();
     document.getElementById("modelStatsModal").classList.remove("hidden");
     ensureModalHistory();
+    fetchServerShallowCounts();
   }
 
   function closeModelStatsModal(fromPopState = false) {
@@ -11715,10 +12085,24 @@ ${getHonorificRule(myRole)}
     renderModelStatsModal();
   }
 
+  function saveKoPartnerHonorific() {
+    const inp = document.getElementById("koHonorificInput");
+    const btn = document.getElementById("koHonorificSaveBtn");
+    const val = (inp ? inp.value : "").trim() || "em bé";
+    koPartnerHonorific = val;
+    localStorage.setItem("wt_ko_partner_name", val);
+    if (inp) inp.value = val;
+    if (btn) {
+      btn.textContent = "저장됨 ✓";
+      setTimeout(() => { btn.textContent = "저장"; }, 1200);
+    }
+  }
+
   function getHonorificRule(lang = myRole) {
     const contextFlowRule = "- 직전 상대방 발화(질문, 걱정, 제안 등)와의 대화 흐름을 반드시 반영해 사전식 직역이 아닌 실제 대화 상황에 맞는 자연스러운 구어체 대답으로 의역해.";
     if (lang === "ko") {
-      return `- 화자(남자)가 특정 이름이나 별명을 말했을 때는 그대로 살리되, 기본 호칭을 쓰거나 주어가 생략·애매할 때는 화자 자신을 'anh', 상대방(여자)을 'em bé'로 자연스럽게 보정해 다정한 베트남어 구어체로 번역해.\n${contextFlowRule}`;
+      const targetCallout = (koPartnerHonorific || "em bé").trim() || "em bé";
+      return `- 화자(남자)가 특정 이름이나 별명을 말했을 때는 그대로 살리되, 기본 호칭을 쓰거나 주어가 생략·애매할 때는 화자 자신을 'anh', 상대방(여자)을 '${targetCallout}' 기준으로 불러서 다정한 베트남어 구어체로 번역해. (만약 '${targetCallout}'이 성조 없는 알파벳이나 영어·한국어 애칭이면 정확한 베트남어 성조나 자연스러운 베트남어 애칭으로 자동 보정해 사용하고, 고유 이름이면 그대로 살려.)\n${contextFlowRule}`;
     }
     return `- 화자(여자)가 실제로 말한 베트남어 호칭과 뉘앙스를 억지로 바꾸지 말고 그대로 살려서 자연스러운 한국어 구어체로 번역해.\n${contextFlowRule}\n- 특히 걱정이나 염려하는 말 뒤에 오는 'không sao cả', 'không làm sao cả' 같은 표현은 '아무 일도 없어요'로 직역하지 말고 문맥에 맞춰 '괜찮아요', '아무 문제 없어요'처럼 자연스럽게 번역해.`;
   }
