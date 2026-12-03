@@ -1830,7 +1830,7 @@
     <button class="video-rec-top-btn" onclick="flipVideoRecCamera()">🔄</button>
   </div>
   <div class="video-rec-bottom">
-    <div id="videoRecHintText" class="video-rec-hint">480p · 최대 60초 촬영</div>
+    <div id="videoRecHintText" class="video-rec-hint">720p · 최대 60초 촬영</div>
     <button id="videoRecShutterBtn" class="video-rec-shutter" onclick="toggleVideoRecordShutter()">
       <div class="video-rec-shutter-inner"></div>
     </button>
@@ -1905,7 +1905,7 @@
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
   <button id="mediaGalleryBtn" class="setting-full-btn" onclick="openMediaGalleryModal()">🖼️ 사진/영상 모아보기</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v109</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v110</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2050,16 +2050,18 @@
 </footer>
 
 <script>
-  const APP_VERSION = 109;
+  const APP_VERSION = 110;
+  const DEFAULT_PUSH_RELAY_URL = "https://push-relay.chura8484.workers.dev";
+  const R2_MEDIA_AUTH = "anhem_r2_v110";
+  const R2_MULTIPART_THRESHOLD = 80 * 1024 * 1024;
+  const R2_PART_SIZE = 20 * 1024 * 1024;
+  const VIDEO_AI_MAX_BYTES = 18 * 1024 * 1024;
   const VAPID_PUBLIC_KEY = "BNnGsjDW3cyau4EW33SrgCXHa6RQEXaDkRkwE2X0hepKwBvGQSAQmgIvKEOQsh3nDcdVj9Fe18e_nkpyvMAB_WI";
-  const MAX_VIDEO_MSGS = 50;
+  const MAX_VIDEO_MSGS = 100;
   const VIDEO_TTL_MS = 14 * 24 * 60 * 60 * 1000;
   const VIDEO_RECORD_MAX_SEC = 60;
-  const VIDEO_GALLERY_MAX_BYTES = 12 * 1024 * 1024;
-  const VIDEO_DIRECT_UPLOAD_MAX_BYTES = 12 * 1024 * 1024;
-  const VIDEO_GALLERY_MAX_SEC = 90;
-  const VIDEO_TARGET_HEIGHT = 480;
-  const VIDEO_TARGET_BPS = 800000;
+  const VIDEO_GALLERY_MAX_BYTES = 300 * 1024 * 1024;
+  const VIDEO_RECORD_BPS = 2500000;
   const LIVE_MAX_CHUNK_MS = 10000;
   const LIVE_MIN_SPEECH_MS = 450;
   const LIVE_ONSET_MS = 140;
@@ -2229,18 +2231,16 @@
       videoRemainSoon: "곧 만료",
       videoPartnerPreparing: "⏳ 상대방 동영상 준비 중...",
       videoPausedCall: "⏸️ 통화 종료 후 자동 전송",
-      videoTranscoding: "⚙️ 변환 중",
-      videoRetranscoding: "⚙️ 2차 압축 중",
-      videoMuteTranscoding: "⚙️ 무음 압축 중",
-      videoUploading: "☁️ 업로드 중...",
+      videoUploading: "☁️ 업로드 중",
       videoSendFailedRetry: "⚠️ 전송 실패 · 터치해서 재시도",
-      videoTooLargeRetry: "⚠️ 12MB 초과 · 터치해서 재압축",
+      videoTooLargeLimit: "동영상은 최대 300MB까지 보낼 수 있습니다.",
+      videoAiTooLarge: "18MB 이하의 동영상만 AI 요약을 지원합니다.",
       videoRetryMissing: "원본 파일이 만료되어 다시 선택해 주세요.",
       videoFullscreen: "⛶ 전체화면",
       videoExitFullscreen: "⛶ 축소",
       videoRotate: "🔄 회전",
       videoDownload: "💾 저장",
-      videoRecHint: "480p · 최대 60초 촬영",
+      videoRecHint: "720p · 최대 60초 촬영",
       videoRecRecording: "🔴 녹화 중... 누르면 종료 및 전송",
       deleteConfirm: "이 메시지를 삭제할까요?",
       settingFont: "글자 크기",
@@ -2378,18 +2378,16 @@
       videoRemainSoon: "Sắp hết hạn",
       videoPartnerPreparing: "⏳ Đối phương đang gửi video...",
       videoPausedCall: "⏸️ Tự động gửi sau cuộc gọi",
-      videoTranscoding: "⚙️ Đang nén",
-      videoRetranscoding: "⚙️ Nén lần 2",
-      videoMuteTranscoding: "⚙️ Nén không tiếng",
-      videoUploading: "☁️ Đang tải lên...",
+      videoUploading: "☁️ Đang tải lên",
       videoSendFailedRetry: "⚠️ Gửi lỗi · Chạm để thử lại",
-      videoTooLargeRetry: "⚠️ Quá 12MB · Chạm để nén lại",
+      videoTooLargeLimit: "Chỉ có thể gửi video tối đa 300MB.",
+      videoAiTooLarge: "Chỉ hỗ trợ tóm tắt AI cho video dưới 18MB.",
       videoRetryMissing: "Không tìm thấy video gốc. Vui lòng chọn lại video.",
       videoFullscreen: "⛶ Toàn màn hình",
       videoExitFullscreen: "⛶ Thu nhỏ",
       videoRotate: "🔄 Xoay",
       videoDownload: "💾 Lưu",
-      videoRecHint: "480p · Quay tối đa 60 giây",
+      videoRecHint: "720p · Quay tối đa 60 giây",
       videoRecRecording: "🔴 Đang quay... Bấm để dừng & gửi",
       deleteConfirm: "Bạn muốn xóa tin nhắn này?",
       settingFont: "Cỡ chữ",
@@ -3027,15 +3025,49 @@
     }
   });
 
-  /* ================= 동영상 백그라운드 변환·업로드 (영통 중 일시정지 / 종료 후 자동 재개) ================= */
+  /* ================= 동영상 R2 원본 백그라운드 업로드 (영통 중 일시정지 / 종료 후 자동 재개) ================= */
 
   const videoCache = {};
-  const videoJobStatusMap = {}; // ts -> { state: 'paused'|'transcoding'|'uploading', progress: 0~100 }
+  const videoJobStatusMap = {}; // ts -> { state: 'paused'|'uploading'|'failed', progress: 0~100 }
   let pendingVideoQueue = [];
   let isProcessingVideoQueue = false;
   let videoQueuePaused = false;
   let activeVideoAbortCtrl = null;
-  let activeTranscodeCancel = null;
+  let activeVideoXhr = null;
+
+  function getMediaRelayUrl() {
+    const raw = (pushRelayUrl || roomState.pushRelayUrl || DEFAULT_PUSH_RELAY_URL || "").trim();
+    return raw.replace(/\/+$/, "");
+  }
+
+  function guessVideoExt(mime, fileName = "") {
+    const m = String(mime || "").toLowerCase();
+    const fn = String(fileName || "").toLowerCase();
+    if (m.includes("quicktime") || fn.endsWith(".mov")) return "mov";
+    if (m.includes("webm") || fn.endsWith(".webm")) return "webm";
+    if (m.includes("x-m4v") || fn.endsWith(".m4v")) return "m4v";
+    if (m.includes("3gpp") || fn.endsWith(".3gp")) return "3gp";
+    return "mp4";
+  }
+
+  function buildR2VideoKey(ts, mime, fileName = "") {
+    const safeRoom = String(roomPass || "room").replace(/[^a-zA-Z0-9_-]/g, "_") || "room";
+    const ext = guessVideoExt(mime, fileName);
+    return `${safeRoom}/${ts}.${ext}`;
+  }
+
+  function getR2VideoUrl(videoKey) {
+    if (!videoKey) return "";
+    return `${getMediaRelayUrl()}/media/v/${videoKey}`;
+  }
+
+  function deleteR2VideoObject(videoKey) {
+    if (!videoKey) return;
+    fetch(getR2VideoUrl(videoKey), {
+      method: "DELETE",
+      headers: { "X-Media-Auth": R2_MEDIA_AUTH }
+    }).catch(() => {});
+  }
 
   function isVideoExpiredMsg(m) {
     if (!m) return false;
@@ -3054,11 +3086,22 @@
     renderMessages(true);
   }
 
+  function updateVideoProgressBadgeOnly(ts, pct) {
+    if (!videoJobStatusMap[ts]) return;
+    videoJobStatusMap[ts].progress = pct;
+    const bubble = subtitlesEl.querySelector(`.bubble[data-ts="${ts}"]`);
+    if (!bubble) return;
+    const badge = bubble.querySelector(".msg-video-badge.working");
+    if (badge) {
+      badge.textContent = `${t().videoUploading} ${pct}%`;
+    }
+  }
+
   function pauseVideoQueueForCall() {
     videoQueuePaused = true;
-    if (activeTranscodeCancel) {
-      try { activeTranscodeCancel(); } catch {}
-      activeTranscodeCancel = null;
+    if (activeVideoXhr) {
+      try { activeVideoXhr.abort(); } catch {}
+      activeVideoXhr = null;
     }
     if (activeVideoAbortCtrl) {
       try { activeVideoAbortCtrl.abort(); } catch {}
@@ -3102,11 +3145,11 @@
             ts: item.ts,
             blob: item.blob,
             mime: item.mime || "video/mp4",
-            durationSec: item.durationSec || 1,
-            needsTranscode: Boolean(item.needsTranscode)
+            fileName: item.fileName || "",
+            durationSec: item.durationSec || 1
           });
           videoJobStatusMap[item.ts] = {
-            state: callState !== "idle" ? "paused" : (item.needsTranscode ? "transcoding" : "uploading"),
+            state: callState !== "idle" ? "paused" : "uploading",
             progress: 0
           };
         }
@@ -3117,14 +3160,20 @@
     } catch {}
   }
 
-  async function markVideoReady(msgTs, finalDurationSec) {
+  async function markVideoReady(msgTs, finalDurationSec, r2Meta = null) {
     const idx = (roomState.messages || []).findIndex(m => m.ts === msgTs);
     if (idx === -1) return;
     const updated = roomState.messages.map((m, i) =>
       i === idx ? {
         ...m,
         videoReady: true,
-        videoDuration: finalDurationSec || m.videoDuration || 1
+        videoDuration: finalDurationSec || m.videoDuration || 1,
+        ...(r2Meta ? {
+          videoStorage: "r2",
+          videoKey: r2Meta.videoKey,
+          videoMime: r2Meta.mime || m.videoMime || "video/mp4",
+          videoSize: r2Meta.size || m.videoSize || 0
+        } : {})
       } : m
     );
     roomState.messages = updated;
@@ -3162,213 +3211,208 @@
 
   function pickVideoRecorderMime() {
     if (typeof MediaRecorder === "undefined") return "";
+    // 아이폰/안드로이드 공용 호환성을 위해 MP4 우선, 미지원 브라우저만 WebM 사용
     const candidates = [
+      "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+      "video/mp4",
       "video/webm;codecs=vp9,opus",
       "video/webm;codecs=vp8,opus",
-      "video/webm",
-      "video/mp4"
+      "video/webm"
     ];
     for (const c of candidates) {
-      if (MediaRecorder.isTypeSupported(c)) return c;
+      try {
+        if (MediaRecorder.isTypeSupported(c)) return c;
+      } catch {}
     }
     return "";
   }
 
-  function transcodeVideoTo480p(inputBlob, maxSec, onProgress, transcodeOpts = {}) {
+  function xhrPutBinary(url, bodyBlob, headersMap, onProgress, timeoutMs = 180000) {
     return new Promise((resolve, reject) => {
-      const targetHeight = transcodeOpts.targetHeight || VIDEO_TARGET_HEIGHT;
-      const targetBps = transcodeOpts.videoBps || VIDEO_TARGET_BPS;
-      const forceMuted = Boolean(transcodeOpts.forceMuted);
+      if (videoQueuePaused || callState !== "idle") {
+        reject(new Error("video_paused_for_call"));
+        return;
+      }
+      const xhr = new XMLHttpRequest();
+      activeVideoXhr = xhr;
+      xhr.open("PUT", url, true);
+      xhr.timeout = timeoutMs;
+      Object.keys(headersMap || {}).forEach(k => {
+        xhr.setRequestHeader(k, headersMap[k]);
+      });
 
-      const srcUrl = URL.createObjectURL(inputBlob);
-      const vid = document.createElement("video");
-      vid.src = srcUrl;
-      vid.muted = forceMuted;
-      vid.playsInline = true;
-      vid.setAttribute("playsinline", "");
-      vid.setAttribute("webkit-playsinline", "");
-      vid.preload = "auto";
-
-      let cancelled = false;
-      let settled = false;
-      let recorder = null;
-      let progressTimer = null;
-      let metaTimeout = null;
-      let audioCtxTmp = null;
-
-      const cleanup = () => {
-        if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
-        if (metaTimeout) { clearTimeout(metaTimeout); metaTimeout = null; }
-        try { vid.pause(); vid.removeAttribute("src"); vid.load(); } catch {}
-        try { URL.revokeObjectURL(srcUrl); } catch {}
-        if (audioCtxTmp) { audioCtxTmp.close().catch(() => {}); audioCtxTmp = null; }
-      };
-
-      const failOnce = (err) => {
-        if (settled) return;
-        settled = true;
-        activeTranscodeCancel = null;
-        cleanup();
-        reject(err);
-      };
-
-      metaTimeout = setTimeout(() => {
-        if (!settled) failOnce(new Error("video_meta_timeout"));
-      }, 10000);
-
-      activeTranscodeCancel = () => {
-        cancelled = true;
-        if (recorder && recorder.state !== "inactive") {
-          try { recorder.stop(); } catch {}
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable && e.total > 0 && onProgress) {
+          onProgress(e.loaded, e.total);
         }
-        failOnce(new Error("transcode_paused"));
       };
-
-      vid.onloadedmetadata = () => {
-        if (cancelled || settled) return;
-        if (metaTimeout) { clearTimeout(metaTimeout); metaTimeout = null; }
-        const rawDur = (isFinite(vid.duration) && vid.duration > 0) ? vid.duration : maxSec;
-        const targetDur = Math.min(rawDur, maxSec);
-        const origW = vid.videoWidth || 640;
-        const origH = vid.videoHeight || 480;
-
-        let outW = origW;
-        let outH = origH;
-        const shortSide = Math.min(origW, origH);
-        if (shortSide > targetHeight) {
-          const scale = targetHeight / shortSide;
-          outW = Math.round((origW * scale) / 2) * 2;
-          outH = Math.round((origH * scale) / 2) * 2;
-        }
-
-        const canvas = document.createElement("canvas");
-        canvas.width = outW;
-        canvas.height = outH;
-        const ctx = canvas.getContext("2d");
-
-        if (typeof canvas.captureStream !== "function" || typeof MediaRecorder === "undefined") {
-          failOnce(new Error("transcode_unsupported"));
-          return;
-        }
-
-        const canvasStream = canvas.captureStream(24);
-        const combinedTracks = [...canvasStream.getVideoTracks()];
-
-        if (!forceMuted) {
+      xhr.onload = () => {
+        if (activeVideoXhr === xhr) activeVideoXhr = null;
+        if (xhr.status >= 200 && xhr.status < 300) {
           try {
-            const AC = window.AudioContext || window.webkitAudioContext;
-            if (AC) {
-              audioCtxTmp = new AC();
-              const srcNode = audioCtxTmp.createMediaElementSource(vid);
-              const destNode = audioCtxTmp.createMediaStreamDestination();
-              srcNode.connect(destNode);
-              destNode.stream.getAudioTracks().forEach(tr => combinedTracks.push(tr));
-            }
-          } catch {}
+            resolve(JSON.parse(xhr.responseText || "{}"));
+          } catch {
+            resolve({ ok: true });
+          }
+        } else {
+          reject(new Error(`http_${xhr.status}`));
         }
-
-        const outStream = new MediaStream(combinedTracks);
-        const mime = pickVideoRecorderMime();
-        const opts = { videoBitsPerSecond: targetBps, audioBitsPerSecond: 64000 };
-        if (mime) opts.mimeType = mime;
-
-        const chunks = [];
-        try {
-          recorder = new MediaRecorder(outStream, opts);
-        } catch {
-          recorder = new MediaRecorder(outStream);
-        }
-        const actualMime = (recorder.mimeType || mime || "video/webm").split(";")[0];
-
-        recorder.ondataavailable = (e) => {
-          if (e.data && e.data.size > 0) chunks.push(e.data);
-        };
-        recorder.onstop = () => {
-          activeTranscodeCancel = null;
-          if (cancelled || settled) return;
-          settled = true;
-          const outBlob = new Blob(chunks, { type: actualMime });
-          const finalSec = Math.max(1, Math.round(targetDur));
-          cleanup();
-          if (outBlob.size === 0) {
-            reject(new Error("transcode_empty"));
-            return;
-          }
-          resolve({ blob: outBlob, mime: actualMime, durationSec: finalSec });
-        };
-
-        const drawFrame = () => {
-          if (cancelled || vid.paused || vid.ended) return;
-          ctx.drawImage(vid, 0, 0, outW, outH);
-          if (vid.currentTime >= targetDur) {
-            vid.pause();
-            if (recorder && recorder.state !== "inactive") recorder.stop();
-            return;
-          }
-          requestAnimationFrame(drawFrame);
-        };
-
-        progressTimer = setInterval(() => {
-          if (cancelled || !targetDur) return;
-          const pct = Math.min(99, Math.max(1, Math.round((vid.currentTime / targetDur) * 100)));
-          if (onProgress) onProgress(pct);
-        }, 350);
-
-        vid.onended = () => {
-          if (recorder && recorder.state !== "inactive") recorder.stop();
-        };
-
-        recorder.start(300);
-        vid.play().then(() => {
-          requestAnimationFrame(drawFrame);
-        }).catch((err) => {
-          if (recorder && recorder.state !== "inactive") {
-            try { recorder.stop(); } catch {}
-          }
-          failOnce(err || new Error("video_play_blocked"));
-        });
       };
-
-      vid.onerror = () => {
-        failOnce(new Error("video_decode_error"));
+      xhr.onerror = () => {
+        if (activeVideoXhr === xhr) activeVideoXhr = null;
+        reject(new Error("network_error"));
       };
+      xhr.ontimeout = () => {
+        if (activeVideoXhr === xhr) activeVideoXhr = null;
+        reject(new Error("timeout"));
+      };
+      xhr.onabort = () => {
+        if (activeVideoXhr === xhr) activeVideoXhr = null;
+        reject(new Error("video_paused_for_call"));
+      };
+      xhr.send(bodyBlob);
     });
   }
 
-  async function uploadVideoToFirebase(ts, b64Data, mime) {
-    if (!roomPass || !ts || !b64Data) return false;
+  async function uploadBlobToR2Single(videoKey, blob, contentType, onPct) {
+    const url = getR2VideoUrl(videoKey);
+    let lastPct = -1;
+    let lastAt = 0;
+
     for (let attempt = 0; attempt < 2; attempt++) {
-      if (videoQueuePaused || callState !== "idle") {
-        throw new Error("video_paused_for_call");
-      }
-      const ctrl = new AbortController();
-      activeVideoAbortCtrl = ctrl;
-      const timer = setTimeout(() => ctrl.abort(), 60000);
+      if (videoQueuePaused || callState !== "idle") throw new Error("video_paused_for_call");
       try {
-        const payloadStr = JSON.stringify({ data: b64Data, mime });
-        const res = await fetch(`${getVideoBaseUrl()}/${ts}.json?print=silent`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: payloadStr,
-          signal: ctrl.signal
-        });
-        clearTimeout(timer);
-        activeVideoAbortCtrl = null;
-        if (res.ok) {
-          trackFirebaseTraffic(300);
-          recordMediaSize("v", ts, payloadStr.length);
-          return true;
-        }
+        const res = await xhrPutBinary(
+          url,
+          blob,
+          {
+            "X-Media-Auth": R2_MEDIA_AUTH,
+            "Content-Type": contentType || "video/mp4"
+          },
+          (loaded, total) => {
+            const pct = Math.min(99, Math.max(1, Math.round((loaded / total) * 100)));
+            const now = Date.now();
+            if (pct !== lastPct && (pct - lastPct >= 2 || now - lastAt >= 300)) {
+              lastPct = pct;
+              lastAt = now;
+              if (onPct) onPct(pct);
+            }
+          },
+          180000
+        );
+        if (res && res.ok !== false) return true;
       } catch (err) {
-        clearTimeout(timer);
-        activeVideoAbortCtrl = null;
-        if (videoQueuePaused || callState !== "idle") {
-          throw new Error("video_paused_for_call");
-        }
+        if (err && err.message === "video_paused_for_call") throw err;
+        if (attempt === 0) await sleepMs(1200);
       }
-      if (attempt === 0) await sleepMs(1000);
     }
     return false;
+  }
+
+  async function uploadBlobToR2Multipart(videoKey, blob, contentType, onPct) {
+    const relay = getMediaRelayUrl();
+    const totalSize = blob.size;
+    let uploadId = "";
+
+    const abortRemoteMultipart = () => {
+      if (!uploadId) return;
+      fetch(`${relay}/media/mp/abort/${videoKey}?uploadId=${encodeURIComponent(uploadId)}`, {
+        method: "DELETE",
+        headers: { "X-Media-Auth": R2_MEDIA_AUTH }
+      }).catch(() => {});
+    };
+
+    try {
+      if (videoQueuePaused || callState !== "idle") throw new Error("video_paused_for_call");
+      const ctrl = new AbortController();
+      activeVideoAbortCtrl = ctrl;
+      const startRes = await fetch(`${relay}/media/mp/start/${videoKey}`, {
+        method: "POST",
+        headers: {
+          "X-Media-Auth": R2_MEDIA_AUTH,
+          "Content-Type": contentType || "video/mp4"
+        },
+        signal: ctrl.signal
+      });
+      activeVideoAbortCtrl = null;
+      if (!startRes.ok) throw new Error(`mp_start_${startRes.status}`);
+      const startJson = await startRes.json();
+      uploadId = startJson && startJson.uploadId ? startJson.uploadId : "";
+      if (!uploadId) throw new Error("mp_no_upload_id");
+
+      const totalParts = Math.ceil(totalSize / R2_PART_SIZE);
+      const uploadedParts = [];
+      let lastPct = -1;
+      let lastAt = 0;
+
+      for (let partNumber = 1; partNumber <= totalParts; partNumber++) {
+        if (videoQueuePaused || callState !== "idle") throw new Error("video_paused_for_call");
+        const startByte = (partNumber - 1) * R2_PART_SIZE;
+        const endByte = Math.min(totalSize, startByte + R2_PART_SIZE);
+        const chunkBlob = blob.slice(startByte, endByte);
+        const partUrl = `${relay}/media/mp/part/${videoKey}?uploadId=${encodeURIComponent(uploadId)}&partNumber=${partNumber}`;
+
+        let partRes = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            partRes = await xhrPutBinary(
+              partUrl,
+              chunkBlob,
+              { "X-Media-Auth": R2_MEDIA_AUTH },
+              (loaded) => {
+                const overall = Math.min(totalSize, startByte + loaded);
+                const pct = Math.min(99, Math.max(1, Math.round((overall / totalSize) * 100)));
+                const now = Date.now();
+                if (pct !== lastPct && (pct - lastPct >= 2 || now - lastAt >= 300)) {
+                  lastPct = pct;
+                  lastAt = now;
+                  if (onPct) onPct(pct);
+                }
+              },
+              180000
+            );
+            if (partRes && partRes.etag) break;
+          } catch (err) {
+            if (err && err.message === "video_paused_for_call") throw err;
+            if (attempt === 0) await sleepMs(1200);
+          }
+        }
+        if (!partRes || !partRes.etag) throw new Error(`mp_part_${partNumber}_failed`);
+        uploadedParts.push({ partNumber, etag: partRes.etag });
+      }
+
+      if (videoQueuePaused || callState !== "idle") throw new Error("video_paused_for_call");
+      const compCtrl = new AbortController();
+      activeVideoAbortCtrl = compCtrl;
+      const compRes = await fetch(`${relay}/media/mp/complete/${videoKey}?uploadId=${encodeURIComponent(uploadId)}`, {
+        method: "POST",
+        headers: {
+          "X-Media-Auth": R2_MEDIA_AUTH,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ parts: uploadedParts }),
+        signal: compCtrl.signal
+      });
+      activeVideoAbortCtrl = null;
+      if (!compRes.ok) throw new Error(`mp_complete_${compRes.status}`);
+      return true;
+    } catch (err) {
+      activeVideoAbortCtrl = null;
+      abortRemoteMultipart();
+      if (err && err.message === "video_paused_for_call") throw err;
+      return false;
+    }
+  }
+
+  async function uploadVideoToR2(ts, blob, mime, fileName, onPct) {
+    if (!roomPass || !ts || !blob) return null;
+    const cleanMime = String(mime || blob.type || "video/mp4").split(";")[0].trim() || "video/mp4";
+    const videoKey = buildR2VideoKey(ts, cleanMime, fileName);
+    const ok = blob.size > R2_MULTIPART_THRESHOLD
+      ? await uploadBlobToR2Multipart(videoKey, blob, cleanMime, onPct)
+      : await uploadBlobToR2Single(videoKey, blob, cleanMime, onPct);
+    if (!ok) return null;
+    return { videoKey, mime: cleanMime, size: blob.size };
   }
 
   async function retryFailedVideoJob(msgTs) {
@@ -3380,10 +3424,8 @@
       alert(t().videoRetryMissing);
       return;
     }
-    const needsTrans = (saved.blob.size > VIDEO_DIRECT_UPLOAD_MAX_BYTES);
     await idbPut("video_queue", {
       ...saved,
-      needsTranscode: needsTrans,
       failed: false,
       failReason: ""
     });
@@ -3391,11 +3433,11 @@
       ts: msgTs,
       blob: saved.blob,
       mime: saved.mime || "video/mp4",
-      durationSec: saved.durationSec || 1,
-      needsTranscode: needsTrans
+      fileName: saved.fileName || "",
+      durationSec: saved.durationSec || 1
     });
     setVideoJobStatus(msgTs, {
-      state: callState !== "idle" ? "paused" : (needsTrans ? "transcoding" : "uploading"),
+      state: callState !== "idle" ? "paused" : "uploading",
       progress: 0
     });
     if (callState === "idle" && !videoQueuePaused) {
@@ -3408,8 +3450,8 @@
       ts: job.ts,
       blob: job.blob,
       mime: job.mime || "video/mp4",
+      fileName: job.fileName || "",
       durationSec: job.durationSec || 1,
-      needsTranscode: Boolean(job.needsTranscode),
       failed: true,
       failReason: reason || "upload_fail"
     });
@@ -3427,128 +3469,36 @@
     const job = pendingVideoQueue[0];
 
     try {
-      const origBlob = job.blob;
-      let workBlob = origBlob;
-      let workMime = job.mime || "video/mp4";
-      let workDur = job.durationSec || 1;
-
-      if (workBlob.size > VIDEO_DIRECT_UPLOAD_MAX_BYTES) {
-        let compressedOk = false;
-
-        // 1차 압축: 480p · 800kbps (소리 포함)
-        setVideoJobStatus(job.ts, { state: "transcoding", progress: 1 });
-        try {
-          const stage1 = await transcodeVideoTo480p(origBlob, VIDEO_GALLERY_MAX_SEC, (pct) => {
-            if (!videoQueuePaused && callState === "idle") {
-              setVideoJobStatus(job.ts, { state: "transcoding", progress: pct });
-            }
-          }, { targetHeight: VIDEO_TARGET_HEIGHT, videoBps: VIDEO_TARGET_BPS, forceMuted: false });
-          workBlob = stage1.blob;
-          workMime = stage1.mime;
-          workDur = stage1.durationSec;
-          compressedOk = (workBlob.size <= VIDEO_DIRECT_UPLOAD_MAX_BYTES);
-        } catch (err1) {
-          if (err1 && err1.message === "transcode_paused") throw err1;
-          compressedOk = false;
-        }
-
-        if (videoQueuePaused || callState !== "idle") {
-          setVideoJobStatus(job.ts, { state: "paused", progress: 0 });
-          return;
-        }
-
-        // 2차 재압축: 360p · 500kbps (소리 포함 유지)
-        if (!compressedOk) {
-          setVideoJobStatus(job.ts, { state: "retranscoding", progress: 1 });
-          try {
-            const stage2 = await transcodeVideoTo480p(origBlob, VIDEO_GALLERY_MAX_SEC, (pct) => {
-              if (!videoQueuePaused && callState === "idle") {
-                setVideoJobStatus(job.ts, { state: "retranscoding", progress: pct });
-              }
-            }, { targetHeight: 360, videoBps: 500000, forceMuted: false });
-            workBlob = stage2.blob;
-            workMime = stage2.mime;
-            workDur = stage2.durationSec;
-            compressedOk = (workBlob.size <= VIDEO_DIRECT_UPLOAD_MAX_BYTES);
-          } catch (err2) {
-            if (err2 && err2.message === "transcode_paused") throw err2;
-            compressedOk = false;
-          }
-        }
-
-        if (videoQueuePaused || callState !== "idle") {
-          setVideoJobStatus(job.ts, { state: "paused", progress: 0 });
-          return;
-        }
-
-        // 3차 최후 압축: 2차까지 실패(유음 자동재생 차단 등) 또는 여전히 12MB 초과 시에만 360p 무음 우회
-        if (!compressedOk) {
-          setVideoJobStatus(job.ts, { state: "mutetranscoding", progress: 1 });
-          try {
-            const stage3 = await transcodeVideoTo480p(origBlob, VIDEO_GALLERY_MAX_SEC, (pct) => {
-              if (!videoQueuePaused && callState === "idle") {
-                setVideoJobStatus(job.ts, { state: "mutetranscoding", progress: pct });
-              }
-            }, { targetHeight: 360, videoBps: 500000, forceMuted: true });
-            workBlob = stage3.blob;
-            workMime = stage3.mime;
-            workDur = stage3.durationSec;
-            compressedOk = (workBlob.size <= VIDEO_DIRECT_UPLOAD_MAX_BYTES);
-          } catch (err3) {
-            if (err3 && err3.message === "transcode_paused") throw err3;
-            compressedOk = false;
-          }
-        }
-
-        if (videoQueuePaused || callState !== "idle") {
-          setVideoJobStatus(job.ts, { state: "paused", progress: 0 });
-          return;
-        }
-
-        if (compressedOk) {
-          job.blob = workBlob;
-          job.mime = workMime;
-          job.durationSec = workDur;
-          job.needsTranscode = false;
-          await idbPut("video_queue", {
-            ts: job.ts,
-            blob: workBlob,
-            mime: workMime,
-            durationSec: workDur,
-            needsTranscode: false,
-            failed: false
-          });
-        } else {
-          await markVideoJobRetryableFail(job, "too_large");
-          return;
-        }
-      }
+      const workBlob = job.blob;
+      const workMime = job.mime || "video/mp4";
+      const workDur = job.durationSec || 1;
 
       if (videoQueuePaused || callState !== "idle") {
         setVideoJobStatus(job.ts, { state: "paused", progress: 0 });
         return;
       }
 
-      setVideoJobStatus(job.ts, { state: "uploading", progress: 100 });
-      const b64Data = await blobToBase64(workBlob);
+      setVideoJobStatus(job.ts, { state: "uploading", progress: 1 });
+      const r2Meta = await uploadVideoToR2(job.ts, workBlob, workMime, job.fileName || "", (pct) => {
+        if (!videoQueuePaused && callState === "idle") {
+          updateVideoProgressBadgeOnly(job.ts, pct);
+        }
+      });
 
       if (videoQueuePaused || callState !== "idle") {
         setVideoJobStatus(job.ts, { state: "paused", progress: 0 });
         return;
       }
 
-      const uploaded = await uploadVideoToFirebase(job.ts, b64Data, workMime);
-      if (uploaded) {
-        videoCache[job.ts] = { data: b64Data, mime: workMime };
-        await idbPut("videos", { ts: job.ts, data: b64Data, mime: workMime });
+      if (r2Meta && r2Meta.videoKey) {
         await idbDelete("video_queue", job.ts);
         pendingVideoQueue.shift();
-        await markVideoReady(job.ts, workDur);
+        await markVideoReady(job.ts, workDur, r2Meta);
       } else {
         await markVideoJobRetryableFail(job, "upload_fail");
       }
     } catch (err) {
-      if (err && (err.message === "transcode_paused" || err.message === "video_paused_for_call")) {
+      if (err && err.message === "video_paused_for_call") {
         setVideoJobStatus(job.ts, { state: "paused", progress: 0 });
       } else {
         await markVideoJobRetryableFail(job, "upload_fail");
@@ -3705,6 +3655,8 @@
   let didSeedVideoAlbum = false;
   let didRunServerMediaCleanup = false;
   let didPruneRoomUsageHistory = false;
+  let didResyncPushOnEnter = false;
+  let lastPushResyncAt = 0;
   let serverCountsCache = null;
   let lastRenderedLatestTs = 0;
   let isStickyBottom = true;
@@ -4162,7 +4114,7 @@
   let pushStartTime = localStorage.getItem("wt_push_start") || "08:00";
   let pushEndTime = localStorage.getItem("wt_push_end") || "22:00";
   let pushVibrate = localStorage.getItem("wt_push_vibrate") !== "0";
-  let pushRelayUrl = localStorage.getItem("wt_push_relay_url") || "";
+  let pushRelayUrl = localStorage.getItem("wt_push_relay_url") || DEFAULT_PUSH_RELAY_URL;
 
   setupPwaMetaAndManifest();
   applyStaticText();
@@ -5443,6 +5395,7 @@
     didSeedVideoAlbum = false;
     didRunServerMediaCleanup = false;
     didPruneRoomUsageHistory = false;
+    didResyncPushOnEnter = false;
     serverCountsCache = null;
     lastSentReadTs = 0;
     wasPartnerOnline = null;
@@ -5614,7 +5567,11 @@
       videoReady: true,
       videoExpired: false,
       videoDuration: msg.videoDuration || 1,
-      videoThumb: msg.videoThumb || ""
+      videoThumb: msg.videoThumb || "",
+      videoStorage: msg.videoStorage || "",
+      videoKey: msg.videoKey || "",
+      videoMime: msg.videoMime || "",
+      videoSize: msg.videoSize || 0
     });
     await saveVideoAlbumToDb(Array.from(map.values()));
   }
@@ -5719,6 +5676,7 @@
     didSeedVideoAlbum = false;
     didRunServerMediaCleanup = false;
     didPruneRoomUsageHistory = false;
+    didResyncPushOnEnter = false;
     serverCountsCache = null;
     lastSentReadTs = 0;
     wasPartnerOnline = null;
@@ -6107,8 +6065,12 @@ ${getHonorificRule(msgLang)}
       delete videoCache[msgTs];
       idbDelete("videos", msgTs);
       idbDelete("video_queue", msgTs);
-      fetch(`${getVideoBaseUrl()}/${msgTs}.json`, { method: "DELETE" }).catch(() => {});
-      fetch(`${getMediaSizesBaseUrl()}/v/${msgTs}.json?print=silent`, { method: "DELETE" }).catch(() => {});
+      if (target.videoStorage === "r2" && target.videoKey) {
+        deleteR2VideoObject(target.videoKey);
+      } else {
+        fetch(`${getVideoBaseUrl()}/${msgTs}.json`, { method: "DELETE" }).catch(() => {});
+        fetch(`${getMediaSizesBaseUrl()}/v/${msgTs}.json?print=silent`, { method: "DELETE" }).catch(() => {});
+      }
       removeVideoFromAlbum(msgTs);
     }
 
@@ -6824,7 +6786,11 @@ ${getHonorificRule(msgLang)}
           videoReady: true,
           videoExpired: false,
           videoDuration: v.videoDuration || 0,
-          videoThumb: v.videoThumb || ""
+          videoThumb: v.videoThumb || "",
+          videoStorage: v.videoStorage || "",
+          videoKey: v.videoKey || "",
+          videoMime: v.videoMime || "",
+          videoSize: v.videoSize || 0
         });
       }
     });
@@ -7685,9 +7651,9 @@ Quy tắc:
       videoRecStream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: { ideal: videoRecFacing },
-          width: { ideal: 640, max: 854 },
-          height: { ideal: 480, max: 480 },
-          frameRate: { ideal: 24, max: 30 }
+          width: { ideal: 1280, max: 1280 },
+          height: { ideal: 720, max: 720 },
+          frameRate: { ideal: 30, max: 30 }
         },
         audio: {
           echoCancellation: true,
@@ -7716,9 +7682,9 @@ Quy tắc:
       videoRecStream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: { ideal: videoRecFacing },
-          width: { ideal: 640, max: 854 },
-          height: { ideal: 480, max: 480 },
-          frameRate: { ideal: 24, max: 30 }
+          width: { ideal: 1280, max: 1280 },
+          height: { ideal: 720, max: 720 },
+          frameRate: { ideal: 30, max: 30 }
         },
         audio: {
           echoCancellation: true,
@@ -7735,7 +7701,7 @@ Quy tắc:
     if (!videoRecStream) return;
     if (!videoRecActive) {
       const mime = pickVideoRecorderMime();
-      const opts = { videoBitsPerSecond: VIDEO_TARGET_BPS, audioBitsPerSecond: 64000 };
+      const opts = { videoBitsPerSecond: VIDEO_RECORD_BPS, audioBitsPerSecond: 128000 };
       if (mime) opts.mimeType = mime;
 
       videoRecChunks = [];
@@ -7757,7 +7723,8 @@ Quy tắc:
         closeVideoRecordModal(false);
         if (!wasDiscarded && chunksCopy.length > 0) {
           const blob = new Blob(chunksCopy, { type: actualMime });
-          await enqueueVideoForSending(blob, actualMime, elapsedSec, false);
+          const metaRec = await inspectVideoFileMeta(blob);
+          await enqueueVideoForSending(blob, actualMime, elapsedSec, metaRec.thumbDataUrl, '');
         }
       };
 
@@ -7806,83 +7773,166 @@ Quy tắc:
     }
   }
 
+  function captureThumbFromVideoEl(vid) {
+    try {
+      const vw = vid.videoWidth || 0;
+      const vh = vid.videoHeight || 0;
+      if (vw < 2 || vh < 2 || vid.readyState < 2) return { dataUrl: "", isDark: true };
+      const maxW = 360;
+      const scale = vw > maxW ? (maxW / vw) : 1;
+      const cw = Math.max(2, Math.round(vw * scale));
+      const ch = Math.max(2, Math.round(vh * scale));
+      const c = document.createElement("canvas");
+      c.width = cw;
+      c.height = ch;
+      const ctx = c.getContext("2d");
+      ctx.drawImage(vid, 0, 0, cw, ch);
+
+      let isDark = false;
+      try {
+        const px = ctx.getImageData(0, 0, cw, ch).data;
+        let lumSum = 0;
+        let cnt = 0;
+        const step = Math.max(4, Math.floor((cw * ch) / 48) * 4);
+        for (let i = 0; i < px.length; i += step) {
+          lumSum += 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+          cnt++;
+        }
+        if (cnt > 0 && (lumSum / cnt) < 8) isDark = true;
+      } catch {}
+
+      return { dataUrl: c.toDataURL("image/jpeg", 0.72), isDark };
+    } catch {
+      return { dataUrl: "", isDark: true };
+    }
+  }
+
   function inspectVideoFileMeta(fileOrBlob) {
     return new Promise((resolve) => {
       const url = URL.createObjectURL(fileOrBlob);
       const vid = document.createElement("video");
-      vid.preload = "metadata";
+      vid.preload = "auto";
       vid.muted = true;
+      vid.defaultMuted = true;
       vid.playsInline = true;
+      vid.setAttribute("playsinline", "");
+      vid.setAttribute("webkit-playsinline", "");
+      vid.style.cssText = "position:fixed;left:-9999px;top:-9999px;width:2px;height:2px;opacity:0.01;pointer-events:none;";
+      try { document.body.appendChild(vid); } catch {}
       vid.src = url;
 
       let settled = false;
-      const done = (res) => {
+      let fallbackThumb = "";
+      let didRetrySeek = false;
+      let didInitialSeek = false;
+
+      const done = (thumb) => {
         if (settled) return;
         settled = true;
-        try { vid.removeAttribute("src"); vid.load(); } catch {}
-        try { URL.revokeObjectURL(url); } catch {}
-        resolve(res);
-      };
-
-      vid.onloadeddata = () => {
         const dur = (isFinite(vid.duration) && vid.duration > 0) ? vid.duration : 1;
-        const seekTo = Math.min(0.2, dur * 0.1);
-        vid.currentTime = seekTo;
-      };
-
-      vid.onseeked = () => {
-        let thumbDataUrl = "";
+        const w = vid.videoWidth || 640;
+        const h = vid.videoHeight || 480;
         try {
-          const vw = vid.videoWidth || 320;
-          const vh = vid.videoHeight || 240;
-          const maxW = 360;
-          const scale = vw > maxW ? (maxW / vw) : 1;
-          const cw = Math.max(2, Math.round(vw * scale));
-          const ch = Math.max(2, Math.round(vh * scale));
-          const c = document.createElement("canvas");
-          c.width = cw;
-          c.height = ch;
-          c.getContext("2d").drawImage(vid, 0, 0, cw, ch);
-          thumbDataUrl = c.toDataURL("image/jpeg", 0.65);
+          vid.onloadedmetadata = null;
+          vid.onloadeddata = null;
+          vid.onseeked = null;
+          vid.ontimeupdate = null;
+          vid.onerror = null;
+          vid.pause();
+          vid.removeAttribute("src");
+          vid.load();
+          vid.remove();
         } catch {}
-        done({
-          duration: (isFinite(vid.duration) && vid.duration > 0) ? vid.duration : 1,
-          width: vid.videoWidth || 640,
-          height: vid.videoHeight || 480,
-          thumbDataUrl
-        });
+        try { URL.revokeObjectURL(url); } catch {}
+        resolve({ duration: dur, width: w, height: h, thumbDataUrl: thumb || fallbackThumb || "" });
       };
 
-      vid.onerror = () => done({ duration: 1, width: 640, height: 480, thumbDataUrl: "" });
-      setTimeout(() => done({
-        duration: (isFinite(vid.duration) && vid.duration > 0) ? vid.duration : 1,
-        width: vid.videoWidth || 640,
-        height: vid.videoHeight || 480,
-        thumbDataUrl: ""
-      }), 3500);
+      const attemptCapture = () => {
+        if (settled) return;
+        const cap = captureThumbFromVideoEl(vid);
+        if (!cap.dataUrl) return;
+        fallbackThumb = cap.dataUrl;
+        if (cap.isDark && !didRetrySeek && isFinite(vid.duration) && vid.duration > 0.7) {
+          didRetrySeek = true;
+          try { vid.currentTime = Math.min(0.8, vid.duration * 0.25); } catch { done(cap.dataUrl); }
+          return;
+        }
+        done(cap.dataUrl);
+      };
+
+      vid.onloadedmetadata = () => {
+        if (settled) return;
+        const dur = (isFinite(vid.duration) && vid.duration > 0) ? vid.duration : 1;
+        if (!didInitialSeek) {
+          didInitialSeek = true;
+          const seekTo = Math.min(0.25, dur * 0.1);
+          try { vid.currentTime = seekTo; } catch {}
+        }
+        try {
+          const p = vid.play();
+          if (p && typeof p.catch === "function") p.catch(() => {});
+        } catch {}
+      };
+
+      vid.onloadeddata = attemptCapture;
+      vid.onseeked = attemptCapture;
+      vid.ontimeupdate = () => {
+        if (!settled && vid.videoWidth > 0 && vid.readyState >= 2) {
+          attemptCapture();
+        }
+      };
+
+      vid.onerror = () => done("");
+      setTimeout(() => done(fallbackThumb), 4500);
     });
+  }
+
+  async function saveRecoveredVideoThumb(msgTs, thumbDataUrl) {
+    if (!roomPass || !msgTs || !thumbDataUrl) return;
+    const idx = (roomState.messages || []).findIndex(m => m && m.ts === msgTs);
+    if (idx !== -1 && !roomState.messages[idx].videoThumb) {
+      const nextMsg = { ...roomState.messages[idx], videoThumb: thumbDataUrl };
+      const updated = roomState.messages.map((m, i) => (i === idx ? nextMsg : m));
+      roomState.messages = updated;
+      lastRenderSig = "";
+      renderMessages(true);
+      const syncTs = Date.now();
+      loadedMsgSyncTs = syncTs;
+      await saveMessagesToDb(updated, syncTs, { upsertMsg: nextMsg });
+      addVideoToAlbum(nextMsg);
+      return;
+    }
+    const albIdx = (roomState.videoAlbum || []).findIndex(v => v && v.ts === msgTs);
+    if (albIdx !== -1 && !roomState.videoAlbum[albIdx].videoThumb) {
+      const nextAlb = roomState.videoAlbum.map((v, i) => (i === albIdx ? { ...v, videoThumb: thumbDataUrl } : v));
+      await saveVideoAlbumToDb(nextAlb);
+    }
   }
 
   async function handleVideoFileSelected(file, fromNativeCapture = false) {
     if (!file || !roomPass) return;
+    if (file.size > VIDEO_GALLERY_MAX_BYTES) {
+      alert(t().videoTooLargeLimit);
+      return;
+    }
     triggerSilentAudioFocus();
     const meta = await inspectVideoFileMeta(file);
-    const needsTranscode = (file.size > VIDEO_DIRECT_UPLOAD_MAX_BYTES);
     const displayDur = Math.max(1, Math.round(meta.duration));
-    await enqueueVideoForSending(file, file.type || "video/mp4", displayDur, needsTranscode, meta.thumbDataUrl);
+    await enqueueVideoForSending(file, file.type || "video/mp4", displayDur, meta.thumbDataUrl, file.name || "");
   }
 
-  async function enqueueVideoForSending(fileOrBlob, mime, durationSec, needsTranscode, preThumb = "") {
+  async function enqueueVideoForSending(fileOrBlob, mime, durationSec, preThumb, fileName = "") {
     if (!roomPass) return;
     const msgTs = getNextMessageTs();
-    let thumbDataUrl = preThumb;
-    if (!thumbDataUrl) {
+    let thumbDataUrl = typeof preThumb === "string" ? preThumb : "";
+    if (preThumb === undefined) {
       const meta = await inspectVideoFileMeta(fileOrBlob);
       thumbDataUrl = meta.thumbDataUrl;
     }
 
+    const cleanMime = String(mime || fileOrBlob.type || "video/mp4").split(";")[0].trim() || "video/mp4";
     const inCallNow = (callState !== "idle");
-    const initState = inCallNow ? "paused" : (needsTranscode ? "transcoding" : "uploading");
+    const initState = inCallNow ? "paused" : "uploading";
     videoJobStatusMap[msgTs] = { state: initState, progress: 0 };
 
     const newMsg = {
@@ -7896,6 +7946,9 @@ Quy tắc:
       videoExpired: false,
       videoDuration: durationSec,
       videoThumb: thumbDataUrl,
+      videoStorage: "r2",
+      videoMime: cleanMime,
+      videoSize: fileOrBlob.size || 0,
       liked: false,
       replyTo: replyTarget ? { ...replyTarget } : null,
       ts: msgTs
@@ -7910,17 +7963,17 @@ Quy tắc:
     await idbPut("video_queue", {
       ts: msgTs,
       blob: fileOrBlob,
-      mime: mime || "video/mp4",
-      durationSec,
-      needsTranscode: Boolean(needsTranscode)
+      mime: cleanMime,
+      fileName: fileName || "",
+      durationSec
     });
 
     pendingVideoQueue.push({
       ts: msgTs,
       blob: fileOrBlob,
-      mime: mime || "video/mp4",
-      durationSec,
-      needsTranscode: Boolean(needsTranscode)
+      mime: cleanMime,
+      fileName: fileName || "",
+      durationSec
     });
 
     const syncTs = Date.now();
@@ -7942,6 +7995,8 @@ Quy tắc:
   const videoRotateBtn = document.getElementById("videoRotateBtn");
 
   let currentVideoObjectUrl = "";
+  let currentModalVideoUrl = "";
+  let currentModalVideoStorage = "";
   let currentModalVideoTs = 0;
   let currentModalVideoMime = "video/mp4";
   let isVideoModalLandscape = false;
@@ -8006,8 +8061,16 @@ Quy tắc:
   async function openVideoModal(msg) {
     if (!msg || !msg.ts || isVideoExpiredMsg(msg)) return;
     stopCurrentAudio();
-    try { videoModalPlayer.pause(); } catch {}
+    try {
+      videoModalPlayer.onloadeddata = null;
+      videoModalPlayer.oncanplay = null;
+      videoModalPlayer.ontimeupdate = null;
+      videoModalPlayer.onerror = null;
+      videoModalPlayer.pause();
+    } catch {}
     currentModalVideoTs = msg.ts;
+    currentModalVideoUrl = "";
+    currentModalVideoStorage = "";
     isVideoModalLandscape = false;
     videoModal.classList.remove("force-landscape");
     if (videoRotateBtn) videoRotateBtn.classList.remove("active");
@@ -8019,7 +8082,62 @@ Quy tắc:
     videoModal.classList.remove("hidden");
     ensureModalHistory();
 
+    const needsThumbRecovery = !msg.videoThumb;
+    let recoveredThumbDone = false;
+    const tryRecoverThumb = () => {
+      if (!needsThumbRecovery || recoveredThumbDone || currentModalVideoTs !== msg.ts) return;
+      const cap = captureThumbFromVideoEl(videoModalPlayer);
+      if (cap.dataUrl && !cap.isDark) {
+        recoveredThumbDone = true;
+        saveRecoveredVideoThumb(msg.ts, cap.dataUrl);
+      }
+    };
+
+    // 1) Cloudflare R2 원본 스트리밍 재생 (HTTP 206 Range 지원)
+    if (msg.videoStorage === "r2" && msg.videoKey) {
+      const streamUrl = getR2VideoUrl(msg.videoKey);
+      currentModalVideoUrl = streamUrl;
+      currentModalVideoStorage = "r2";
+      currentModalVideoMime = msg.videoMime || "video/mp4";
+      if (currentVideoObjectUrl && currentVideoObjectUrl.startsWith("blob:")) {
+        try { URL.revokeObjectURL(currentVideoObjectUrl); } catch {}
+        currentVideoObjectUrl = "";
+      }
+
+      videoModalPlayer.crossOrigin = "anonymous";
+      const onReady = () => {
+        if (currentModalVideoTs !== msg.ts || videoModal.classList.contains("hidden")) return;
+        videoModalLoading.classList.add("hidden");
+        tryRecoverThumb();
+      };
+      videoModalPlayer.onloadeddata = onReady;
+      videoModalPlayer.oncanplay = onReady;
+      videoModalPlayer.ontimeupdate = tryRecoverThumb;
+      videoModalPlayer.onerror = async () => {
+        if (currentModalVideoTs !== msg.ts || videoModal.classList.contains("hidden")) return;
+        videoModalLoading.classList.add("hidden");
+        try {
+          const headRes = await fetch(streamUrl, { method: "HEAD" });
+          if (headRes.status === 404) {
+            closeVideoModal(false);
+            await markVideoFailedOrExpired(msg.ts);
+            return;
+          }
+        } catch {}
+        closeVideoModal(false);
+      };
+
+      videoModalPlayer.src = streamUrl;
+      videoModalPlayer.play().catch(() => {
+        if (currentModalVideoTs === msg.ts) videoModalLoading.classList.add("hidden");
+      });
+      return;
+    }
+
+    // 2) 기존 Firebase 저장 동영상 하위 호환 재생
     try {
+      currentModalVideoStorage = "firebase";
+      videoModalPlayer.removeAttribute("crossorigin");
       let cached = videoCache[msg.ts];
       if (!cached) {
         const fromIdb = await idbGet("videos", msg.ts);
@@ -8052,6 +8170,8 @@ Quy tắc:
       }
       currentVideoObjectUrl = blobUrl;
 
+      videoModalPlayer.onloadeddata = tryRecoverThumb;
+      videoModalPlayer.ontimeupdate = tryRecoverThumb;
       videoModalPlayer.src = blobUrl;
       videoModalLoading.classList.add("hidden");
       videoModalPlayer.play().catch(() => {});
@@ -8092,21 +8212,53 @@ Quy tắc:
     if (videoRotateBtn) videoRotateBtn.classList.toggle("active", isVideoModalLandscape);
   }
 
-  function downloadCurrentVideo() {
-    if (!currentVideoObjectUrl) return;
-    if (!confirm(t().confirmSaveVideo)) return;
-    const ext = currentModalVideoMime.includes("webm") ? "webm" : "mp4";
-    const a = document.createElement("a");
-    a.href = currentVideoObjectUrl;
-    a.download = `video_${currentModalVideoTs || Date.now()}.${ext}`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+  async function downloadCurrentVideo() {
+    const ext = guessVideoExt(currentModalVideoMime, currentModalVideoUrl);
+    const filename = `video_${currentModalVideoTs || Date.now()}.${ext}`;
+
+    if (currentVideoObjectUrl) {
+      if (!confirm(t().confirmSaveVideo)) return;
+      const a = document.createElement("a");
+      a.href = currentVideoObjectUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      return;
+    }
+
+    if (currentModalVideoUrl) {
+      if (!confirm(t().confirmSaveVideo)) return;
+      const btn = document.getElementById("videoDownloadBtn");
+      const origTxt = btn ? btn.textContent : "";
+      if (btn) { btn.disabled = true; btn.textContent = "⏳"; }
+      try {
+        const res = await fetch(currentModalVideoUrl);
+        if (!res.ok) throw new Error("dl_fail");
+        const blob = await res.blob();
+        const tmpUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = tmpUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => { try { URL.revokeObjectURL(tmpUrl); } catch {} }, 15000);
+      } catch {
+        window.open(currentModalVideoUrl, "_blank", "noopener");
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = origTxt || t().videoDownload; }
+      }
+    }
   }
 
   function closeVideoModal(fromPopState = false) {
     if (videoModal.classList.contains("hidden")) return;
     try {
+      videoModalPlayer.onloadeddata = null;
+      videoModalPlayer.oncanplay = null;
+      videoModalPlayer.ontimeupdate = null;
+      videoModalPlayer.onerror = null;
       videoModalPlayer.pause();
       videoModalPlayer.removeAttribute("src");
       videoModalPlayer.load();
@@ -8115,6 +8267,8 @@ Quy tắc:
       try { URL.revokeObjectURL(currentVideoObjectUrl); } catch {}
     }
     currentVideoObjectUrl = "";
+    currentModalVideoUrl = "";
+    currentModalVideoStorage = "";
     currentModalVideoTs = 0;
     isVideoModalLandscape = false;
     videoSwipeTracking = false;
@@ -9118,25 +9272,18 @@ ${getHonorificRule(myRole)}
           stBadge.className = "msg-video-badge " + badgeClass;
           if (jobSt) {
             if (jobSt.state === "failed") {
-              stBadge.textContent = jobSt.reason === "too_large"
-                ? t().videoTooLargeRetry
-                : t().videoSendFailedRetry;
+              stBadge.textContent = t().videoSendFailedRetry;
               if (isMine) {
                 videoWrap.onclick = () => retryFailedVideoJob(m.ts);
               }
             } else if (jobSt.state === "paused") {
               stBadge.textContent = t().videoPausedCall;
-            } else if (jobSt.state === "mutetranscoding") {
-              stBadge.textContent = `${t().videoMuteTranscoding} ${jobSt.progress || 0}%`;
-            } else if (jobSt.state === "retranscoding") {
-              stBadge.textContent = `${t().videoRetranscoding} ${jobSt.progress || 0}%`;
-            } else if (jobSt.state === "transcoding") {
-              stBadge.textContent = `${t().videoTranscoding} ${jobSt.progress || 0}%`;
             } else {
-              stBadge.textContent = t().videoUploading;
+              const pct = Number(jobSt.progress || 0);
+              stBadge.textContent = pct > 0 ? `${t().videoUploading} ${pct}%` : `${t().videoUploading}...`;
             }
           } else {
-            stBadge.textContent = isMine ? t().videoUploading : t().videoPartnerPreparing;
+            stBadge.textContent = isMine ? `${t().videoUploading}...` : t().videoPartnerPreparing;
           }
           overlay.appendChild(stBadge);
         }
@@ -9838,6 +9985,10 @@ ${getHonorificRule(myRole)}
           roomState.readReceipt = data.readReceipt || {};
           roomState.callMeta = data.callMeta || null;
           roomState.pushSubs = data.pushSubs || {};
+          if (!didResyncPushOnEnter) {
+            didResyncPushOnEnter = true;
+            resyncMyPushSubIfEnabled(false);
+          }
           roomState.monthlyTraffic = data.monthlyTraffic || {};
           roomState.dailyApiCalls = data.dailyApiCalls || {};
           reconcileLocalUsageFromRoom();
@@ -9963,6 +10114,9 @@ ${getHonorificRule(myRole)}
         sendHeartbeat();
         pollRoom();
         if (callState === "idle") flushPendingAudioQueue();
+        if (Date.now() - lastPushResyncAt > 5 * 60 * 1000) {
+          resyncMyPushSubIfEnabled(false);
+        }
       }
     } else if (callState === "idle") {
       stopPolling();
@@ -11863,13 +12017,19 @@ ${getHonorificRule(myRole)}
       : 100;
     const dbLabel = coveragePct >= 95 ? "DB 저장 (한도 1GB)" : `DB 저장 (실측 ${coveragePct}% · 1GB)`;
 
+    const r2Videos = getAllMergedMediaItems().filter(m => m && m.hasVideo && m.videoStorage === "r2" && !isVideoExpiredMsg(m));
+    const r2Bytes = r2Videos.reduce((acc, m) => acc + Number(m.videoSize || 0), 0);
+    const r2LimitBytes = 10 * 1024 * 1024 * 1024;
+    const r2Pct = ((r2Bytes / r2LimitBytes) * 100).toFixed(1);
+
     koBoxEl.innerHTML = `
       <div class="app-info-row"><span>앱 버전</span><strong>v${APP_VERSION}</strong></div>
       <div class="app-info-row"><span>${dbLabel}</span><strong>약 ${formatBytesHuman(dbInfo.totalBytes)} (${dbPct}%)</strong></div>
       <div class="app-info-row"><span>이번 달 트래픽 (양쪽/10GB)</span><strong>약 ${formatBytesHuman(combinedTrafficBytes)} (${monthPct}%)</strong></div>
+      <div class="app-info-row"><span>R2 동영상 (14일/10GB)</span><strong>${r2Videos.length}개 · ${formatBytesHuman(r2Bytes)} (${r2Pct}%)</strong></div>
       <div class="app-info-row"><span>오늘 Gemini (양쪽 합산)</span><strong>${apiCalls.gemTotal}회 (나 ${apiCalls.gemMe} · 상대 ${apiCalls.gemOther})</strong></div>
       <div class="app-info-row"><span>오늘 Groq (양쪽 합산)</span><strong>${apiCalls.groqTotal}회 (나 ${apiCalls.groqMe} · 상대 ${apiCalls.groqOther})</strong></div>
-      <div class="usage-sub-note">※ 업로드·조회한 미디어는 실제 용량으로 자동 누적되며, 트래픽은 폴링·미디어 응답과 헤더를 포함해 합산됩니다.</div>
+      <div class="usage-sub-note">※ R2 동영상 재생 트래픽은 무제한 무료이며 14일 후 자동 삭제됩니다. Firebase 트래픽은 폴링·미디어 응답과 헤더를 포함해 합산됩니다.</div>
     `;
   }
 
@@ -11986,6 +12146,24 @@ ${getHonorificRule(myRole)}
   }
 
   async function loadVideoPayloadForAnalysis(ts) {
+    const msg = (roomState.messages || []).find(m => m && m.ts === ts)
+      || (roomState.videoAlbum || []).find(v => v && v.ts === ts);
+
+    if (msg && msg.videoStorage === "r2" && msg.videoKey) {
+      if (Number(msg.videoSize || 0) > VIDEO_AI_MAX_BYTES) {
+        throw new Error("video_too_large_for_ai");
+      }
+      const res = await fetchWithTimeout(getR2VideoUrl(msg.videoKey), { method: "GET" }, 45000);
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      if (blob.size > VIDEO_AI_MAX_BYTES) {
+        throw new Error("video_too_large_for_ai");
+      }
+      const b64 = await blobToBase64(blob);
+      const cleanMime = String(msg.videoMime || blob.type || "video/mp4").split(";")[0].trim().toLowerCase();
+      return { mime: cleanMime, data: b64 };
+    }
+
     let cached = videoCache[ts];
     if (!cached) {
       const fromIdb = await idbGet("videos", ts);
@@ -12119,7 +12297,9 @@ ${getHonorificRule(myRole)}
       const reason = err && err.name === "AbortError"
         ? "timeout"
         : (err && err.message ? String(err.message).slice(0, 60) : "");
-      const failMsg = reason ? `${t().mediaAnalyzeFail}\n(${reason})` : t().mediaAnalyzeFail;
+      const failMsg = (err && err.message === "video_too_large_for_ai")
+        ? t().videoAiTooLarge
+        : (reason ? `${t().mediaAnalyzeFail}\n(${reason})` : t().mediaAnalyzeFail);
       if (openModalAfter && currentAnalysisMsgTs === msgTs) {
         showMediaAnalysisModal(msgTs, failMsg, false);
       } else {
@@ -12931,7 +13111,11 @@ ${getHonorificRule(myRole)}
         }
       }
       if (m.hasVideo) {
-        fetch(`${getVideoBaseUrl()}/${m.ts}.json`, { method: "DELETE" }).catch(() => {});
+        if (m.videoStorage === "r2" && m.videoKey) {
+          deleteR2VideoObject(m.videoKey);
+        } else {
+          fetch(`${getVideoBaseUrl()}/${m.ts}.json`, { method: "DELETE" }).catch(() => {});
+        }
         delete videoCache[m.ts];
         idbDelete("videos", m.ts);
         idbDelete("video_queue", m.ts);
@@ -12968,7 +13152,11 @@ ${getHonorificRule(myRole)}
         const isOlderThan7Days = ts && (nowTs - ts > VIDEO_TTL_MS);
         videoCount++;
         if (isOlderThan7Days || videoCount > MAX_VIDEO_MSGS) {
-          fetch(`${getVideoBaseUrl()}/${ts}.json`, { method: "DELETE" }).catch(() => {});
+          if (updated[i].videoStorage === "r2" && updated[i].videoKey) {
+            deleteR2VideoObject(updated[i].videoKey);
+          } else {
+            fetch(`${getVideoBaseUrl()}/${ts}.json`, { method: "DELETE" }).catch(() => {});
+          }
           delete videoCache[ts];
           idbDelete("videos", ts);
           idbDelete("video_queue", ts);
@@ -13535,9 +13723,42 @@ ${getHonorificRule(myRole)}
     }
   }
 
+  async function resyncMyPushSubIfEnabled(force = false) {
+    try {
+      lastPushResyncAt = Date.now();
+      if (!roomPass || !pushEnabled) return;
+      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return;
+      if (Notification.permission !== "granted") return;
+
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+        });
+      }
+      if (!sub) return;
+      const subJson = sub.toJSON();
+      const srv = roomState.pushSubs?.[myRole];
+      const needsSync = force
+        || !srv
+        || !srv.enabled
+        || !srv.subscription
+        || srv.subscription.endpoint !== subJson.endpoint
+        || srv.start !== pushStartTime
+        || srv.end !== pushEndTime
+        || Boolean(srv.vibrate) !== Boolean(pushVibrate);
+
+      if (needsSync) {
+        await syncMyPushSubToFirebase(subJson);
+      }
+    } catch {}
+  }
+
   function canPushCallPartner() {
     try {
-      const relay = (pushRelayUrl || roomState.pushRelayUrl || "").trim();
+      const relay = getMediaRelayUrl();
       const otherSub = roomState.pushSubs?.[getOtherRole()];
       return Boolean(relay && otherSub && otherSub.enabled && otherSub.subscription && otherSub.subscription.endpoint);
     } catch {
@@ -13547,10 +13768,22 @@ ${getHonorificRule(myRole)}
 
   async function sendPushToPartner(kind = "msg") {
     try {
-      const relay = (pushRelayUrl || roomState.pushRelayUrl || "").trim();
+      const relay = getMediaRelayUrl();
       if (!relay) return;
       const otherRole = getOtherRole();
-      const target = roomState.pushSubs?.[otherRole];
+      let target = roomState.pushSubs?.[otherRole];
+      if (!target && roomPass) {
+        try {
+          const r = await fetchWithTimeout(`${getRoomBaseUrl()}/pushSubs/${otherRole}.json`, { method: "GET" }, 3500);
+          if (r.ok) {
+            const fetched = await r.json();
+            if (fetched && typeof fetched === "object") {
+              target = fetched;
+              roomState.pushSubs = { ...(roomState.pushSubs || {}), [otherRole]: fetched };
+            }
+          }
+        } catch {}
+      }
       if (!target || !target.enabled || !target.subscription || !target.subscription.endpoint) return;
       if (!isWithinPushTimeWindow(target.start, target.end, otherRole)) return;
 
@@ -13572,6 +13805,7 @@ ${getHonorificRule(myRole)}
       fetch(relay, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        keepalive: true,
         body: JSON.stringify({
           subscription: target.subscription,
           urgency: "high",
@@ -13593,7 +13827,7 @@ ${getHonorificRule(myRole)}
 
   async function scheduleTestPushToMe() {
     try {
-      const relay = (pushRelayUrl || roomState.pushRelayUrl || "").trim();
+      const relay = getMediaRelayUrl();
       if (!relay) {
         alert(myRole === "ko" ? "먼저 아래에 푸시 중계 서버 주소를 입력하고 저장해 주세요." : "Chưa có máy chủ thông báo.");
         return;
