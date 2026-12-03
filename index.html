@@ -299,7 +299,6 @@
       color: #fff;
       cursor: pointer;
     }
-    #modelStatsResetBtn { background: #ef6c00; }
     #modelStatsCloseBtn { background: #555; }
 
     #mediaGalleryModal {
@@ -470,7 +469,7 @@
       border: 1px solid rgba(255,255,255,0.22);
       color: #fff;
     }
-    #photoAnalyzeBtn, #videoAnalyzeBtn {
+    #videoAnalyzeBtn {
       background: #00695c;
       border: 1px solid rgba(255,255,255,0.22);
       color: #fff;
@@ -902,9 +901,6 @@
       opacity: 1;
       pointer-events: auto;
       transform: translate(-50%, 0);
-    }
-    body.in-video-call.video-fullscreen #vcEndBtn {
-      display: none;
     }
 
     .vc-btn { position: relative; width: 36px; height: 36px; border-radius: 50%; border: none; outline: none; background: rgba(255,255,255,0.16); color: #fff; font-size: 15px; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
@@ -1909,7 +1905,7 @@
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
   <button id="mediaGalleryBtn" class="setting-full-btn" onclick="openMediaGalleryModal()">🖼️ 사진/영상 모아보기</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">v108</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v109</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2054,7 +2050,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 108;
+  const APP_VERSION = 109;
   const VAPID_PUBLIC_KEY = "BNnGsjDW3cyau4EW33SrgCXHa6RQEXaDkRkwE2X0hepKwBvGQSAQmgIvKEOQsh3nDcdVj9Fe18e_nkpyvMAB_WI";
   const MAX_VIDEO_MSGS = 50;
   const VIDEO_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -2246,8 +2242,6 @@
       videoDownload: "💾 저장",
       videoRecHint: "480p · 최대 60초 촬영",
       videoRecRecording: "🔴 녹화 중... 누르면 종료 및 전송",
-      infoVideos: "저장된 동영상",
-      lastErrorPrefix: "최근 오류",
       deleteConfirm: "이 메시지를 삭제할까요?",
       settingFont: "글자 크기",
       settingLang: "언어",
@@ -2292,25 +2286,9 @@
       mediaAnalysisTitle: "📝 내용 요약",
       mediaReanalyzeBtn: "🔄 다시 요약",
       mediaAnalyzeFail: "요약에 실패했습니다. 잠시 후 다시 시도해 주세요.",
-      modelStatsBtn: "ℹ️ 앱 정보",
       modelStatsTitle: "ℹ️ 앱 정보",
-      modelStatsSttTitle: "🎙️ 음성 인식 백업 (Groq Whisper)",
-      modelStatsRankTitle: "🤖 AI 번역 모델 자동 순위 (성공률·속도 기준)",
-      modelStatsOtherTitle: "ℹ️ 앱 및 저장 상태",
-      modelStatsResetBtn: "🔄 순위 초기화",
       modelStatsCloseBtn: "닫기",
-      modelRankUnit: "위",
-      modelStatusOk: "🟢 정상",
-      modelStatusWarn: "🟠 지연/오류",
-      modelStatusCooldown: "⏸️ 우회 중",
-      modelStatusIdle: "⚪ 미사용",
-      infoVersion: "앱 버전",
-      infoLastModel: "최근 사용 모델",
-      infoMsgs: "저장된 대화",
-      infoAudios: "저장된 음성",
-      infoPhotos: "저장된 사진",
-      infoCodec: "녹음 코덱",
-      infoNone: "없음",
+      infoVersion: "앱버전",
       installStepsIOS: "1. 아래쪽 가운데 <b>공유 버튼 (⬆️)</b>을 누르세요.<br>2. 메뉴를 살짝 올려 <b>'홈 화면에 추가'</b>를 누르세요.<br>3. 오른쪽 위 <b>'추가'</b>를 누르면 완료!<br><br><small>※ 추가 완료를 누르면 이 버튼은 ⚙️ 설정으로 이동합니다.</small>",
       installStepsAndroid: "1. 오른쪽 위 브라우저 <b>메뉴 (⋮)</b>를 누르세요.<br>2. <b>'홈 화면에 추가'</b> 또는 <b>'앱 설치'</b>를 누르세요.<br>3. <b>'추가'</b>를 누르면 바탕화면에 아이콘이 생깁니다!<br><br><small>※ 추가 완료를 누르면 이 버튼은 ⚙️ 설정으로 이동합니다.</small>",
       liveStatusListening: "🟢 실시간 번역 중 (말씀하세요)",
@@ -2413,8 +2391,6 @@
       videoDownload: "💾 Lưu",
       videoRecHint: "480p · Quay tối đa 60 giây",
       videoRecRecording: "🔴 Đang quay... Bấm để dừng & gửi",
-      infoVideos: "Video đã lưu",
-      lastErrorPrefix: "Lỗi gần nhất",
       deleteConfirm: "Bạn muốn xóa tin nhắn này?",
       settingFont: "Cỡ chữ",
       settingLang: "Ngôn ngữ",
@@ -2459,25 +2435,9 @@
       mediaAnalysisTitle: "📝 Tóm tắt nội dung",
       mediaReanalyzeBtn: "🔄 Tóm tắt lại",
       mediaAnalyzeFail: "Không thể tóm tắt. Vui lòng thử lại sau.",
-      modelStatsBtn: "ℹ️ Thông tin ứng dụng",
       modelStatsTitle: "ℹ️ Thông tin ứng dụng",
-      modelStatsSttTitle: "🎙️ Nhận diện giọng nói dự phòng (Groq Whisper)",
-      modelStatsRankTitle: "🤖 Thứ tự mô hình AI tự động",
-      modelStatsOtherTitle: "ℹ️ Thông tin ứng dụng & lưu trữ",
-      modelStatsResetBtn: "🔄 Đặt lại thứ tự",
       modelStatsCloseBtn: "Đóng",
-      modelRankUnit: "",
-      modelStatusOk: "🟢 Tốt",
-      modelStatusWarn: "🟠 Chậm/Lỗi",
-      modelStatusCooldown: "⏸️ Tạm bỏ qua",
-      modelStatusIdle: "⚪ Chưa dùng",
       infoVersion: "Phiên bản",
-      infoLastModel: "Mô hình gần nhất",
-      infoMsgs: "Tin nhắn đã lưu",
-      infoAudios: "Ghi âm đã lưu",
-      infoPhotos: "Ảnh đã lưu",
-      infoCodec: "Định dạng ghi âm",
-      infoNone: "Chưa có",
       installStepsIOS: "1. Bấm nút <b>Chia sẻ (⬆️)</b> ở giữa bên dưới.<br>2. Kéo xuống chọn <b>'Thêm vào MH chính'</b>.<br>3. Bấm <b>'Thêm'</b> ở góc trên bên phải là xong!<br><br><small>※ Bấm 'Đã thêm xong' để chuyển nút này vào ⚙️ Cài đặt.</small>",
       installStepsAndroid: "1. Bấm <b>Menu (⋮)</b> ở góc trên bên phải.<br>2. Chọn <b>'Thêm vào màn hình chính'</b> hoặc <b>'Cài đặt ứng dụng'</b>.<br>3. Bấm <b>'Thêm'</b> là có biểu tượng ngoài màn hình!<br><br><small>※ Bấm 'Đã thêm xong' để chuyển nút này vào ⚙️ Cài đặt.</small>",
       liveStatusListening: "🟢 Đang dịch trực tiếp (Hãy nói)",
@@ -3743,6 +3703,8 @@
   let loadedAlbumTs = -1;
   let loadedVideoAlbumTs = -1;
   let didSeedVideoAlbum = false;
+  let didRunServerMediaCleanup = false;
+  let didPruneRoomUsageHistory = false;
   let serverCountsCache = null;
   let lastRenderedLatestTs = 0;
   let isStickyBottom = true;
@@ -4168,7 +4130,7 @@
     if (rtCancel) rtCancel.textContent = text.retransCancelBtn;
     const msBtn = document.getElementById("modelStatsBtn");
     if (msBtn) {
-      msBtn.textContent = `v${APP_VERSION}`;
+      msBtn.textContent = `${text.infoVersion} v${APP_VERSION}`;
       msBtn.disabled = (myRole !== "ko");
     }
     const msTitle = document.getElementById("modelStatsTitle");
@@ -4219,16 +4181,6 @@
     if (!pass) return "";
     return ENC_KEY_BYTES.map((b, i) =>
       String.fromCharCode(b ^ pass.charCodeAt(i % pass.length))
-    ).join("");
-  }
-
-  // 제스처 전용 암호 복원 (7시 3번 -> 5시 2번 -> 4시 2번 -> 4시 3번째 3초 롱프레스)
-  const GESTURE_MASK = "anhem_v67_gesture_key";
-  const GESTURE_PASS_ENC = [82,91,89,84,92];
-
-  function getGesturePass() {
-    return GESTURE_PASS_ENC.map((b, i) =>
-      String.fromCharCode(b ^ GESTURE_MASK.charCodeAt(i % GESTURE_MASK.length))
     ).join("");
   }
 
@@ -4317,49 +4269,6 @@
   // 안드로이드 등 권한 팝업 불필요 환경에서는 즉시 센서 활성화
   if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission !== "function") {
     window.addEventListener("deviceorientation", onDeviceOrientationUpdate, { passive: true });
-  }
-
-  // 현재 시각 기준 태양 고도/방위각 및 광원 색온도 계산 (한국 위도 37.2N, 경도 127.1E 기준)
-  function getSolarLighting(now) {
-    const startOfYear = new Date(now.getFullYear(), 0, 0);
-    const dayOfYear = Math.floor((now - startOfYear) / 86400000);
-    const localHours = now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600;
-
-    // 태양 적위 (rad) & 시간각 (rad)
-    const latRad = (37.2 * Math.PI) / 180;
-    const declRad = (23.44 * Math.PI / 180) * Math.sin(((2 * Math.PI) / 365) * (dayOfYear - 81));
-    // 한국 표준시(135E) 대비 경도(127.1E) 보정 (~-31.6분)
-    const solarTime = localHours - 0.526;
-    const hourAngleRad = ((solarTime - 12) * 15 * Math.PI) / 180;
-
-    const sinAlt = Math.sin(latRad) * Math.sin(declRad) + Math.cos(latRad) * Math.cos(declRad) * Math.cos(hourAngleRad);
-    const altRad = Math.asin(Math.max(-1, Math.min(1, sinAlt)));
-    const altDeg = (altRad * 180) / Math.PI;
-
-    const cosAz = (Math.sin(declRad) - Math.sin(altRad) * Math.sin(latRad)) / (Math.cos(altRad) * Math.cos(latRad) + 1e-6);
-    let azRad = Math.acos(Math.max(-1, Math.min(1, cosAz)));
-    if (hourAngleRad > 0) azRad = 2 * Math.PI - azRad;
-
-    // 시간대별 광원 색온도 및 강도
-    let r = 255, g = 253, b = 248, intensity = 1.0;
-    if (altDeg >= 15) {
-      // 맑은 주간: 선명한 은백색
-      r = 255; g = 253; b = 248;
-      intensity = 0.92 + Math.min(0.18, (altDeg - 15) / 250);
-    } else if (altDeg >= -4) {
-      // 일출 / 노을: 따뜻한 골드·앰버 톤
-      const t = (altDeg + 4) / 19; // 0(어스름) ~ 1(낮)
-      r = 255;
-      g = Math.round(212 + t * 41);
-      b = Math.round(162 + t * 86);
-      intensity = 0.72 + t * 0.20;
-    } else {
-      // 야간: 은은한 실내/달빛 쿨톤
-      r = 216; g = 230; b = 255;
-      intensity = 0.62;
-    }
-
-    return { azRad, altDeg, r, g, b, intensity };
   }
 
   // 오프스크린 정적 다이얼 레이어 캐시 (실버 그레인, 60초 눈금, 6시 동심원 스네일링, 각인, 날짜창)
@@ -5532,6 +5441,8 @@
     loadedAlbumTs = -1;
     loadedVideoAlbumTs = -1;
     didSeedVideoAlbum = false;
+    didRunServerMediaCleanup = false;
+    didPruneRoomUsageHistory = false;
     serverCountsCache = null;
     lastSentReadTs = 0;
     wasPartnerOnline = null;
@@ -5806,6 +5717,8 @@
     loadedAlbumTs = -1;
     loadedVideoAlbumTs = -1;
     didSeedVideoAlbum = false;
+    didRunServerMediaCleanup = false;
+    didPruneRoomUsageHistory = false;
     serverCountsCache = null;
     lastSentReadTs = 0;
     wasPartnerOnline = null;
@@ -8611,49 +8524,7 @@ Quy tắc:
   }
 
   function startLiveSpeechPreview() {
-    // 영상통화 중 내장 SpeechRecognition 동시 실행 시 안드로이드/모바일 <video> 멈춤 현상을 유발할 수 있어 생략
-    return;
-    if (isIOSDevice()) return;
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) return;
-    stopLiveSpeechPreview();
-    try {
-      const rec = new SR();
-      rec.lang = myRole === "ko" ? "ko-KR" : "vi-VN";
-      rec.continuous = true;
-      rec.interimResults = true;
-      rec.onresult = (event) => {
-        if (!liveVadActive || !isLiveTranslateEnabled || isMuted) return;
-        let fin = "";
-        let interim = "";
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          const r = event.results[i];
-          const txt = (r[0] && r[0].transcript) ? r[0].transcript : "";
-          if (r.isFinal) fin += txt + " ";
-          else interim += txt;
-        }
-        if (fin.trim()) liveFinalBuffer = `${liveFinalBuffer} ${fin.trim()}`.trim();
-        liveInterimText = interim.trim();
-        refreshLiveCallBoxState();
-      };
-      rec.onerror = () => {};
-      rec.onend = () => {
-        if (liveSpeechRec === rec) {
-          liveSpeechRec = null;
-          if (liveVadActive && isLiveTranslateEnabled && !isMuted && !isIOSDevice()) {
-            setTimeout(() => {
-              if (liveVadActive && isLiveTranslateEnabled && !isMuted && !liveSpeechRec) {
-                startLiveSpeechPreview();
-              }
-            }, 400);
-          }
-        }
-      };
-      liveSpeechRec = rec;
-      rec.start();
-    } catch {
-      liveSpeechRec = null;
-    }
+    // 영상통화 중 내장 SpeechRecognition 동시 실행 시 모바일 <video> 멈춤 현상을 방지하기 위해 비활성 유지
   }
 
   function stopLiveSpeechPreview() {
@@ -9818,7 +9689,6 @@ ${getHonorificRule(myRole)}
       if (!opts.skipPatchRoom) {
         await patchRoom({ lastMsgTs: syncTs });
       }
-      fetchServerShallowCounts();
       return true;
     } catch (err) {
       if (opts.throwOnFail) throw err;
@@ -9924,7 +9794,9 @@ ${getHonorificRule(myRole)}
       lastRenderSig = "";
       renderMessages(true);
       syncMyReadReceipt();
-      fetchServerShallowCounts();
+      if (isInitialLoad) {
+        fetchServerShallowCounts();
+      }
       if (myRole === "ko") {
         translatePendingIncomingMessages();
       }
@@ -10528,9 +10400,16 @@ ${getHonorificRule(myRole)}
       }
       freshStream.getAudioTracks().forEach(tr => { tr.enabled = !isMuted; });
       freshStream.getVideoTracks().forEach(tr => { tr.enabled = !isCamOff; });
+      const prevSignalCallId = activeCallId;
       localStream = freshStream;
       activeCallId = newCallId;
       isCaller = asCaller;
+      if (roomPass && prevSignalCallId && prevSignalCallId !== newCallId) {
+        const oldSignalUrl = `${getCallSignalUrl(prevSignalCallId)}.json?print=silent`;
+        setTimeout(() => {
+          fetch(oldSignalUrl, { method: "DELETE" }).catch(() => {});
+        }, 5000);
+      }
 
       syncLocalVideoPreview();
       await initPeerConnection();
@@ -11019,6 +10898,9 @@ ${getHonorificRule(myRole)}
   }
 
   function cleanupVideoCall(resetRemote = false) {
+    const prevCallState = callState;
+    const endedSignalCallId = activeCallId;
+    const savedRoomPass = roomPass;
     if (document.activeElement) document.activeElement.blur();
     if (signalPollTimer) { clearInterval(signalPollTimer); signalPollTimer = null; }
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
@@ -11085,6 +10967,12 @@ ${getHonorificRule(myRole)}
 
     applyVideoLayout();
     if (resetRemote) patchRoom({ "callMeta/status": "idle" });
+    if (savedRoomPass && endedSignalCallId && (prevCallState === "active" || prevCallState === "outgoing")) {
+      const delSignalUrl = `${FIREBASE_DB_URL}/walkie_test/call_${encodeURIComponent(savedRoomPass)}/${endedSignalCallId}.json?print=silent`;
+      setTimeout(() => {
+        fetch(delSignalUrl, { method: "DELETE" }).catch(() => {});
+      }, 3500);
+    }
     updatePartnerStatusUI();
     flushPendingCallAudios();
     resumeVideoQueueAfterCall();
@@ -11252,8 +11140,8 @@ ${getHonorificRule(myRole)}
   const MODEL_STATS_KEY = "wt_model_stats_v2";
   const USAGE_STATS_KEY = "wt_usage_stats_v1";
 
-  function getKstDateParts() {
-    const kst = new Date(Date.now() + 9 * 60 * 60 * 1000);
+  function getKstDateParts(offsetDays = 0) {
+    const kst = new Date(Date.now() + (9 * 60 * 60 * 1000) + (offsetDays * 86400000));
     const y = kst.getUTCFullYear();
     const m = String(kst.getUTCMonth() + 1).padStart(2, "0");
     const d = String(kst.getUTCDate()).padStart(2, "0");
@@ -11357,6 +11245,33 @@ ${getHonorificRule(myRole)}
       }
     }
     if (changed) saveUsageStats();
+
+    if (!didPruneRoomUsageHistory && roomPass) {
+      didPruneRoomUsageHistory = true;
+      const yesterdayDay = getKstDateParts(-1).dayKey;
+      const prunePatch = {};
+      let pruneCount = 0;
+
+      if (roomState.dailyApiCalls && typeof roomState.dailyApiCalls === "object") {
+        Object.keys(roomState.dailyApiCalls).forEach(k => {
+          if (k !== curDay && k !== yesterdayDay) {
+            prunePatch[`dailyApiCalls/${k}`] = null;
+            pruneCount++;
+          }
+        });
+      }
+      if (roomState.monthlyTraffic && typeof roomState.monthlyTraffic === "object") {
+        Object.keys(roomState.monthlyTraffic).forEach(k => {
+          if (k !== curMonth) {
+            prunePatch[`monthlyTraffic/${k}`] = null;
+            pruneCount++;
+          }
+        });
+      }
+      if (pruneCount > 0) {
+        patchRoom(prunePatch);
+      }
+    }
   }
 
   function syncMyMonthlyTrafficToRoom(force = false) {
@@ -11535,10 +11450,6 @@ ${getHonorificRule(myRole)}
     return { totalBytes, measuredCount, totalMediaCount };
   }
 
-  function estimateCurrentDbStorageBytes() {
-    return getDbStorageBreakdown().totalBytes;
-  }
-
   function openServiceConsole(target) {
     const urls = {
       firebase: "https://console.firebase.google.com/project/my-translator-402a8/database/my-translator-402a8-default-rtdb/usage",
@@ -11612,53 +11523,6 @@ ${getHonorificRule(myRole)}
   function isGroqInCooldown() {
     const until = Number(modelStats.groq?.cooldownUntil || 0);
     return until > Date.now();
-  }
-
-  function formatErrorReasonLabel(errLabel) {
-    const raw = String(errLabel || "").trim();
-    if (!raw) return "";
-    const isKo = (myRole === "ko");
-    if (raw === "HTTP 429") return isKo ? "HTTP 429 (한도초과)" : "HTTP 429 (Quá giới hạn)";
-    if (raw === "HTTP 503" || raw === "HTTP 502" || raw === "HTTP 500") {
-      return isKo ? `${raw} (서버혼잡)` : `${raw} (Máy chủ bận)`;
-    }
-    if (raw === "HTTP 401" || raw === "HTTP 403") {
-      return isKo ? `${raw} (인증오류)` : `${raw} (Lỗi xác thực)`;
-    }
-    if (raw.startsWith("HTTP ")) {
-      return isKo ? `${raw} (요청오류)` : `${raw} (Lỗi yêu cầu)`;
-    }
-    if (raw === "timeout") return isKo ? "시간초과 (timeout)" : "Hết thời gian (timeout)";
-    if (raw === "network") return isKo ? "네트워크 오류" : "Lỗi mạng";
-    if (raw === "empty") return isKo ? "빈 응답" : "Phản hồi trống";
-    return raw;
-  }
-
-  function formatErrorTimestamp(ts) {
-    if (!ts || ts <= 0) return "";
-    const timePart = formatMsgTime(ts);
-    const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
-    let relPart = "";
-    if (myRole === "ko") {
-      if (diffSec < 60) relPart = "방금 전";
-      else if (diffSec < 3600) relPart = `${Math.floor(diffSec / 60)}분 전`;
-      else if (diffSec < 86400) relPart = `${Math.floor(diffSec / 3600)}시간 전`;
-      else relPart = `${Math.floor(diffSec / 86400)}일 전`;
-    } else {
-      if (diffSec < 60) relPart = "vừa xong";
-      else if (diffSec < 3600) relPart = `${Math.floor(diffSec / 60)} phút trước`;
-      else if (diffSec < 86400) relPart = `${Math.floor(diffSec / 3600)} giờ trước`;
-      else relPart = `${Math.floor(diffSec / 86400)} ngày trước`;
-    }
-    return `${timePart} (${relPart})`;
-  }
-
-  function buildLastErrorHtml(st) {
-    if (!st || !st.lastErr) return "";
-    const reason = formatErrorReasonLabel(st.lastErr);
-    const when = formatErrorTimestamp(st.lastFailAt);
-    const whenSuffix = when ? ` · ${when}` : "";
-    return `<br><span style="color:#ffab91;">${t().lastErrorPrefix}: ${reason}${whenSuffix}</span>`;
   }
 
   function recordGroqResult(success, latencyMs, errLabel = "", forceCooldown = false) {
@@ -12430,17 +12294,111 @@ ${getHonorificRule(myRole)}
         };
       }
       const now = Date.now();
-      const validVideoCnt = Array.isArray(videoKeys)
-        ? videoKeys.filter(k => { const ts = Number(k); return Number.isFinite(ts) && ts > 0 && (now - ts <= VIDEO_TTL_MS); }).length
+      let cleanAudioKeys = Array.isArray(audioKeys) ? audioKeys.slice() : null;
+      let cleanVideoKeys = Array.isArray(videoKeys) ? videoKeys.slice() : null;
+
+      // 방 입장 시 1회: 14일 만료 동영상 & 2,000개 초과 음성 & 고아 용량 기록 백그라운드 일괄 정리
+      if (!didRunServerMediaCleanup && roomPass) {
+        didRunServerMediaCleanup = true;
+        const delVideos = {};
+        const delAudios = {};
+        const delSizePatch = {};
+        let hasDelVideos = false;
+        let hasDelAudios = false;
+        let hasDelSizes = false;
+
+        if (Array.isArray(cleanVideoKeys)) {
+          const keptVideos = [];
+          cleanVideoKeys.forEach(k => {
+            const ts = Number(k);
+            if (Number.isFinite(ts) && ts > 0 && (now - ts > VIDEO_TTL_MS)) {
+              delVideos[k] = null;
+              delSizePatch[`v/${k}`] = null;
+              hasDelVideos = true;
+              hasDelSizes = true;
+              delete videoCache[ts];
+              idbDelete("videos", ts);
+            } else {
+              keptVideos.push(k);
+            }
+          });
+          cleanVideoKeys = keptVideos;
+        }
+
+        if (Array.isArray(cleanAudioKeys) && cleanAudioKeys.length > MAX_AUDIO_MSGS) {
+          const sortedAudios = cleanAudioKeys
+            .slice()
+            .sort((a, b) => (Number(a) || 0) - (Number(b) || 0));
+          const excessCnt = sortedAudios.length - MAX_AUDIO_MSGS;
+          const toDrop = sortedAudios.slice(0, excessCnt);
+          toDrop.forEach(k => {
+            delAudios[k] = null;
+            delSizePatch[`a/${k}`] = null;
+            hasDelAudios = true;
+            hasDelSizes = true;
+            const ts = Number(k);
+            if (ts) {
+              delete audioCache[ts];
+              idbDelete("audios", ts);
+            }
+          });
+          cleanAudioKeys = sortedAudios.slice(excessCnt);
+        }
+
+        // 실제 서버에 없는 고아 sizes_ 키 정리
+        if (sizesObj && typeof sizesObj === "object") {
+          const pruneOrphanSizes = (kind, validList) => {
+            if (!Array.isArray(validList) || !sizesObj[kind] || typeof sizesObj[kind] !== "object") return;
+            const validSet = new Set(validList);
+            Object.keys(sizesObj[kind]).forEach(k => {
+              if (!validSet.has(k)) {
+                delSizePatch[`${kind}/${k}`] = null;
+                hasDelSizes = true;
+                if (roomState.mediaSizes && roomState.mediaSizes[kind]) {
+                  delete roomState.mediaSizes[kind][k];
+                }
+              }
+            });
+          };
+          pruneOrphanSizes("a", cleanAudioKeys);
+          pruneOrphanSizes("p", photoKeys);
+          pruneOrphanSizes("v", cleanVideoKeys);
+        }
+
+        if (hasDelVideos) {
+          fetch(`${getVideoBaseUrl()}.json?print=silent`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(delVideos)
+          }).catch(() => {});
+        }
+        if (hasDelAudios) {
+          fetch(`${getAudioBaseUrl()}.json?print=silent`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(delAudios)
+          }).catch(() => {});
+        }
+        if (hasDelSizes) {
+          fetch(`${getMediaSizesBaseUrl()}.json?print=silent`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(delSizePatch)
+          }).catch(() => {});
+        }
+      }
+
+      const validVideoCnt = Array.isArray(cleanVideoKeys)
+        ? cleanVideoKeys.filter(k => { const ts = Number(k); return Number.isFinite(ts) && ts > 0 && (now - ts <= VIDEO_TTL_MS); }).length
         : null;
       serverCountsCache = {
         msgs: Array.isArray(msgKeys) ? msgKeys.length : null,
-        audios: Array.isArray(audioKeys) ? audioKeys.length : null,
+        audios: Array.isArray(cleanAudioKeys) ? cleanAudioKeys.length : null,
         photos: Array.isArray(photoKeys) ? photoKeys.length : null,
         videos: validVideoCnt,
-        audioKeys: Array.isArray(audioKeys) ? audioKeys : null,
+        audioKeys: Array.isArray(cleanAudioKeys) ? cleanAudioKeys : null,
         photoKeys: Array.isArray(photoKeys) ? photoKeys : null,
-        videoKeys: Array.isArray(videoKeys) ? videoKeys : null,
+        videoKeys: Array.isArray(cleanVideoKeys) ? cleanVideoKeys : null,
         fetchedAt: now
       };
       if (Array.isArray(msgKeys)) {
@@ -12470,12 +12428,6 @@ ${getHonorificRule(myRole)}
     if (!modal || modal.classList.contains("hidden")) return;
     modal.classList.add("hidden");
     if (!fromPopState) releaseModalHistoryIfNoneOpen();
-  }
-
-  function resetModelStats() {
-    modelStats = createEmptyModelStats();
-    saveModelStats();
-    renderModelStatsModal();
   }
 
   function saveKoPartnerHonorific() {
