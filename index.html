@@ -151,6 +151,8 @@
     }
     .setting-btns button.active { background: #0078ff; color: #fff; border-color: #0078ff; }
     .setting-full-btn { width: 100%; text-align: center; padding: 8px; }
+    #modelStatsBtn:disabled { background: transparent; border-color: transparent; color: var(--text-muted); cursor: default; font-weight: 600; opacity: 0.85; padding: 4px 8px; }
+    .usage-sub-note { font-size: 11px; color: var(--text-muted); line-height: 1.45; margin-top: 2px; }
     .push-settings-box { display: flex; flex-direction: column; gap: 7px; padding-top: 8px; border-top: 1px solid var(--border); }
     .push-time-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 12px; color: var(--text-sub); }
     .push-time-row input[type="time"] { width: 88px; padding: 4px 5px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-size: 11.5px; }
@@ -1726,15 +1728,8 @@
 
 <div id="modelStatsModal" class="hidden" onclick="if(event.target===this) closeModelStatsModal()">
   <div class="stats-card">
-    <h3 id="modelStatsTitle">📊 모델 순위 / 앱 정보</h3>
-    <div id="modelStatsSttTitle" class="stats-section-title">🎙️ 음성 인식 (Groq Whisper STT)</div>
-    <div id="groqStatsBox" class="stats-list"></div>
-    <div id="modelStatsRankTitle" class="stats-section-title">🤖 AI 번역 모델 자동 순위</div>
-    <div id="modelStatsList" class="stats-list"></div>
-    <div id="modelStatsOtherTitle" class="stats-section-title">ℹ️ 앱 및 저장 상태</div>
-    <div id="appInfoBox" class="app-info-box"></div>
-    <div id="koUsageSection" class="hidden">
-      <div class="stats-section-title" style="margin-bottom:6px;">📈 서버 사용량 추정 및 콘솔 (한국어 전용)</div>
+    <h3 id="modelStatsTitle">ℹ️ 앱 정보</h3>
+    <div id="koUsageSection">
       <div id="koUsageBox" class="app-info-box"></div>
       <div class="console-link-row">
         <button class="console-link-btn" onclick="openServiceConsole('firebase')">🔥 Firebase</button>
@@ -1743,7 +1738,6 @@
       </div>
     </div>
     <div class="stats-actions">
-      <button id="modelStatsResetBtn" onclick="resetModelStats()">🔄 순위 초기화</button>
       <button id="modelStatsCloseBtn" onclick="closeModelStatsModal()">닫기</button>
     </div>
   </div>
@@ -1915,7 +1909,7 @@
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
   <button id="mediaGalleryBtn" class="setting-full-btn" onclick="openMediaGalleryModal()">🖼️ 사진/영상 모아보기</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">📊 모델 순위 / 앱 정보</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">v108</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2060,7 +2054,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 107;
+  const APP_VERSION = 108;
   const VAPID_PUBLIC_KEY = "BNnGsjDW3cyau4EW33SrgCXHa6RQEXaDkRkwE2X0hepKwBvGQSAQmgIvKEOQsh3nDcdVj9Fe18e_nkpyvMAB_WI";
   const MAX_VIDEO_MSGS = 50;
   const VIDEO_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -2298,8 +2292,8 @@
       mediaAnalysisTitle: "📝 내용 요약",
       mediaReanalyzeBtn: "🔄 다시 요약",
       mediaAnalyzeFail: "요약에 실패했습니다. 잠시 후 다시 시도해 주세요.",
-      modelStatsBtn: "📊 모델 순위 / 앱 정보",
-      modelStatsTitle: "📊 모델 순위 / 앱 정보",
+      modelStatsBtn: "ℹ️ 앱 정보",
+      modelStatsTitle: "ℹ️ 앱 정보",
       modelStatsSttTitle: "🎙️ 음성 인식 백업 (Groq Whisper)",
       modelStatsRankTitle: "🤖 AI 번역 모델 자동 순위 (성공률·속도 기준)",
       modelStatsOtherTitle: "ℹ️ 앱 및 저장 상태",
@@ -2465,8 +2459,8 @@
       mediaAnalysisTitle: "📝 Tóm tắt nội dung",
       mediaReanalyzeBtn: "🔄 Tóm tắt lại",
       mediaAnalyzeFail: "Không thể tóm tắt. Vui lòng thử lại sau.",
-      modelStatsBtn: "📊 Thứ tự AI & Trạng thái",
-      modelStatsTitle: "📊 Thứ tự AI & Trạng thái",
+      modelStatsBtn: "ℹ️ Thông tin ứng dụng",
+      modelStatsTitle: "ℹ️ Thông tin ứng dụng",
       modelStatsSttTitle: "🎙️ Nhận diện giọng nói dự phòng (Groq Whisper)",
       modelStatsRankTitle: "🤖 Thứ tự mô hình AI tự động",
       modelStatsOtherTitle: "ℹ️ Thông tin ứng dụng & lưu trữ",
@@ -3003,13 +2997,15 @@
 
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
-        const res = await fetchWithTimeout(`${getAudioBaseUrl()}/${ts}.json`, {
+        const payloadStr = JSON.stringify({ data, mime });
+        const res = await fetchWithTimeout(`${getAudioBaseUrl()}/${ts}.json?print=silent`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ data, mime })
+          body: payloadStr
         }, 12000);
         if (res.ok) {
-          trackFirebaseTraffic(data.length + 64);
+          trackFirebaseTraffic(300);
+          recordMediaSize("a", ts, payloadStr.length);
           await idbDelete("audio_queue", ts);
           await markAudioReady(ts);
           return true;
@@ -3389,16 +3385,18 @@
       activeVideoAbortCtrl = ctrl;
       const timer = setTimeout(() => ctrl.abort(), 60000);
       try {
-        const res = await fetch(`${getVideoBaseUrl()}/${ts}.json`, {
+        const payloadStr = JSON.stringify({ data: b64Data, mime });
+        const res = await fetch(`${getVideoBaseUrl()}/${ts}.json?print=silent`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ data: b64Data, mime }),
+          body: payloadStr,
           signal: ctrl.signal
         });
         clearTimeout(timer);
         activeVideoAbortCtrl = null;
         if (res.ok) {
-          trackFirebaseTraffic(b64Data.length + 64);
+          trackFirebaseTraffic(300);
+          recordMediaSize("v", ts, payloadStr.length);
           return true;
         }
       } catch (err) {
@@ -3839,6 +3837,8 @@
     pushSubs: {},
     pushRelayUrl: "",
     monthlyTraffic: {},
+    dailyApiCalls: {},
+    mediaSizes: { a: {}, p: {}, v: {} },
     photoAlbum: [],
     videoAlbum: []
   };
@@ -4167,17 +4167,12 @@
     const rtCancel = document.getElementById("retranslateCancelBtn");
     if (rtCancel) rtCancel.textContent = text.retransCancelBtn;
     const msBtn = document.getElementById("modelStatsBtn");
-    if (msBtn) msBtn.textContent = text.modelStatsBtn;
+    if (msBtn) {
+      msBtn.textContent = `v${APP_VERSION}`;
+      msBtn.disabled = (myRole !== "ko");
+    }
     const msTitle = document.getElementById("modelStatsTitle");
     if (msTitle) msTitle.textContent = text.modelStatsTitle;
-    const msSttTitle = document.getElementById("modelStatsSttTitle");
-    if (msSttTitle) msSttTitle.textContent = text.modelStatsSttTitle;
-    const msRankTitle = document.getElementById("modelStatsRankTitle");
-    if (msRankTitle) msRankTitle.textContent = text.modelStatsRankTitle;
-    const msOtherTitle = document.getElementById("modelStatsOtherTitle");
-    if (msOtherTitle) msOtherTitle.textContent = text.modelStatsOtherTitle;
-    const msResetBtn = document.getElementById("modelStatsResetBtn");
-    if (msResetBtn) msResetBtn.textContent = text.modelStatsResetBtn;
     const msCloseBtn = document.getElementById("modelStatsCloseBtn");
     if (msCloseBtn) msCloseBtn.textContent = text.modelStatsCloseBtn;
     btnKo.classList.toggle("active", myRole === "ko");
@@ -5380,11 +5375,8 @@
       const url = `${getMsgsV2BaseUrl()}.json?orderBy=%22%24key%22&endAt=${endKey}&limitToLast=${LOAD_MORE_STEP}`;
       const res = await fetchWithTimeout(url, { method: "GET" }, 6000);
       if (!res.ok) return;
-      const raw = await res.json();
+      const raw = await readJsonAndTrackFirebase(res);
       const older = raw === null ? [] : coerceMessageArray(raw).sort((a, b) => (a.ts || 0) - (b.ts || 0));
-      if (older.length > 0) {
-        try { trackFirebaseTraffic(JSON.stringify(older).length); } catch {}
-      }
 
       if (older.length < LOAD_MORE_STEP) {
         hasMoreOlderMsgs = false;
@@ -5603,7 +5595,7 @@
     try {
       const res = await fetchWithTimeout(getPhotoAlbumUrl(), { method: "GET" }, 6000);
       if (!res.ok) return;
-      const raw = await res.json();
+      const raw = await readJsonAndTrackFirebase(res);
       const arr = Array.isArray(raw) ? raw.filter(x => x && x.ts) : [];
       roomState.photoAlbum = arr.sort((a, b) => (a.ts || 0) - (b.ts || 0)).slice(-MAX_PHOTO_MSGS);
       loadedAlbumTs = targetTs;
@@ -5626,11 +5618,12 @@
     const syncTs = Date.now();
     loadedAlbumTs = syncTs;
     try {
-      await fetchWithTimeout(getPhotoAlbumUrl(), {
+      await fetchWithTimeout(`${getPhotoAlbumUrl()}?print=silent`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(kept)
       }, 7000);
+      trackFirebaseTraffic(280);
       await patchRoom({ lastAlbumTs: syncTs });
     } catch {}
   }
@@ -5664,7 +5657,7 @@
     try {
       const res = await fetchWithTimeout(getVideoAlbumUrl(), { method: "GET" }, 6000);
       if (!res.ok) return;
-      const raw = await res.json();
+      const raw = await readJsonAndTrackFirebase(res);
       const now = Date.now();
       const arr = Array.isArray(raw)
         ? raw.filter(x => x && x.ts && (now - x.ts <= VIDEO_TTL_MS))
@@ -5688,11 +5681,12 @@
     const syncTs = Date.now();
     loadedVideoAlbumTs = syncTs;
     try {
-      await fetchWithTimeout(getVideoAlbumUrl(), {
+      await fetchWithTimeout(`${getVideoAlbumUrl()}?print=silent`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(kept)
       }, 7000);
+      trackFirebaseTraffic(280);
       await patchRoom({ lastVideoAlbumTs: syncTs });
     } catch {}
   }
@@ -5774,6 +5768,10 @@
     return `${FIREBASE_DB_URL}/walkie_test/videos_${encodeURIComponent(roomPass)}`;
   }
 
+  function getMediaSizesBaseUrl() {
+    return `${FIREBASE_DB_URL}/walkie_test/sizes_${encodeURIComponent(roomPass)}`;
+  }
+
   function getCallSignalUrl(callId) {
     return `${FIREBASE_DB_URL}/walkie_test/call_${encodeURIComponent(roomPass)}/${callId}`;
   }
@@ -5837,11 +5835,12 @@
   async function sendHeartbeat() {
     if (!roomPass) return;
     try {
-      await fetch(`${getRoomBaseUrl()}/presence.json`, {
+      await fetch(`${getRoomBaseUrl()}/presence.json?print=silent`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ [myRole]: Date.now() })
       });
+      trackFirebaseTraffic(260);
     } catch {}
   }
 
@@ -5849,13 +5848,14 @@
     myDiagCode = code || "";
     if (!roomPass) return;
     try {
-      await fetch(`${getRoomBaseUrl()}/diagnostics.json`, {
+      await fetch(`${getRoomBaseUrl()}/diagnostics.json?print=silent`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           [myRole]: { code: myDiagCode, env: inAppName || "browser", ts: Date.now() }
         })
       });
+      trackFirebaseTraffic(260);
     } catch {}
   }
 
@@ -6179,11 +6179,13 @@ ${getHonorificRule(msgLang)}
       idbDelete("audios", msgTs);
       idbDelete("audio_queue", msgTs);
       fetch(`${getAudioBaseUrl()}/${msgTs}.json`, { method: "DELETE" }).catch(() => {});
+      fetch(`${getMediaSizesBaseUrl()}/a/${msgTs}.json?print=silent`, { method: "DELETE" }).catch(() => {});
     }
     if (target.hasPhoto) {
       delete photoCache[msgTs];
       idbDelete("photos", msgTs);
       fetch(`${getPhotoBaseUrl()}/${msgTs}.json`, { method: "DELETE" }).catch(() => {});
+      fetch(`${getMediaSizesBaseUrl()}/p/${msgTs}.json?print=silent`, { method: "DELETE" }).catch(() => {});
       removePhotoFromAlbum(msgTs);
     }
     if (target.hasVideo) {
@@ -6193,6 +6195,7 @@ ${getHonorificRule(msgLang)}
       idbDelete("videos", msgTs);
       idbDelete("video_queue", msgTs);
       fetch(`${getVideoBaseUrl()}/${msgTs}.json`, { method: "DELETE" }).catch(() => {});
+      fetch(`${getMediaSizesBaseUrl()}/v/${msgTs}.json?print=silent`, { method: "DELETE" }).catch(() => {});
       removeVideoFromAlbum(msgTs);
     }
 
@@ -6243,8 +6246,9 @@ ${getHonorificRule(msgLang)}
     try {
       const res = await fetchWithTimeout(`${getAudioBaseUrl()}/${ts}.json`, { method: "GET" }, 7000);
       if (res.ok) {
-        const obj = await res.json();
+        const obj = await readJsonAndTrackFirebase(res);
         if (obj && obj.data) {
+          recordMediaSize("a", ts, obj.data.length + 32);
           audioCache[ts] = obj;
           idbPut("audios", { ts, data: obj.data, mime: obj.mime });
           return obj;
@@ -6767,11 +6771,14 @@ ${getHonorificRule(msgLang)}
       photoCache[msgTs] = dataUrl;
       idbPut("photos", { ts: msgTs, dataUrl });
 
-      await fetch(`${getPhotoBaseUrl()}/${msgTs}.json`, {
+      const photoPayloadStr = JSON.stringify({ dataUrl });
+      await fetch(`${getPhotoBaseUrl()}/${msgTs}.json?print=silent`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ dataUrl })
+        body: photoPayloadStr
       });
+      trackFirebaseTraffic(300);
+      recordMediaSize("p", msgTs, photoPayloadStr.length);
 
       const newMsg = {
         lang: myRole,
@@ -6831,6 +6838,7 @@ ${getHonorificRule(msgLang)}
     const cachedIdb = await idbGet("photos", ts);
     if (cachedIdb && cachedIdb.dataUrl) {
       photoCache[ts] = cachedIdb.dataUrl;
+      recordMediaSize("p", ts, cachedIdb.dataUrl.length + 24);
       attachSrc(cachedIdb.dataUrl);
       return;
     }
@@ -6838,9 +6846,9 @@ ${getHonorificRule(msgLang)}
     try {
       const res = await fetch(`${getPhotoBaseUrl()}/${ts}.json`);
       if (!res.ok) throw new Error();
-      const obj = await res.json();
+      const obj = await readJsonAndTrackFirebase(res);
       if (obj && obj.dataUrl) {
-        trackFirebaseTraffic(obj.dataUrl.length + 32);
+        recordMediaSize("p", ts, obj.dataUrl.length + 24);
         photoCache[ts] = obj.dataUrl;
         idbPut("photos", { ts, dataUrl: obj.dataUrl });
         attachSrc(obj.dataUrl);
@@ -8105,18 +8113,19 @@ Quy tắc:
         if (fromIdb && fromIdb.data) {
           cached = { data: fromIdb.data, mime: fromIdb.mime };
           videoCache[msg.ts] = cached;
+          recordMediaSize("v", msg.ts, fromIdb.data.length + 32);
         }
       }
       if (!cached) {
         const res = await fetchWithTimeout(`${getVideoBaseUrl()}/${msg.ts}.json`, { method: "GET" }, 35000);
         if (!res.ok) throw new Error("video_fetch_failed");
-        cached = await res.json();
+        cached = await readJsonAndTrackFirebase(res);
         if (!cached || !cached.data) {
           closeVideoModal(false);
           await markVideoFailedOrExpired(msg.ts);
           return;
         }
-        trackFirebaseTraffic((cached.data || "").length + 64);
+        recordMediaSize("v", msg.ts, (cached.data || "").length + 32);
         videoCache[msg.ts] = cached;
         idbPut("videos", { ts: msg.ts, data: cached.data, mime: cached.mime });
       }
@@ -9552,6 +9561,7 @@ ${getHonorificRule(myRole)}
         if (fromIdb && fromIdb.data) {
           cached = { data: fromIdb.data, mime: fromIdb.mime };
           audioCache[targetTs] = cached;
+          recordMediaSize("a", targetTs, fromIdb.data.length + 32);
         }
       }
       if (!cached) {
@@ -9559,7 +9569,7 @@ ${getHonorificRule(myRole)}
         if (liveBtn) liveBtn.textContent = "⏳";
         const res = await fetch(`${getAudioBaseUrl()}/${targetTs}.json`);
         if (!res.ok) throw new Error("audio fetch failed");
-        cached = await res.json();
+        cached = await readJsonAndTrackFirebase(res);
         if (!cached || !cached.data) {
           currentPlayingTs = null;
           updatePlayButtonVisual(targetTs, false);
@@ -9570,7 +9580,7 @@ ${getHonorificRule(myRole)}
           }
           return;
         }
-        trackFirebaseTraffic((cached.data || "").length + 64);
+        recordMediaSize("a", targetTs, (cached.data || "").length + 32);
         audioCache[targetTs] = cached;
         idbPut("audios", { ts: targetTs, data: cached.data, mime: cached.mime });
         if (msg.audioReady === false) {
@@ -9619,11 +9629,12 @@ ${getHonorificRule(myRole)}
 
   async function patchRoom(partial) {
     try {
-      await fetch(`${getRoomBaseUrl()}.json`, {
+      await fetch(`${getRoomBaseUrl()}.json?print=silent`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(partial)
       });
+      trackFirebaseTraffic(280);
     } catch {}
   }
 
@@ -9647,7 +9658,7 @@ ${getHonorificRule(myRole)}
       try {
         const res = await fetchWithTimeout(url, { method: "GET" }, 6000);
         if (res.ok) {
-          const data = await res.json();
+          const data = await readJsonAndTrackFirebase(res);
           const arr = data === null ? [] : coerceMessageArray(data).sort((a, b) => (a.ts || 0) - (b.ts || 0));
           return { ok: true, messages: arr };
         }
@@ -9752,7 +9763,7 @@ ${getHonorificRule(myRole)}
       } else if (opts.upsertMsg && opts.upsertMsg.ts) {
         const cleanMsg = stripInlineAudioFromMsg(opts.upsertMsg);
         const serialized = JSON.stringify(cleanMsg);
-        const putUrl = `${getMsgsV2BaseUrl()}/${getMsgKey(cleanMsg.ts)}.json`;
+        const putUrl = `${getMsgsV2BaseUrl()}/${getMsgKey(cleanMsg.ts)}.json?print=silent`;
         let ok = false;
         for (let attempt = 0; attempt < 2; attempt++) {
           try {
@@ -9769,7 +9780,7 @@ ${getHonorificRule(myRole)}
           if (opts.throwOnFail) throw new Error("network_save_failed");
           return false;
         }
-        trackFirebaseTraffic(serialized.length + 32);
+        trackFirebaseTraffic(280);
 
         const msgMap = new Map();
         (roomState.messages || []).forEach(m => { if (m && m.ts) msgMap.set(m.ts, m); });
@@ -9788,7 +9799,7 @@ ${getHonorificRule(myRole)}
           if (m && m.ts) patchObj[getMsgKey(m.ts)] = stripInlineAudioFromMsg(m);
         });
         const serialized = JSON.stringify(patchObj);
-        const res = await fetchWithTimeout(`${getMsgsV2BaseUrl()}.json`, {
+        const res = await fetchWithTimeout(`${getMsgsV2BaseUrl()}.json?print=silent`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: serialized
@@ -9797,7 +9808,7 @@ ${getHonorificRule(myRole)}
           if (opts.throwOnFail) throw new Error("network_save_failed");
           return false;
         }
-        trackFirebaseTraffic(serialized.length);
+        trackFirebaseTraffic(280);
       }
 
       loadedMsgSyncTs = syncTs;
@@ -9862,7 +9873,7 @@ ${getHonorificRule(myRole)}
       const url = `${getMsgsV2BaseUrl()}.json?orderBy=%22%24key%22&limitToLast=${INITIAL_VISIBLE_MSGS}`;
       const res = await fetchWithTimeout(url, { method: "GET" }, 6000);
       if (!res.ok) return;
-      const rawFetched = await res.json();
+      const rawFetched = await readJsonAndTrackFirebase(res);
       if (pendingSaveCount > 0) return;
 
       let fetched = rawFetched === null ? [] : coerceMessageArray(rawFetched).sort((a, b) => (a.ts || 0) - (b.ts || 0));
@@ -9876,7 +9887,6 @@ ${getHonorificRule(myRole)}
         }
       } else if (fetched.length > 0) {
         didCheckLegacyMigration = true;
-        try { trackFirebaseTraffic(JSON.stringify(fetched).length); } catch {}
       }
 
       if (isInitialLoad) {
@@ -9932,7 +9942,7 @@ ${getHonorificRule(myRole)}
     try {
       const res = await fetch(`${getRoomBaseUrl()}.json`);
       if (res.ok) {
-        const data = await res.json();
+        const data = await readJsonAndTrackFirebase(res);
         if (data) {
           const serverVer = Number(data.appVersion || 0);
           if (serverVer < APP_VERSION) {
@@ -9957,6 +9967,8 @@ ${getHonorificRule(myRole)}
           roomState.callMeta = data.callMeta || null;
           roomState.pushSubs = data.pushSubs || {};
           roomState.monthlyTraffic = data.monthlyTraffic || {};
+          roomState.dailyApiCalls = data.dailyApiCalls || {};
+          reconcileLocalUsageFromRoom();
           const serverAlbumTs = Number(data.lastAlbumTs || 0);
           if (loadedAlbumTs === -1 || serverAlbumTs !== loadedAlbumTs) {
             fetchPhotoAlbumFromDb(serverAlbumTs);
@@ -10945,7 +10957,7 @@ ${getHonorificRule(myRole)}
     try {
       const res = await fetch(`${getCallSignalUrl(activeCallId)}.json`);
       if (!res.ok || !pc || callState !== "active" || isResettingCall) return;
-      const data = await res.json();
+      const data = await readJsonAndTrackFirebase(res);
       if (!data || !pc || callState !== "active" || isResettingCall) return;
 
       if (!isCaller && data.offer && data.offer.ts > lastOfferTs) {
@@ -11240,14 +11252,20 @@ ${getHonorificRule(myRole)}
   const MODEL_STATS_KEY = "wt_model_stats_v2";
   const USAGE_STATS_KEY = "wt_usage_stats_v1";
 
+  function getKstDateParts() {
+    const kst = new Date(Date.now() + 9 * 60 * 60 * 1000);
+    const y = kst.getUTCFullYear();
+    const m = String(kst.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(kst.getUTCDate()).padStart(2, "0");
+    return { monthKey: `${y}-${m}`, dayKey: `${y}-${m}-${d}` };
+  }
+
   function getCurrentMonthKey() {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    return getKstDateParts().monthKey;
   }
 
   function getCurrentDayKey() {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    return getKstDateParts().dayKey;
   }
 
   function loadUsageStats() {
@@ -11279,12 +11297,73 @@ ${getHonorificRule(myRole)}
 
   let lastSyncedTrafficBytes = 0;
   let lastSyncedTrafficMonth = "";
+  const utf8ByteEncoder = (typeof TextEncoder !== "undefined") ? new TextEncoder() : null;
+
+  function calcUtf8ByteLength(str) {
+    if (!str) return 0;
+    if (str.length > 32768) return str.length;
+    try {
+      return utf8ByteEncoder ? utf8ByteEncoder.encode(str).length : str.length;
+    } catch {
+      return str.length;
+    }
+  }
+
+  async function readJsonAndTrackFirebase(res, overheadBytes = 550) {
+    const rawText = await res.text();
+    const payloadBytes = calcUtf8ByteLength(rawText);
+    // 실제 응답 바이트 + TLS/HTTP 헤더 오버헤드(약 12% + 고정 550B) 반영
+    trackFirebaseTraffic(Math.round(payloadBytes * 1.12) + overheadBytes);
+    if (!rawText) return null;
+    return JSON.parse(rawText);
+  }
+
+  function reconcileLocalUsageFromRoom() {
+    const curMonth = getCurrentMonthKey();
+    const monthMap = (roomState.monthlyTraffic && roomState.monthlyTraffic[curMonth]) || {};
+    const serverMyTraffic = Number(monthMap[myRole] || 0);
+    let changed = false;
+    if (usageStats.monthKey !== curMonth) {
+      usageStats.monthKey = curMonth;
+      usageStats.trafficBytes = serverMyTraffic;
+      lastSyncedTrafficBytes = serverMyTraffic;
+      lastSyncedTrafficMonth = curMonth;
+      changed = true;
+    } else if (serverMyTraffic > Number(usageStats.trafficBytes || 0)) {
+      usageStats.trafficBytes = serverMyTraffic;
+      lastSyncedTrafficBytes = serverMyTraffic;
+      lastSyncedTrafficMonth = curMonth;
+      changed = true;
+    }
+
+    const curDay = getCurrentDayKey();
+    const dayMap = (roomState.dailyApiCalls && roomState.dailyApiCalls[curDay]) || {};
+    const serverMyDay = dayMap[myRole] || {};
+    const serverGem = Number(serverMyDay.gemini || 0);
+    const serverGroq = Number(serverMyDay.groq || 0);
+    if (usageStats.dayKey !== curDay) {
+      usageStats.dayKey = curDay;
+      usageStats.geminiCalls = serverGem;
+      usageStats.groqCalls = serverGroq;
+      changed = true;
+    } else {
+      if (serverGem > Number(usageStats.geminiCalls || 0)) {
+        usageStats.geminiCalls = serverGem;
+        changed = true;
+      }
+      if (serverGroq > Number(usageStats.groqCalls || 0)) {
+        usageStats.groqCalls = serverGroq;
+        changed = true;
+      }
+    }
+    if (changed) saveUsageStats();
+  }
 
   function syncMyMonthlyTrafficToRoom(force = false) {
     if (!roomPass) return;
     const curMonth = getCurrentMonthKey();
     const curBytes = (usageStats && usageStats.monthKey === curMonth) ? Number(usageStats.trafficBytes || 0) : 0;
-    if (!force && lastSyncedTrafficMonth === curMonth && (curBytes - lastSyncedTrafficBytes) < 512 * 1024) {
+    if (!force && lastSyncedTrafficMonth === curMonth && (curBytes - lastSyncedTrafficBytes) < 128 * 1024) {
       return;
     }
     lastSyncedTrafficMonth = curMonth;
@@ -11325,6 +11404,31 @@ ${getHonorificRule(myRole)}
     return MAX_STORED_MSGS;
   }
 
+  function syncMyDailyApiCallsToRoom() {
+    if (!roomPass) return;
+    const curDay = getCurrentDayKey();
+    const gem = usageStats.dayKey === curDay ? Number(usageStats.geminiCalls || 0) : 0;
+    const groq = usageStats.dayKey === curDay ? Number(usageStats.groqCalls || 0) : 0;
+    patchRoom({ [`dailyApiCalls/${curDay}/${myRole}`]: { gemini: gem, groq } });
+  }
+
+  function getCombinedDailyApiCalls() {
+    const curDay = getCurrentDayKey();
+    const localGem = usageStats.dayKey === curDay ? Number(usageStats.geminiCalls || 0) : 0;
+    const localGroq = usageStats.dayKey === curDay ? Number(usageStats.groqCalls || 0) : 0;
+    const dayMap = (roomState.dailyApiCalls && roomState.dailyApiCalls[curDay]) || {};
+    const srvMy = dayMap[myRole] || {};
+    const srvOther = dayMap[getOtherRole()] || {};
+    const gemMe = Math.max(localGem, Number(srvMy.gemini || 0));
+    const groqMe = Math.max(localGroq, Number(srvMy.groq || 0));
+    const gemOther = Number(srvOther.gemini || 0);
+    const groqOther = Number(srvOther.groq || 0);
+    return {
+      gemMe, gemOther, gemTotal: gemMe + gemOther,
+      groqMe, groqOther, groqTotal: groqMe + groqOther
+    };
+  }
+
   function trackDailyApiCall(provider) {
     const curDay = getCurrentDayKey();
     if (usageStats.dayKey !== curDay) {
@@ -11335,6 +11439,22 @@ ${getHonorificRule(myRole)}
     if (provider === "gemini") usageStats.geminiCalls++;
     else if (provider === "groq") usageStats.groqCalls++;
     saveUsageStats();
+    syncMyDailyApiCallsToRoom();
+  }
+
+  function recordMediaSize(kind, ts, byteLen) {
+    const sizeNum = Math.round(Number(byteLen || 0));
+    if (!roomPass || !ts || sizeNum <= 0) return;
+    if (!roomState.mediaSizes) roomState.mediaSizes = { a: {}, p: {}, v: {} };
+    if (!roomState.mediaSizes[kind]) roomState.mediaSizes[kind] = {};
+    const k = String(ts);
+    if (Number(roomState.mediaSizes[kind][k] || 0) === sizeNum) return;
+    roomState.mediaSizes[kind][k] = sizeNum;
+    fetch(`${getMediaSizesBaseUrl()}/${kind}/${k}.json?print=silent`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(sizeNum)
+    }).catch(() => {});
   }
 
   function formatBytesHuman(bytes) {
@@ -11345,43 +11465,78 @@ ${getHonorificRule(myRole)}
     return `${b} B`;
   }
 
-  function estimateCurrentDbStorageBytes() {
+  function getDbStorageBreakdown() {
     const msgs = roomState.messages || [];
-    let total = 0;
-    let loadedAudios = 0;
-    let loadedPhotos = 0;
-    let loadedVideos = 0;
+    const sizes = roomState.mediaSizes || { a: {}, p: {}, v: {} };
+    const aSizes = sizes.a || {};
+    const pSizes = sizes.p || {};
+    const vSizes = sizes.v || {};
+
+    let loadedMsgsBytes = 0;
     try {
-      total += JSON.stringify(msgs).length;
+      loadedMsgsBytes = calcUtf8ByteLength(JSON.stringify(msgs));
     } catch {
-      total += msgs.length * 320;
+      loadedMsgsBytes = msgs.length * 320;
     }
-    for (const m of msgs) {
-      if (!m) continue;
-      if (m.hasAudio || m.audioData) {
-        loadedAudios++;
-        const c = audioCache[m.ts];
-        total += (c && c.data) ? c.data.length : 42000;
+    const avgMsgBytes = msgs.length > 0 ? Math.max(180, Math.round(loadedMsgsBytes / msgs.length)) : 320;
+    const totalMsgCnt = (serverCountsCache && serverCountsCache.msgs !== null) ? serverCountsCache.msgs : msgs.length;
+    let totalBytes = loadedMsgsBytes + Math.max(0, totalMsgCnt - msgs.length) * avgMsgBytes;
+
+    const sumCategory = (serverKeys, recordedMap, cacheMap, cacheSizeFn, fallbackAvg) => {
+      const keys = Array.isArray(serverKeys) ? serverKeys : [];
+      const knownVals = [];
+      let measuredSum = 0;
+      let measuredCnt = 0;
+      let unmeasuredCnt = 0;
+
+      for (const k of keys) {
+        let sz = Number(recordedMap[k] || 0);
+        if (!sz && cacheMap && cacheMap[k]) {
+          sz = Number(cacheSizeFn(cacheMap[k]) || 0);
+        }
+        if (sz > 0) {
+          measuredSum += sz;
+          measuredCnt++;
+          knownVals.push(sz);
+        } else {
+          unmeasuredCnt++;
+        }
       }
-      if (m.hasPhoto) {
-        loadedPhotos++;
-        const p = photoCache[m.ts];
-        total += p ? p.length : 95000;
-      }
-      if (m.hasVideo && !isVideoExpiredMsg(m)) {
-        loadedVideos++;
-        const v = videoCache[m.ts];
-        total += (v && v.data) ? v.data.length : 2800000;
-      }
-    }
-    if (serverCountsCache) {
-      const extraMsgs = Math.max(0, (serverCountsCache.msgs || 0) - msgs.length);
-      const extraAudios = Math.max(0, (serverCountsCache.audios || 0) - loadedAudios);
-      const extraPhotos = Math.max(0, (serverCountsCache.photos || 0) - loadedPhotos);
-      const extraVideos = Math.max(0, (serverCountsCache.videos || 0) - loadedVideos);
-      total += extraMsgs * 320 + extraAudios * 42000 + extraPhotos * 95000 + extraVideos * 2800000;
-    }
-    return total;
+
+      const dynamicAvg = knownVals.length > 0
+        ? Math.round(knownVals.reduce((s, v) => s + v, 0) / knownVals.length)
+        : fallbackAvg;
+      return {
+        bytes: measuredSum + unmeasuredCnt * dynamicAvg,
+        measuredCnt,
+        totalCnt: keys.length
+      };
+    };
+
+    const aKeys = (serverCountsCache && Array.isArray(serverCountsCache.audioKeys))
+      ? serverCountsCache.audioKeys
+      : msgs.filter(m => m && (m.hasAudio || m.audioData)).map(m => String(m.ts));
+    const pKeys = (serverCountsCache && Array.isArray(serverCountsCache.photoKeys))
+      ? serverCountsCache.photoKeys
+      : msgs.filter(m => m && m.hasPhoto).map(m => String(m.ts));
+    const vKeys = (serverCountsCache && Array.isArray(serverCountsCache.videoKeys))
+      ? serverCountsCache.videoKeys
+      : msgs.filter(m => m && m.hasVideo && !isVideoExpiredMsg(m)).map(m => String(m.ts));
+
+    const aStat = sumCategory(aKeys, aSizes, audioCache, c => (c && c.data ? c.data.length + 32 : 0), 42000);
+    const pStat = sumCategory(pKeys, pSizes, photoCache, p => (typeof p === "string" ? p.length + 24 : 0), 95000);
+    const vStat = sumCategory(vKeys, vSizes, videoCache, v => (v && v.data ? v.data.length + 32 : 0), 2800000);
+
+    // 방 상태/앨범/메타데이터 여유분(~40KB) 포함
+    totalBytes += aStat.bytes + pStat.bytes + vStat.bytes + 40960;
+
+    const measuredCount = aStat.measuredCnt + pStat.measuredCnt + vStat.measuredCnt;
+    const totalMediaCount = aStat.totalCnt + pStat.totalCnt + vStat.totalCnt;
+    return { totalBytes, measuredCount, totalMediaCount };
+  }
+
+  function estimateCurrentDbStorageBytes() {
+    return getDbStorageBreakdown().totalBytes;
   }
 
   function openServiceConsole(target) {
@@ -11815,164 +11970,43 @@ ${getHonorificRule(myRole)}
   }
 
   function renderModelStatsModal() {
-    const groqBoxEl = document.getElementById("groqStatsBox");
-    const listEl = document.getElementById("modelStatsList");
-    const infoEl = document.getElementById("appInfoBox");
-    if (!listEl || !infoEl) return;
-
-    const text = t();
-
-    if (groqBoxEl) {
-      const gs = modelStats.groq || createEmptyGroqStats();
-      const gOk = gs.ok || 0;
-      const gFail = gs.fail || 0;
-      const gTotal = gOk + gFail;
-      const gPct = gTotal > 0 ? Math.round((gOk / gTotal) * 100) : 0;
-      const gSpeed = gs.avgMs > 0 ? `${(gs.avgMs / 1000).toFixed(2)}s` : "-";
-      const inCooldown = isGroqInCooldown();
-      const remMin = inCooldown ? Math.max(1, Math.ceil((gs.cooldownUntil - Date.now()) / 60000)) : 0;
-
-      let gBadge = text.modelStatusIdle;
-      if (inCooldown) {
-        gBadge = `${text.modelStatusCooldown} (${remMin}m)`;
-      } else if (gTotal > 0) {
-        gBadge = gs.streakFail > 0 ? text.modelStatusWarn : text.modelStatusOk;
-      }
-
-      const gStatLine = myRole === "ko"
-        ? `성공 ${gOk} / 실패 ${gFail} (${gTotal > 0 ? gPct + "%" : "-"}) · 평균 ${gSpeed}`
-        : `OK ${gOk} / Lỗi ${gFail} (${gTotal > 0 ? gPct + "%" : "-"}) · TB ${gSpeed}`;
-      const gErrLine = buildLastErrorHtml(gs);
-
-      groqBoxEl.innerHTML = `
-        <div class="model-stat-item ${!inCooldown && gOk > 0 ? "rank-1" : ""}">
-          <div class="model-stat-top">
-            <span><span class="model-rank-badge">STT</span>${myRole === "vi" ? GROQ_STT_MODEL_VI : GROQ_STT_MODEL}</span>
-            <span>${gBadge}</span>
-          </div>
-          <div class="model-stat-sub">${gStatLine}${gErrLine}</div>
-        </div>
-      `;
-    }
-
-    const ranked = getRankedModels(false);
-    listEl.innerHTML = "";
-
-    ranked.forEach((model, idx) => {
-      const st = modelStats.models[model] || {};
-      const ok = st.ok || 0;
-      const fail = st.fail || 0;
-      const total = ok + fail;
-      const pct = total > 0 ? Math.round((ok / total) * 100) : 0;
-      const speedText = st.avgMs > 0 ? `${(st.avgMs / 1000).toFixed(1)}s` : "-";
-
-      let badge = text.modelStatusIdle;
-      if (total > 0) {
-        badge = st.streakFail > 0 ? text.modelStatusWarn : text.modelStatusOk;
-      }
-
-      const rankLabel = myRole === "ko" ? `${idx + 1}${text.modelRankUnit}` : `#${idx + 1}`;
-      const item = document.createElement("div");
-      item.className = "model-stat-item" + (idx === 0 ? " rank-1" : "");
-
-      const top = document.createElement("div");
-      top.className = "model-stat-top";
-      top.innerHTML = `<span><span class="model-rank-badge">${rankLabel}</span>${model}</span><span>${badge}</span>`;
-
-      const sub = document.createElement("div");
-      sub.className = "model-stat-sub";
-      const statLine = myRole === "ko"
-        ? `성공 ${ok} / 실패 ${fail} (${total > 0 ? pct + "%" : "-"}) · 평균 ${speedText}`
-        : `OK ${ok} / Lỗi ${fail} (${total > 0 ? pct + "%" : "-"}) · TB ${speedText}`;
-      const errLine = buildLastErrorHtml(st);
-      sub.innerHTML = statLine + errLine;
-
-      item.appendChild(top);
-      item.appendChild(sub);
-      listEl.appendChild(item);
-    });
-
-    const gt = modelStats.groqTranslate || createEmptyGroqStats();
-    const gtOk = gt.ok || 0;
-    const gtFail = gt.fail || 0;
-    const gtTotal = gtOk + gtFail;
-    const gtPct = gtTotal > 0 ? Math.round((gtOk / gtTotal) * 100) : 0;
-    const gtSpeed = gt.avgMs > 0 ? `${(gt.avgMs / 1000).toFixed(2)}s` : "-";
-    const gtCooldown = isGroqTranslateInCooldown();
-    const gtRemMin = gtCooldown ? Math.max(1, Math.ceil((gt.cooldownUntil - Date.now()) / 60000)) : 0;
-    let gtBadge = text.modelStatusIdle;
-    if (gtCooldown) {
-      gtBadge = `${text.modelStatusCooldown} (${gtRemMin}m)`;
-    } else if (gtTotal > 0) {
-      gtBadge = gt.streakFail > 0 ? text.modelStatusWarn : text.modelStatusOk;
-    }
-    const gtBadgeTag = myRole === "ko" ? "백업" : "Dự phòng";
-    const gtStatLine = myRole === "ko"
-      ? `성공 ${gtOk} / 실패 ${gtFail} (${gtTotal > 0 ? gtPct + "%" : "-"}) · 평균 ${gtSpeed}`
-      : `OK ${gtOk} / Lỗi ${gtFail} (${gtTotal > 0 ? gtPct + "%" : "-"}) · TB ${gtSpeed}`;
-    const gtErrLine = buildLastErrorHtml(gt);
-    const gtItem = document.createElement("div");
-    gtItem.className = "model-stat-item";
-    gtItem.innerHTML = `
-      <div class="model-stat-top">
-        <span><span class="model-rank-badge">${gtBadgeTag}</span>${GROQ_TRANSLATE_MODEL}</span>
-        <span>${gtBadge}</span>
-      </div>
-      <div class="model-stat-sub">${gtStatLine}${gtErrLine}</div>
-    `;
-    listEl.appendChild(gtItem);
-
-    const msgs = roomState.messages || [];
-    const totalMsgCount = (serverCountsCache && serverCountsCache.msgs !== null) ? serverCountsCache.msgs : msgs.length;
-    const audioCount = (serverCountsCache && serverCountsCache.audios !== null) ? serverCountsCache.audios : msgs.filter(m => m.hasAudio || m.audioData).length;
-    const photoCount = (serverCountsCache && serverCountsCache.photos !== null) ? serverCountsCache.photos : Math.max((roomState.photoAlbum || []).length, msgs.filter(m => m.hasPhoto).length);
-    const videoCount = (serverCountsCache && serverCountsCache.videos !== null) ? serverCountsCache.videos : Math.max((roomState.videoAlbum || []).length, msgs.filter(m => m.hasVideo && !isVideoExpiredMsg(m)).length);
-    const lastModelStr = modelStats.lastUsedModel
-      ? `${modelStats.lastUsedModel} (${(modelStats.lastLatencyMs / 1000).toFixed(1)}s)`
-      : text.infoNone;
-    const codecStr = pickAudioMimeType() || "default";
-
-    infoEl.innerHTML = `
-      <div class="app-info-row"><span>${text.infoVersion}</span><strong>v${APP_VERSION}</strong></div>
-      <div class="app-info-row"><span>${text.infoLastModel}</span><strong>${lastModelStr}</strong></div>
-      <div class="app-info-row"><span>${text.infoMsgs}</span><strong>${totalMsgCount} / ${getDynamicMaxStoredMsgs()}</strong></div>
-      <div class="app-info-row"><span>${text.infoAudios}</span><strong>${audioCount} / ${MAX_AUDIO_MSGS}</strong></div>
-      <div class="app-info-row"><span>${text.infoPhotos}</span><strong>${photoCount} / ${MAX_PHOTO_MSGS}</strong></div>
-      <div class="app-info-row"><span>${text.infoVideos}</span><strong>${videoCount} / ${MAX_VIDEO_MSGS}</strong></div>
-      <div class="app-info-row"><span>${text.infoCodec}</span><strong>${codecStr}</strong></div>
-    `;
-
     const koSecEl = document.getElementById("koUsageSection");
     const koBoxEl = document.getElementById("koUsageBox");
-    if (koSecEl && koBoxEl) {
-      if (myRole === "ko") {
-        koSecEl.classList.remove("hidden");
-        const estDbBytes = estimateCurrentDbStorageBytes();
-        const dbLimitBytes = 1024 * 1024 * 1024;
-        const dbPct = ((estDbBytes / dbLimitBytes) * 100).toFixed(1);
+    if (!koSecEl || !koBoxEl) return;
 
-        const curMonth = getCurrentMonthKey();
-        if (usageStats.monthKey !== curMonth) {
-          usageStats.monthKey = curMonth;
-          usageStats.trafficBytes = 0;
-        }
-        const monthLimitBytes = 10 * 1024 * 1024 * 1024;
-        const combinedTrafficBytes = getCombinedMonthlyTrafficBytes();
-        const monthPct = ((combinedTrafficBytes / monthLimitBytes) * 100).toFixed(1);
-
-        const curDay = getCurrentDayKey();
-        const gemToday = usageStats.dayKey === curDay ? (usageStats.geminiCalls || 0) : 0;
-        const groqToday = usageStats.dayKey === curDay ? (usageStats.groqCalls || 0) : 0;
-
-        koBoxEl.innerHTML = `
-          <div class="app-info-row"><span>DB 저장 추정 (한도 1GB)</span><strong>약 ${formatBytesHuman(estDbBytes)} (${dbPct}%)</strong></div>
-          <div class="app-info-row"><span>이번 달 트래픽 (합산/10GB)</span><strong>약 ${formatBytesHuman(combinedTrafficBytes)} (${monthPct}%)</strong></div>
-          <div class="app-info-row"><span>오늘 AI 호출 (현재 기기)</span><strong>Gemini ${gemToday}회 · Groq ${groqToday}회</strong></div>
-        `;
-      } else {
-        koSecEl.classList.add("hidden");
-      }
+    if (myRole !== "ko") {
+      koSecEl.classList.add("hidden");
+      return;
     }
+
+    koSecEl.classList.remove("hidden");
+    const dbInfo = getDbStorageBreakdown();
+    const dbLimitBytes = 1024 * 1024 * 1024;
+    const dbPct = ((dbInfo.totalBytes / dbLimitBytes) * 100).toFixed(1);
+
+    const curMonth = getCurrentMonthKey();
+    if (usageStats.monthKey !== curMonth) {
+      usageStats.monthKey = curMonth;
+      usageStats.trafficBytes = 0;
+    }
+    const monthLimitBytes = 10 * 1024 * 1024 * 1024;
+    const combinedTrafficBytes = getCombinedMonthlyTrafficBytes();
+    const monthPct = ((combinedTrafficBytes / monthLimitBytes) * 100).toFixed(1);
+
+    const apiCalls = getCombinedDailyApiCalls();
+    const coveragePct = dbInfo.totalMediaCount > 0
+      ? Math.round((dbInfo.measuredCount / dbInfo.totalMediaCount) * 100)
+      : 100;
+    const dbLabel = coveragePct >= 95 ? "DB 저장 (한도 1GB)" : `DB 저장 (실측 ${coveragePct}% · 1GB)`;
+
+    koBoxEl.innerHTML = `
+      <div class="app-info-row"><span>앱 버전</span><strong>v${APP_VERSION}</strong></div>
+      <div class="app-info-row"><span>${dbLabel}</span><strong>약 ${formatBytesHuman(dbInfo.totalBytes)} (${dbPct}%)</strong></div>
+      <div class="app-info-row"><span>이번 달 트래픽 (양쪽/10GB)</span><strong>약 ${formatBytesHuman(combinedTrafficBytes)} (${monthPct}%)</strong></div>
+      <div class="app-info-row"><span>오늘 Gemini (양쪽 합산)</span><strong>${apiCalls.gemTotal}회 (나 ${apiCalls.gemMe} · 상대 ${apiCalls.gemOther})</strong></div>
+      <div class="app-info-row"><span>오늘 Groq (양쪽 합산)</span><strong>${apiCalls.groqTotal}회 (나 ${apiCalls.groqMe} · 상대 ${apiCalls.groqOther})</strong></div>
+      <div class="usage-sub-note">※ 업로드·조회한 미디어는 실제 용량으로 자동 누적되며, 트래픽은 폴링·미디어 응답과 헤더를 포함해 합산됩니다.</div>
+    `;
   }
 
   /* ================= 사진/동영상 AI 내용 요약 및 글자·음성 번역 ================= */
@@ -12072,10 +12106,11 @@ ${getHonorificRule(myRole)}
     if (!dataUrl) {
       const res = await fetchWithTimeout(`${getPhotoBaseUrl()}/${ts}.json`, { method: "GET" }, 10000);
       if (res.ok) {
-        const obj = await res.json();
+        const obj = await readJsonAndTrackFirebase(res);
         if (obj && obj.dataUrl) {
           dataUrl = obj.dataUrl;
           photoCache[ts] = dataUrl;
+          recordMediaSize("p", ts, dataUrl.length + 24);
           idbPut("photos", { ts, dataUrl });
         }
       }
@@ -12098,10 +12133,11 @@ ${getHonorificRule(myRole)}
     if (!cached) {
       const res = await fetchWithTimeout(`${getVideoBaseUrl()}/${ts}.json`, { method: "GET" }, 35000);
       if (res.ok) {
-        const obj = await res.json();
+        const obj = await readJsonAndTrackFirebase(res);
         if (obj && obj.data) {
           cached = { data: obj.data, mime: obj.mime || "video/mp4" };
           videoCache[ts] = cached;
+          recordMediaSize("v", ts, obj.data.length + 32);
           idbPut("videos", { ts, data: obj.data, mime: cached.mime });
         }
       }
@@ -12362,19 +12398,37 @@ ${getHonorificRule(myRole)}
         try {
           const r = await fetchWithTimeout(`${url}.json?shallow=true`, { method: "GET" }, 5000);
           if (!r.ok) return null;
-          const obj = await r.json();
+          const obj = await readJsonAndTrackFirebase(r);
           if (!obj || typeof obj !== "object") return [];
           return Object.keys(obj);
         } catch {
           return null;
         }
       };
-      const [msgKeys, audioKeys, photoKeys, videoKeys] = await Promise.all([
+      const fetchSizes = async () => {
+        try {
+          const r = await fetchWithTimeout(`${getMediaSizesBaseUrl()}.json`, { method: "GET" }, 5000);
+          if (!r.ok) return null;
+          const obj = await readJsonAndTrackFirebase(r);
+          return (obj && typeof obj === "object") ? obj : null;
+        } catch {
+          return null;
+        }
+      };
+      const [msgKeys, audioKeys, photoKeys, videoKeys, sizesObj] = await Promise.all([
         fetchKeys(getMsgsV2BaseUrl()),
         fetchKeys(getAudioBaseUrl()),
         fetchKeys(getPhotoBaseUrl()),
-        fetchKeys(getVideoBaseUrl())
+        fetchKeys(getVideoBaseUrl()),
+        fetchSizes()
       ]);
+      if (sizesObj) {
+        roomState.mediaSizes = {
+          a: (sizesObj.a && typeof sizesObj.a === "object") ? sizesObj.a : {},
+          p: (sizesObj.p && typeof sizesObj.p === "object") ? sizesObj.p : {},
+          v: (sizesObj.v && typeof sizesObj.v === "object") ? sizesObj.v : {}
+        };
+      }
       const now = Date.now();
       const validVideoCnt = Array.isArray(videoKeys)
         ? videoKeys.filter(k => { const ts = Number(k); return Number.isFinite(ts) && ts > 0 && (now - ts <= VIDEO_TTL_MS); }).length
@@ -12384,6 +12438,9 @@ ${getHonorificRule(myRole)}
         audios: Array.isArray(audioKeys) ? audioKeys.length : null,
         photos: Array.isArray(photoKeys) ? photoKeys.length : null,
         videos: validVideoCnt,
+        audioKeys: Array.isArray(audioKeys) ? audioKeys : null,
+        photoKeys: Array.isArray(photoKeys) ? photoKeys : null,
+        videoKeys: Array.isArray(videoKeys) ? videoKeys : null,
         fetchedAt: now
       };
       if (Array.isArray(msgKeys)) {
@@ -12398,7 +12455,10 @@ ${getHonorificRule(myRole)}
   }
 
   function openModelStatsModal() {
+    if (myRole !== "ko") return;
     settingsMenu.classList.add("hidden");
+    syncMyMonthlyTrafficToRoom(true);
+    syncMyDailyApiCallsToRoom();
     renderModelStatsModal();
     document.getElementById("modelStatsModal").classList.remove("hidden");
     ensureModalHistory();
