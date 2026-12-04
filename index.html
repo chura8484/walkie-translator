@@ -1156,6 +1156,21 @@
     .video-rec-timer.recording {
       background: rgba(211, 47, 47, 0.9);
     }
+    .video-rec-timer.hidden-placeholder {
+      visibility: hidden;
+    }
+    #videoRecFlash {
+      position: absolute;
+      inset: 0;
+      background: #fff;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 3;
+      transition: opacity 0.14s ease;
+    }
+    #videoRecFlash.active {
+      opacity: 0.72;
+    }
     .video-rec-top-btn {
       width: 40px;
       height: 40px;
@@ -1166,15 +1181,49 @@
       font-size: 18px;
       cursor: pointer;
     }
+    .video-rec-top-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
     .video-rec-bottom {
       position: relative;
       z-index: 2;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 12px;
-      padding: 18px 16px calc(24px + env(safe-area-inset-bottom, 0px));
-      background: linear-gradient(to top, rgba(0,0,0,0.78), transparent);
+      gap: 11px;
+      padding: 16px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+      background: linear-gradient(to top, rgba(0,0,0,0.82), transparent);
+    }
+    .camera-mode-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 22px;
+      background: rgba(0, 0, 0, 0.58);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      backdrop-filter: blur(6px);
+    }
+    .cam-mode-btn {
+      min-width: 72px;
+      padding: 6px 14px;
+      border: none;
+      border-radius: 18px;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.78);
+      font-size: 13px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: background 0.16s ease, color 0.16s ease;
+    }
+    .cam-mode-btn.active {
+      background: #fff;
+      color: #111;
+    }
+    .cam-mode-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
     }
     .video-rec-hint {
       color: rgba(255,255,255,0.88);
@@ -1199,10 +1248,17 @@
       background: #e53935;
       transition: all 0.16s ease;
     }
+    .video-rec-shutter.photo-mode .video-rec-shutter-inner {
+      background: #ffffff;
+    }
+    .video-rec-shutter.photo-mode:active .video-rec-shutter-inner {
+      transform: scale(0.86);
+    }
     .video-rec-shutter.recording .video-rec-shutter-inner {
       width: 28px;
       height: 28px;
       border-radius: 6px;
+      background: #e53935;
     }
 
     .msg-video-wrap {
@@ -1824,14 +1880,19 @@
 
 <div id="videoRecordModal" class="hidden">
   <video id="videoRecPreview" autoplay playsinline muted></video>
+  <div id="videoRecFlash"></div>
   <div class="video-rec-top">
     <button class="video-rec-top-btn" onclick="closeVideoRecordModal()">✕</button>
-    <div id="videoRecTimerBadge" class="video-rec-timer">00:00 / 01:00</div>
-    <button class="video-rec-top-btn" onclick="flipVideoRecCamera()">🔄</button>
+    <div id="videoRecTimerBadge" class="video-rec-timer hidden-placeholder">00:00 / 01:00</div>
+    <button id="videoRecFlipBtn" class="video-rec-top-btn" onclick="flipVideoRecCamera()">🔄</button>
   </div>
   <div class="video-rec-bottom">
-    <div id="videoRecHintText" class="video-rec-hint">720p · 최대 60초 촬영</div>
-    <button id="videoRecShutterBtn" class="video-rec-shutter" onclick="toggleVideoRecordShutter()">
+    <div id="camModeSwitch" class="camera-mode-switch">
+      <button id="camModePhotoBtn" class="cam-mode-btn active" onclick="setCameraModalMode('photo')">사진</button>
+      <button id="camModeVideoBtn" class="cam-mode-btn" onclick="setCameraModalMode('video')">동영상</button>
+    </div>
+    <div id="videoRecHintText" class="video-rec-hint">셔터를 눌러 사진을 찍으세요</div>
+    <button id="videoRecShutterBtn" class="video-rec-shutter photo-mode" onclick="handleUnifiedCameraShutter()">
       <div class="video-rec-shutter-inner"></div>
     </button>
   </div>
@@ -1905,7 +1966,7 @@
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
   <button id="mediaGalleryBtn" class="setting-full-btn" onclick="openMediaGalleryModal()">🖼️ 사진/영상 모아보기</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v113</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v114</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2011,10 +2072,8 @@
   </div>
 
   <div id="photoMenu" class="hidden">
-    <button id="menuCameraBtn" onclick="openCameraInput()">📸 사진 찍기</button>
-    <button id="menuGalleryBtn" onclick="openGalleryInput()">🖼️ 앨범에서 선택</button>
-    <button id="menuVideoRecBtn" onclick="openVideoRecordModal()">🎥 동영상 찍기</button>
-    <button id="menuVideoGalBtn" onclick="openVideoGalleryInput()">🎞️ 동영상 선택</button>
+    <button id="menuCameraBtn" onclick="openUnifiedCameraModal()">📸 사진 / 동영상 찍기</button>
+    <button id="menuGalleryBtn" onclick="openUnifiedMediaInput()">🖼️ 사진 / 동영상 선택</button>
   </div>
 
   <label id="noTranslateBar" class="hidden">
@@ -2024,9 +2083,7 @@
 
   <div class="text-row">
     <input id="photoCameraInput" type="file" accept="image/*" capture="environment" class="hidden" />
-    <input id="photoGalleryInput" type="file" accept="image/*" class="hidden" />
-    <input id="videoNativeCaptureInput" type="file" accept="video/*" capture="environment" class="hidden" />
-    <input id="videoGalleryInput" type="file" accept="video/*" class="hidden" />
+    <input id="mediaGalleryInput" type="file" accept="image/*,video/*" multiple class="hidden" />
     <button id="photoBtn" onclick="togglePhotoMenu(event)" title="사진 보내기">📷</button>
     <textarea id="textInput" rows="1" enterkeyhint="send" autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false" data-form-type="other" data-lpignore="true" placeholder="키보드로 직접 입력..."></textarea>
     <button id="textSendBtn" onclick="sendTextMessage()">전송</button>
@@ -2050,7 +2107,8 @@
 </footer>
 
 <script>
-  const APP_VERSION = 113;
+  const APP_VERSION = 114;
+  const MAX_BATCH_MEDIA_FILES = 20;
   const DEFAULT_PUSH_RELAY_URL = "https://push-relay.chura8484.workers.dev";
   const R2_MEDIA_AUTH = "anhem_r2_v110";
   const R2_MULTIPART_THRESHOLD = 15 * 1024 * 1024;
@@ -2224,10 +2282,17 @@
       photoClose: "닫기",
       photoConfirmSend: "📤 보내기",
       photoConfirmCancel: "❌ 취소",
-      menuCamera: "📸 사진 찍기",
-      menuGallery: "🖼️ 앨범에서 선택",
-      menuVideoRec: "🎥 동영상 찍기",
-      menuVideoGal: "🎞️ 동영상 선택",
+      menuCamera: "📸 사진 / 동영상 찍기",
+      menuGallery: "🖼️ 사진 / 동영상 선택",
+      camModePhoto: "사진",
+      camModeVideo: "동영상",
+      photoRecHint: "셔터를 눌러 사진을 찍으세요",
+      mediaBatchSending: "📤 전송 중",
+      mediaBatchLimitWarn: "한 번에 최대 20개까지 선택할 수 있어 앞 20개만 전송합니다.",
+      mediaBatchSkippedLarge: "300MB를 초과한 동영상 {n}개는 제외되었습니다.",
+      mediaBatchUnsupported: "지원하지 않는 파일 형식입니다.",
+      mediaBatchPartialFail: "일부 파일({n}개) 전송에 실패했습니다.",
+      videoRecorderUnsupported: "이 브라우저에서는 동영상 촬영을 지원하지 않습니다.",
       videoLabel: "🎬 동영상",
       videoLoading: "⏳ 동영상 불러오는 중...",
       videoExpired: "만료된 동영상입니다",
@@ -2372,10 +2437,17 @@
       photoClose: "Đóng",
       photoConfirmSend: "📤 Gửi ảnh",
       photoConfirmCancel: "❌ Hủy",
-      menuCamera: "📸 Chụp ảnh",
-      menuGallery: "🖼️ Chọn từ thư viện",
-      menuVideoRec: "🎥 Quay video",
-      menuVideoGal: "🎞️ Chọn video",
+      menuCamera: "📸 Chụp ảnh / Quay video",
+      menuGallery: "🖼️ Chọn ảnh / video",
+      camModePhoto: "Ảnh",
+      camModeVideo: "Video",
+      photoRecHint: "Chạm nút để chụp ảnh",
+      mediaBatchSending: "📤 Đang gửi",
+      mediaBatchLimitWarn: "Tối đa 20 tệp mỗi lần, chỉ gửi 20 tệp đầu tiên.",
+      mediaBatchSkippedLarge: "Đã bỏ qua {n} video vượt quá 300MB.",
+      mediaBatchUnsupported: "Định dạng tệp không được hỗ trợ.",
+      mediaBatchPartialFail: "Không thể gửi {n} tệp.",
+      videoRecorderUnsupported: "Trình duyệt này không hỗ trợ quay video.",
       videoLabel: "🎬 Video",
       videoLoading: "⏳ Đang tải video...",
       videoExpired: "Video đã hết hạn",
@@ -3612,6 +3684,7 @@
   let isStartingRecording = false;
   let isProcessing = false;
   let processingStage = "idle"; // "idle" | "recognizing" | "translating" | "retrying"
+  let processingCustomLabel = "";
   let stageSwitchTimer = null;
   let isLockedByOther = false;
   let isMyTurn = false;
@@ -3920,7 +3993,7 @@
   const menuCameraBtn = document.getElementById("menuCameraBtn");
   const menuGalleryBtn = document.getElementById("menuGalleryBtn");
   const photoCameraInput = document.getElementById("photoCameraInput");
-  const photoGalleryInput = document.getElementById("photoGalleryInput");
+  const mediaGalleryInput = document.getElementById("mediaGalleryInput");
   const noTranslateBar = document.getElementById("noTranslateBar");
   const noTranslateCheckbox = document.getElementById("noTranslateCheckbox");
   const noTranslateLabel = document.getElementById("noTranslateLabel");
@@ -4100,10 +4173,10 @@
     photoConfirmCancelBtn.textContent = text.photoConfirmCancel;
     menuCameraBtn.textContent = text.menuCamera;
     menuGalleryBtn.textContent = text.menuGallery;
-    const mVRec = document.getElementById("menuVideoRecBtn");
-    if (mVRec) mVRec.textContent = text.menuVideoRec;
-    const mVGal = document.getElementById("menuVideoGalBtn");
-    if (mVGal) mVGal.textContent = text.menuVideoGal;
+    const cmPhoto = document.getElementById("camModePhotoBtn");
+    if (cmPhoto) cmPhoto.textContent = text.camModePhoto;
+    const cmVideo = document.getElementById("camModeVideoBtn");
+    if (cmVideo) cmVideo.textContent = text.camModeVideo;
     const vRotBtn = document.getElementById("videoRotateBtn");
     if (vRotBtn) vRotBtn.textContent = text.videoRotate;
     const vDlBtn = document.getElementById("videoDownloadBtn");
@@ -5570,9 +5643,9 @@
     } catch {}
   }
 
-  async function addPhotoToAlbum(ts, lang) {
+  async function addPhotosToAlbumBatch(entries) {
+    if (!Array.isArray(entries) || entries.length === 0) return;
     const existing = Array.isArray(roomState.photoAlbum) ? roomState.photoAlbum.slice() : [];
-    // Seed from current messages if album was empty
     if (existing.length === 0) {
       (roomState.messages || []).forEach(m => {
         if (m && m.hasPhoto && m.ts) existing.push({ ts: m.ts, lang: m.lang || "ko" });
@@ -5580,8 +5653,14 @@
     }
     const map = new Map();
     existing.forEach(x => { if (x && x.ts) map.set(x.ts, { ts: x.ts, lang: x.lang || "ko" }); });
-    map.set(ts, { ts, lang: lang || myRole });
+    entries.forEach(en => {
+      if (en && en.ts) map.set(en.ts, { ts: en.ts, lang: en.lang || myRole });
+    });
     await savePhotoAlbumToDb(Array.from(map.values()));
+  }
+
+  async function addPhotoToAlbum(ts, lang) {
+    await addPhotosToAlbumBatch([{ ts, lang: lang || myRole }]);
   }
 
   async function removePhotoFromAlbum(ts) {
@@ -5893,7 +5972,9 @@
     if (isProcessing) {
       micBtn.disabled = true;
       micBtn.className = "locked";
-      if (processingStage === "recognizing") {
+      if (processingCustomLabel) {
+        micBtn.textContent = processingCustomLabel;
+      } else if (processingStage === "recognizing") {
         micBtn.textContent = text.micRecognizing;
       } else if (processingStage === "retrying") {
         micBtn.textContent = text.micRetrying;
@@ -6475,20 +6556,141 @@ ${getHonorificRule(msgLang)}
     }
   }
 
-  function openCameraInput() {
-    closePhotoMenu(false);
-    photoCameraInput.value = "";
-    photoCameraInput.click();
+  function detectMediaFileKind(file) {
+    if (!file) return "";
+    const mime = String(file.type || "").toLowerCase();
+    const name = String(file.name || "").toLowerCase();
+    if (mime.startsWith("image/") || /\.(jpg|jpeg|png|gif|webp|heic|heif|bmp|avif)$/.test(name)) return "image";
+    if (mime.startsWith("video/") || /\.(mp4|mov|webm|m4v|3gp|mkv|avi|ts)$/.test(name)) return "video";
+    return "";
   }
 
-  function openGalleryInput() {
+  function openUnifiedMediaInput() {
     closePhotoMenu(false);
-    photoGalleryInput.value = "";
-    photoGalleryInput.click();
+    if (isProcessing || !roomPass) return;
+    mediaGalleryInput.value = "";
+    mediaGalleryInput.click();
+  }
+
+  async function compressImageFileToDataUrl(file, maxDim = 1280, quality = 0.78) {
+    const { img, w, h } = await loadImageFromFile(file, maxDim);
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(img, 0, 0, w, h);
+    return canvas.toDataURL("image/jpeg", quality);
+  }
+
+  async function handleUnifiedMediaSelected(fileList) {
+    const rawFiles = Array.from(fileList || []).filter(Boolean);
+    if (rawFiles.length === 0 || !roomPass) return;
+
+    const validItems = [];
+    rawFiles.forEach(file => {
+      const kind = detectMediaFileKind(file);
+      if (kind) validItems.push({ file, kind });
+    });
+
+    if (validItems.length === 0) {
+      alert(t().mediaBatchUnsupported);
+      return;
+    }
+
+    let items = validItems;
+    if (items.length > MAX_BATCH_MEDIA_FILES) {
+      alert(t().mediaBatchLimitWarn);
+      items = items.slice(0, MAX_BATCH_MEDIA_FILES);
+    }
+
+    if (items.length === 1) {
+      if (items[0].kind === "image") {
+        await handlePhotoFileSelected(items[0].file);
+      } else {
+        await handleVideoFileSelected(items[0].file, false);
+      }
+      return;
+    }
+
+    if (isProcessing) return;
+    isProcessing = true;
+    const sentPhotos = [];
+    let sentVideos = 0;
+    let skippedLargeVideos = 0;
+    let failedCount = 0;
+
+    try {
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        processingCustomLabel = `${t().mediaBatchSending} (${i + 1}/${items.length})...`;
+        updateButtonUI();
+
+        if (it.kind === "image") {
+          try {
+            const dataUrl = await compressImageFileToDataUrl(it.file, 1280, 0.78);
+            const sentTs = await sendCompressedPhoto(dataUrl, {
+              skipPush: true,
+              deferAlbumSync: true,
+              keepProcessing: true,
+              silentAlert: true
+            });
+            if (sentTs) sentPhotos.push({ ts: sentTs, lang: myRole });
+            else failedCount++;
+          } catch {
+            failedCount++;
+          }
+        } else if (it.kind === "video") {
+          if (it.file.size > VIDEO_GALLERY_MAX_BYTES) {
+            skippedLargeVideos++;
+            continue;
+          }
+          try {
+            triggerSilentAudioFocus();
+            const meta = await inspectVideoFileMeta(it.file);
+            const displayDur = Math.max(1, Math.round(meta.duration));
+            await enqueueVideoForSending(
+              it.file,
+              it.file.type || "video/mp4",
+              displayDur,
+              meta.thumbDataUrl,
+              it.file.name || "",
+              { skipPush: true }
+            );
+            sentVideos++;
+          } catch {
+            failedCount++;
+          }
+        }
+      }
+
+      if (sentPhotos.length > 0) {
+        await addPhotosToAlbumBatch(sentPhotos);
+      }
+      if (sentVideos > 0 && sentPhotos.length === 0) {
+        sendPushToPartner("video");
+      } else if (sentPhotos.length > 0 || sentVideos > 0) {
+        sendPushToPartner("photo");
+      }
+    } finally {
+      processingCustomLabel = "";
+      isProcessing = false;
+      setProcessingStage("idle");
+    }
+
+    const notices = [];
+    if (skippedLargeVideos > 0) {
+      notices.push(t().mediaBatchSkippedLarge.replace("{n}", String(skippedLargeVideos)));
+    }
+    if (failedCount > 0) {
+      notices.push(t().mediaBatchPartialFail.replace("{n}", String(failedCount)));
+    }
+    if (notices.length > 0) {
+      alert(notices.join("\n"));
+    }
   }
 
   photoCameraInput.addEventListener("change", (e) => handlePhotoFileSelected(e.target.files?.[0]));
-  photoGalleryInput.addEventListener("change", (e) => handlePhotoFileSelected(e.target.files?.[0]));
+  mediaGalleryInput.addEventListener("change", (e) => handleUnifiedMediaSelected(e.target.files));
 
   function loadImageFromFile(file, maxDim = 800) {
     return new Promise((resolve, reject) => {
@@ -6716,20 +6918,24 @@ ${getHonorificRule(msgLang)}
     await sendCompressedPhoto(finalDataUrl);
   }
 
-  async function sendCompressedPhoto(dataUrl) {
+  async function sendCompressedPhoto(dataUrl, opts = {}) {
     const msgTs = getNextMessageTs();
-    isProcessing = true;
-    setProcessingStage("translating");
+    const keepProcessing = Boolean(opts.keepProcessing);
+    if (!keepProcessing) {
+      isProcessing = true;
+      setProcessingStage("translating");
+    }
     try {
       photoCache[msgTs] = dataUrl;
       idbPut("photos", { ts: msgTs, dataUrl });
 
       const photoPayloadStr = JSON.stringify({ dataUrl });
-      await fetch(`${getPhotoBaseUrl()}/${msgTs}.json?print=silent`, {
+      const putRes = await fetchWithTimeout(`${getPhotoBaseUrl()}/${msgTs}.json?print=silent`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: photoPayloadStr
-      });
+      }, 15000);
+      if (!putRes.ok) throw new Error("network_save_failed");
       trackFirebaseTraffic(300);
       recordMediaSize("p", msgTs, photoPayloadStr.length);
 
@@ -6753,18 +6959,28 @@ ${getHonorificRule(msgLang)}
       const syncTs = Date.now();
       loadedMsgSyncTs = syncTs;
       await saveMessagesToDb(updatedMessages, syncTs, { upsertMsg: newMsg, throwOnFail: true });
-      addPhotoToAlbum(msgTs, myRole);
-      sendPushToPartner("photo");
+      if (!opts.deferAlbumSync) {
+        await addPhotoToAlbum(msgTs, myRole);
+      }
+      if (!opts.skipPush) {
+        sendPushToPartner("photo");
+      }
+      return msgTs;
     } catch (err) {
       roomState.messages = (roomState.messages || []).filter(m => m.ts !== msgTs);
       lastRenderSig = "";
       renderMessages(true);
       delete photoCache[msgTs];
       idbDelete("photos", msgTs);
-      alert(err && err.message === "network_save_failed" ? t().errNetworkSend : ("Photo Error: " + (err?.message || "")));
+      if (!opts.silentAlert) {
+        alert(err && err.message === "network_save_failed" ? t().errNetworkSend : ("Photo Error: " + (err?.message || "")));
+      }
+      return 0;
     } finally {
-      isProcessing = false;
-      setProcessingStage("idle");
+      if (!keepProcessing) {
+        isProcessing = false;
+        setProcessingStage("idle");
+      }
     }
   }
 
@@ -7677,13 +7893,15 @@ Quy tắc:
     }
   }
 
-  /* ================= 동영상 촬영 (480p · 30초) & 갤러리 선택 (10MB · 1분) ================= */
+  /* ================= 통합 촬영 카메라 (사진 + 720p/60초 동영상) ================= */
 
-  const videoNativeCaptureInput = document.getElementById("videoNativeCaptureInput");
-  const videoGalleryInput = document.getElementById("videoGalleryInput");
   const videoRecModal = document.getElementById("videoRecordModal");
   const videoRecPreview = document.getElementById("videoRecPreview");
+  const videoRecFlash = document.getElementById("videoRecFlash");
   const videoRecTimerBadge = document.getElementById("videoRecTimerBadge");
+  const videoRecFlipBtn = document.getElementById("videoRecFlipBtn");
+  const camModePhotoBtn = document.getElementById("camModePhotoBtn");
+  const camModeVideoBtn = document.getElementById("camModeVideoBtn");
   const videoRecHintText = document.getElementById("videoRecHintText");
   const videoRecShutterBtn = document.getElementById("videoRecShutterBtn");
 
@@ -7695,88 +7913,187 @@ Quy tắc:
   let videoRecFacing = "environment";
   let videoRecActive = false;
   let videoRecDiscard = false;
+  let videoRecBusy = false;
+  let cameraModalMode = "photo"; // "photo" | "video"
 
-  function openVideoGalleryInput() {
-    closePhotoMenu(false);
-    videoGalleryInput.value = "";
-    videoGalleryInput.click();
+  async function acquireUnifiedCameraStream(facingMode) {
+    const videoConstraints = {
+      facingMode: { ideal: facingMode },
+      width: { ideal: 1280, max: 1280 },
+      height: { ideal: 720, max: 720 },
+      frameRate: { ideal: 30, max: 30 }
+    };
+    try {
+      return await navigator.mediaDevices.getUserMedia({
+        video: videoConstraints,
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true
+        }
+      });
+    } catch {
+      return await navigator.mediaDevices.getUserMedia({
+        video: videoConstraints,
+        audio: false
+      });
+    }
   }
 
-  videoGalleryInput.addEventListener("change", (e) => handleVideoFileSelected(e.target.files?.[0], false));
-  videoNativeCaptureInput.addEventListener("change", (e) => handleVideoFileSelected(e.target.files?.[0], true));
+  function updateUnifiedCameraControlsLock(locked) {
+    if (videoRecFlipBtn) videoRecFlipBtn.disabled = locked;
+    if (camModePhotoBtn) camModePhotoBtn.disabled = locked;
+    if (camModeVideoBtn) camModeVideoBtn.disabled = locked;
+  }
 
-  async function openVideoRecordModal() {
+  function setCameraModalMode(mode) {
+    if (videoRecActive) return;
+    cameraModalMode = (mode === "video") ? "video" : "photo";
+    const isPhoto = (cameraModalMode === "photo");
+    if (camModePhotoBtn) camModePhotoBtn.classList.toggle("active", isPhoto);
+    if (camModeVideoBtn) camModeVideoBtn.classList.toggle("active", !isPhoto);
+    if (videoRecTimerBadge) {
+      videoRecTimerBadge.textContent = "00:00 / 01:00";
+      videoRecTimerBadge.classList.remove("recording");
+      videoRecTimerBadge.classList.toggle("hidden-placeholder", isPhoto);
+    }
+    if (videoRecShutterBtn) {
+      videoRecShutterBtn.classList.toggle("photo-mode", isPhoto);
+      videoRecShutterBtn.classList.remove("recording");
+    }
+    if (videoRecHintText) {
+      videoRecHintText.textContent = isPhoto ? t().photoRecHint : t().videoRecHint;
+    }
+  }
+
+  async function openUnifiedCameraModal() {
     closePhotoMenu(false);
     if (callState !== "idle") {
       alert(t().callPartnerOffline);
       return;
     }
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
-      videoNativeCaptureInput.value = "";
-      videoNativeCaptureInput.click();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      photoCameraInput.value = "";
+      photoCameraInput.click();
       return;
     }
 
     stopCurrentAudio();
     videoRecActive = false;
     videoRecDiscard = false;
-    videoRecTimerBadge.textContent = "00:00 / 01:00";
-    videoRecTimerBadge.classList.remove("recording");
-    videoRecShutterBtn.classList.remove("recording");
-    videoRecHintText.textContent = t().videoRecHint;
+    videoRecBusy = false;
+    updateUnifiedCameraControlsLock(false);
+    setCameraModalMode("photo");
 
     try {
-      videoRecStream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: { ideal: videoRecFacing },
-          width: { ideal: 1280, max: 1280 },
-          height: { ideal: 720, max: 720 },
-          frameRate: { ideal: 30, max: 30 }
-        },
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true
-        }
-      });
+      videoRecStream = await acquireUnifiedCameraStream(videoRecFacing);
       videoRecPreview.srcObject = videoRecStream;
       videoRecPreview.style.transform = videoRecFacing === "user" ? "scaleX(-1)" : "none";
       videoRecModal.classList.remove("hidden");
       ensureModalHistory();
     } catch {
-      videoNativeCaptureInput.value = "";
-      videoNativeCaptureInput.click();
+      photoCameraInput.value = "";
+      photoCameraInput.click();
     }
   }
 
   async function flipVideoRecCamera() {
-    if (videoRecActive) return;
+    if (videoRecActive || videoRecBusy) return;
+    videoRecBusy = true;
+    const prevFacing = videoRecFacing;
     videoRecFacing = videoRecFacing === "environment" ? "user" : "environment";
     if (videoRecStream) {
       videoRecStream.getTracks().forEach(tr => tr.stop());
       videoRecStream = null;
     }
     try {
-      videoRecStream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: { ideal: videoRecFacing },
-          width: { ideal: 1280, max: 1280 },
-          height: { ideal: 720, max: 720 },
-          frameRate: { ideal: 30, max: 30 }
-        },
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true
-        }
-      });
+      videoRecStream = await acquireUnifiedCameraStream(videoRecFacing);
       videoRecPreview.srcObject = videoRecStream;
       videoRecPreview.style.transform = videoRecFacing === "user" ? "scaleX(-1)" : "none";
-    } catch {}
+    } catch {
+      videoRecFacing = prevFacing;
+      try {
+        videoRecStream = await acquireUnifiedCameraStream(videoRecFacing);
+        videoRecPreview.srcObject = videoRecStream;
+        videoRecPreview.style.transform = videoRecFacing === "user" ? "scaleX(-1)" : "none";
+      } catch {}
+    } finally {
+      videoRecBusy = false;
+    }
+  }
+
+  async function capturePhotoFromUnifiedCamera() {
+    if (!videoRecStream || videoRecBusy) return;
+    const vw = videoRecPreview.videoWidth || 0;
+    const vh = videoRecPreview.videoHeight || 0;
+    if (vw < 2 || vh < 2) return;
+
+    videoRecBusy = true;
+    try {
+      if (videoRecFlash) {
+        videoRecFlash.classList.add("active");
+        setTimeout(() => { if (videoRecFlash) videoRecFlash.classList.remove("active"); }, 140);
+      }
+
+      const maxDim = 1280;
+      let w = vw;
+      let h = vh;
+      if (w > maxDim || h > maxDim) {
+        if (w >= h) { h = Math.round(h * (maxDim / w)); w = maxDim; }
+        else { w = Math.round(w * (maxDim / h)); h = maxDim; }
+      }
+
+      const offCanvas = document.createElement("canvas");
+      offCanvas.width = w;
+      offCanvas.height = h;
+      const ctx = offCanvas.getContext("2d");
+      if (videoRecFacing === "user") {
+        ctx.translate(w, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(videoRecPreview, 0, 0, w, h);
+      const capturedUrl = offCanvas.toDataURL("image/jpeg", 0.90);
+      const img = await loadImageElement(capturedUrl);
+
+      pendingPhotoImg = img;
+      pendingPhotoBaseW = w;
+      pendingPhotoBaseH = h;
+      pendingPhotoRotation = 0;
+      pendingStickers = [];
+      selectedStickerId = null;
+      draggingSticker = null;
+
+      photoPreviewCanvas.width = w;
+      photoPreviewCanvas.height = h;
+      renderPhotoPreviewCanvas(true);
+      updateStickerToolButtons();
+
+      // photoPreviewModal을 먼저 열어 overlay 수를 유지한 채 카메라 모달을 닫아 뒤로가기 히스토리 경쟁 방지
+      photoPreviewModal.classList.remove("hidden");
+      closeVideoRecordModal(true);
+      ensureModalHistory();
+    } catch (err) {
+      alert("Photo Error: " + (err && err.message ? err.message : ""));
+    } finally {
+      videoRecBusy = false;
+    }
+  }
+
+  function handleUnifiedCameraShutter() {
+    if (!videoRecStream || videoRecBusy) return;
+    if (cameraModalMode === "photo") {
+      capturePhotoFromUnifiedCamera();
+    } else {
+      toggleVideoRecordShutter();
+    }
   }
 
   function toggleVideoRecordShutter() {
     if (!videoRecStream) return;
+    if (typeof MediaRecorder === "undefined") {
+      alert(t().videoRecorderUnsupported);
+      return;
+    }
     if (!videoRecActive) {
       const mime = pickVideoRecorderMime();
       const opts = { videoBitsPerSecond: VIDEO_RECORD_BPS, audioBitsPerSecond: 128000 };
@@ -7802,12 +8119,13 @@ Quy tắc:
         if (!wasDiscarded && chunksCopy.length > 0) {
           const blob = new Blob(chunksCopy, { type: actualMime });
           const metaRec = await inspectVideoFileMeta(blob);
-          await enqueueVideoForSending(blob, actualMime, elapsedSec, metaRec.thumbDataUrl, '');
+          await enqueueVideoForSending(blob, actualMime, elapsedSec, metaRec.thumbDataUrl, "");
         }
       };
 
       videoRecActive = true;
       videoRecStartAt = Date.now();
+      updateUnifiedCameraControlsLock(true);
       videoRecShutterBtn.classList.add("recording");
       videoRecTimerBadge.classList.add("recording");
       videoRecHintText.textContent = t().videoRecRecording;
@@ -7840,6 +8158,8 @@ Quy tắc:
       try { videoRecRecorder.stop(); } catch {}
     }
     videoRecActive = false;
+    videoRecBusy = false;
+    updateUnifiedCameraControlsLock(false);
     if (videoRecStream) {
       videoRecStream.getTracks().forEach(tr => tr.stop());
       videoRecStream = null;
@@ -7999,7 +8319,7 @@ Quy tắc:
     await enqueueVideoForSending(file, file.type || "video/mp4", displayDur, meta.thumbDataUrl, file.name || "");
   }
 
-  async function enqueueVideoForSending(fileOrBlob, mime, durationSec, preThumb, fileName = "") {
+  async function enqueueVideoForSending(fileOrBlob, mime, durationSec, preThumb, fileName = "", opts = {}) {
     if (!roomPass) return;
     const msgTs = getNextMessageTs();
     let thumbDataUrl = typeof preThumb === "string" ? preThumb : "";
@@ -8057,7 +8377,9 @@ Quy tắc:
     const syncTs = Date.now();
     loadedMsgSyncTs = syncTs;
     await saveMessagesToDb(updatedMessages, syncTs, { upsertMsg: newMsg });
-    sendPushToPartner("video");
+    if (!opts.skipPush) {
+      sendPushToPartner("video");
+    }
 
     if (!inCallNow && !videoQueuePaused) {
       processNextVideoJob();
