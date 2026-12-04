@@ -1905,7 +1905,7 @@
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
   <button id="mediaGalleryBtn" class="setting-full-btn" onclick="openMediaGalleryModal()">🖼️ 사진/영상 모아보기</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v110</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v111</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2050,11 +2050,11 @@
 </footer>
 
 <script>
-  const APP_VERSION = 110;
+  const APP_VERSION = 111;
   const DEFAULT_PUSH_RELAY_URL = "https://push-relay.chura8484.workers.dev";
   const R2_MEDIA_AUTH = "anhem_r2_v110";
-  const R2_MULTIPART_THRESHOLD = 80 * 1024 * 1024;
-  const R2_PART_SIZE = 20 * 1024 * 1024;
+  const R2_MULTIPART_THRESHOLD = 15 * 1024 * 1024;
+  const R2_PART_SIZE = 8 * 1024 * 1024;
   const VIDEO_AI_MAX_BYTES = 18 * 1024 * 1024;
   const VAPID_PUBLIC_KEY = "BNnGsjDW3cyau4EW33SrgCXHa6RQEXaDkRkwE2X0hepKwBvGQSAQmgIvKEOQsh3nDcdVj9Fe18e_nkpyvMAB_WI";
   const MAX_VIDEO_MSGS = 100;
@@ -3028,12 +3028,13 @@
   /* ================= 동영상 R2 원본 백그라운드 업로드 (영통 중 일시정지 / 종료 후 자동 재개) ================= */
 
   const videoCache = {};
-  const videoJobStatusMap = {}; // ts -> { state: 'paused'|'uploading'|'failed', progress: 0~100 }
+  const videoJobStatusMap = {}; // ts -> { state: 'paused'|'uploading'|'failed', progress: 0~100, sentBytes: 0, totalBytes: 0 }
   let pendingVideoQueue = [];
   let isProcessingVideoQueue = false;
   let videoQueuePaused = false;
   let activeVideoAbortCtrl = null;
   let activeVideoXhr = null;
+  let estimatedUploadBps = 1.8 * 1024 * 1024; // 실측 업로드 속도(bytes/sec) 추적
 
   function getMediaRelayUrl() {
     const raw = (pushRelayUrl || roomState.pushRelayUrl || DEFAULT_PUSH_RELAY_URL || "").trim();
@@ -3086,14 +3087,34 @@
     renderMessages(true);
   }
 
-  function updateVideoProgressBadgeOnly(ts, pct) {
+  function formatVideoUploadProgressText(pct, sentBytes = 0, totalBytes = 0) {
+    const safePct = Math.max(0, Math.min(99, Math.round(Number(pct || 0))));
+    if (totalBytes >= 1024 * 1024) {
+      const totalMb = Math.max(1, Math.round(totalBytes / (1024 * 1024)));
+      const sentMb = Math.min(totalMb, Math.max(0, Math.round(sentBytes / (1024 * 1024))));
+      return safePct > 0
+        ? `${t().videoUploading} ${safePct}% (${sentMb}/${totalMb}MB)`
+        : `${t().videoUploading}... (0/${totalMb}MB)`;
+    }
+    return safePct > 0 ? `${t().videoUploading} ${safePct}%` : `${t().videoUploading}...`;
+  }
+
+  function updateVideoProgressBadgeOnly(ts, pct, sentBytes = 0, totalBytes = 0) {
     if (!videoJobStatusMap[ts]) return;
     videoJobStatusMap[ts].progress = pct;
+    if (totalBytes > 0) {
+      videoJobStatusMap[ts].sentBytes = sentBytes;
+      videoJobStatusMap[ts].totalBytes = totalBytes;
+    }
     const bubble = subtitlesEl.querySelector(`.bubble[data-ts="${ts}"]`);
     if (!bubble) return;
     const badge = bubble.querySelector(".msg-video-badge.working");
     if (badge) {
-      badge.textContent = `${t().videoUploading} ${pct}%`;
+      badge.textContent = formatVideoUploadProgressText(
+        pct,
+        videoJobStatusMap[ts].sentBytes || 0,
+        videoJobStatusMap[ts].totalBytes || 0
+      );
     }
   }
 
@@ -3227,12 +3248,18 @@
     return "";
   }
 
-  function xhrPutBinary(url, bodyBlob, headersMap, onProgress, timeoutMs = 180000) {
+  function xhrPutBinary(url, bodyBlob, headersMap, onProgress, timeoutMs = 90000) {
     return new Promise((resolve, reject) => {
       if (videoQueuePaused || callState !== "idle") {
         reject(new Error("video_paused_for_call"));
         return;
       }
+      const chunkTotal = Math.max(1, Number(bodyBlob && bodyBlob.size) || 1);
+      const startedAt = Date.now();
+      let reportedBytes = 0;
+      let hasReliableMidProgress = false;
+      let finished = false;
+
       const xhr = new XMLHttpRequest();
       activeVideoXhr = xhr;
       xhr.open("PUT", url, true);
@@ -3241,14 +3268,46 @@
         xhr.setRequestHeader(k, headersMap[k]);
       });
 
+      // 모바일 브라우저가 IPC 버퍼링 후 onprogress를 생략하거나 100%로 점프해도 실측 속도 기반으로 부드럽게 진행률 보간
+      const estTimer = setInterval(() => {
+        if (finished || hasReliableMidProgress || !onProgress) return;
+        const elapsedSec = Math.max(0.1, (Date.now() - startedAt) / 1000);
+        const estBytes = Math.min(Math.round(chunkTotal * 0.90), Math.round(elapsedSec * estimatedUploadBps));
+        if (estBytes > reportedBytes) {
+          reportedBytes = estBytes;
+          onProgress(reportedBytes, chunkTotal);
+        }
+      }, 260);
+
+      const cleanup = () => {
+        finished = true;
+        clearInterval(estTimer);
+        if (activeVideoXhr === xhr) activeVideoXhr = null;
+      };
+
       xhr.upload.onprogress = (e) => {
-        if (e.lengthComputable && e.total > 0 && onProgress) {
-          onProgress(e.loaded, e.total);
+        if (finished || !onProgress) return;
+        const total = (e.lengthComputable && e.total > 0) ? e.total : chunkTotal;
+        const loaded = Math.max(0, Number(e.loaded || 0));
+        // 0 < loaded < total 인 실제 중간 진행률이 들어오면 브라우저 보고값을 우선 사용
+        if (loaded > 0 && loaded < total) {
+          hasReliableMidProgress = true;
+          const clamped = Math.min(Math.round(chunkTotal * 0.96), Math.round((loaded / total) * chunkTotal));
+          if (clamped > reportedBytes) {
+            reportedBytes = clamped;
+            onProgress(reportedBytes, chunkTotal);
+          }
         }
       };
       xhr.onload = () => {
-        if (activeVideoXhr === xhr) activeVideoXhr = null;
+        cleanup();
         if (xhr.status >= 200 && xhr.status < 300) {
+          const elapsedSec = Math.max(0.25, (Date.now() - startedAt) / 1000);
+          const measuredBps = chunkTotal / elapsedSec;
+          if (isFinite(measuredBps) && measuredBps > 50000) {
+            estimatedUploadBps = Math.max(250000, Math.min(15 * 1024 * 1024, estimatedUploadBps * 0.4 + measuredBps * 0.6));
+          }
+          if (onProgress) onProgress(chunkTotal, chunkTotal);
           try {
             resolve(JSON.parse(xhr.responseText || "{}"));
           } catch {
@@ -3259,15 +3318,15 @@
         }
       };
       xhr.onerror = () => {
-        if (activeVideoXhr === xhr) activeVideoXhr = null;
+        cleanup();
         reject(new Error("network_error"));
       };
       xhr.ontimeout = () => {
-        if (activeVideoXhr === xhr) activeVideoXhr = null;
+        cleanup();
         reject(new Error("timeout"));
       };
       xhr.onabort = () => {
-        if (activeVideoXhr === xhr) activeVideoXhr = null;
+        cleanup();
         reject(new Error("video_paused_for_call"));
       };
       xhr.send(bodyBlob);
@@ -3276,8 +3335,8 @@
 
   async function uploadBlobToR2Single(videoKey, blob, contentType, onPct) {
     const url = getR2VideoUrl(videoKey);
+    const totalSize = Math.max(1, blob.size);
     let lastPct = -1;
-    let lastAt = 0;
 
     for (let attempt = 0; attempt < 2; attempt++) {
       if (videoQueuePaused || callState !== "idle") throw new Error("video_paused_for_call");
@@ -3291,14 +3350,12 @@
           },
           (loaded, total) => {
             const pct = Math.min(99, Math.max(1, Math.round((loaded / total) * 100)));
-            const now = Date.now();
-            if (pct !== lastPct && (pct - lastPct >= 2 || now - lastAt >= 300)) {
+            if (pct > lastPct) {
               lastPct = pct;
-              lastAt = now;
-              if (onPct) onPct(pct);
+              if (onPct) onPct(pct, loaded, totalSize);
             }
           },
-          180000
+          90000
         );
         if (res && res.ok !== false) return true;
       } catch (err) {
@@ -3311,7 +3368,7 @@
 
   async function uploadBlobToR2Multipart(videoKey, blob, contentType, onPct) {
     const relay = getMediaRelayUrl();
-    const totalSize = blob.size;
+    const totalSize = Math.max(1, blob.size);
     let uploadId = "";
 
     const abortRemoteMultipart = () => {
@@ -3343,7 +3400,6 @@
       const totalParts = Math.ceil(totalSize / R2_PART_SIZE);
       const uploadedParts = [];
       let lastPct = -1;
-      let lastAt = 0;
 
       for (let partNumber = 1; partNumber <= totalParts; partNumber++) {
         if (videoQueuePaused || callState !== "idle") throw new Error("video_paused_for_call");
@@ -3361,15 +3417,13 @@
               { "X-Media-Auth": R2_MEDIA_AUTH },
               (loaded) => {
                 const overall = Math.min(totalSize, startByte + loaded);
-                const pct = Math.min(99, Math.max(1, Math.round((overall / totalSize) * 100)));
-                const now = Date.now();
-                if (pct !== lastPct && (pct - lastPct >= 2 || now - lastAt >= 300)) {
+                const pct = Math.min(98, Math.max(1, Math.round((overall / totalSize) * 100)));
+                if (pct > lastPct) {
                   lastPct = pct;
-                  lastAt = now;
-                  if (onPct) onPct(pct);
+                  if (onPct) onPct(pct, overall, totalSize);
                 }
               },
-              180000
+              90000
             );
             if (partRes && partRes.etag) break;
           } catch (err) {
@@ -3379,9 +3433,15 @@
         }
         if (!partRes || !partRes.etag) throw new Error(`mp_part_${partNumber}_failed`);
         uploadedParts.push({ partNumber, etag: partRes.etag });
+        const confirmedPct = Math.min(98, Math.max(1, Math.round((endByte / totalSize) * 100)));
+        if (confirmedPct >= lastPct) {
+          lastPct = confirmedPct;
+          if (onPct) onPct(confirmedPct, endByte, totalSize);
+        }
       }
 
       if (videoQueuePaused || callState !== "idle") throw new Error("video_paused_for_call");
+      if (onPct) onPct(99, totalSize, totalSize);
       const compCtrl = new AbortController();
       activeVideoAbortCtrl = compCtrl;
       const compRes = await fetch(`${relay}/media/mp/complete/${videoKey}?uploadId=${encodeURIComponent(uploadId)}`, {
@@ -3478,10 +3538,10 @@
         return;
       }
 
-      setVideoJobStatus(job.ts, { state: "uploading", progress: 1 });
-      const r2Meta = await uploadVideoToR2(job.ts, workBlob, workMime, job.fileName || "", (pct) => {
+      setVideoJobStatus(job.ts, { state: "uploading", progress: 1, sentBytes: 0, totalBytes: workBlob.size || 0 });
+      const r2Meta = await uploadVideoToR2(job.ts, workBlob, workMime, job.fileName || "", (pct, sentBytes, totalBytes) => {
         if (!videoQueuePaused && callState === "idle") {
-          updateVideoProgressBadgeOnly(job.ts, pct);
+          updateVideoProgressBadgeOnly(job.ts, pct, sentBytes, totalBytes);
         }
       });
 
@@ -7933,7 +7993,7 @@ Quy tắc:
     const cleanMime = String(mime || fileOrBlob.type || "video/mp4").split(";")[0].trim() || "video/mp4";
     const inCallNow = (callState !== "idle");
     const initState = inCallNow ? "paused" : "uploading";
-    videoJobStatusMap[msgTs] = { state: initState, progress: 0 };
+    videoJobStatusMap[msgTs] = { state: initState, progress: 0, sentBytes: 0, totalBytes: fileOrBlob.size || 0 };
 
     const newMsg = {
       lang: myRole,
@@ -9279,8 +9339,11 @@ ${getHonorificRule(myRole)}
             } else if (jobSt.state === "paused") {
               stBadge.textContent = t().videoPausedCall;
             } else {
-              const pct = Number(jobSt.progress || 0);
-              stBadge.textContent = pct > 0 ? `${t().videoUploading} ${pct}%` : `${t().videoUploading}...`;
+              stBadge.textContent = formatVideoUploadProgressText(
+                jobSt.progress || 0,
+                jobSt.sentBytes || 0,
+                jobSt.totalBytes || m.videoSize || 0
+              );
             }
           } else {
             stBadge.textContent = isMine ? `${t().videoUploading}...` : t().videoPartnerPreparing;
