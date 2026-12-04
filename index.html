@@ -1905,7 +1905,7 @@
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
   <button id="mediaGalleryBtn" class="setting-full-btn" onclick="openMediaGalleryModal()">🖼️ 사진/영상 모아보기</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v112</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v113</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2050,7 +2050,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 112;
+  const APP_VERSION = 113;
   const DEFAULT_PUSH_RELAY_URL = "https://push-relay.chura8484.workers.dev";
   const R2_MEDIA_AUTH = "anhem_r2_v110";
   const R2_MULTIPART_THRESHOLD = 15 * 1024 * 1024;
@@ -8792,11 +8792,7 @@ Quy tắc:
       const tag = item.role === "ko" ? "한→베" : "베→한";
       return `- (${tag}) ${item.orig} / ${item.trans}`;
     });
-    return `[영상통화 직전 대화 문맥]
-${lines.join("
-")}
-
-`;
+    return `[영상통화 직전 대화 문맥]\n${lines.join("\n")}\n\n`;
   }
 
   function buildLiveGroqPromptHint(langCode) {
