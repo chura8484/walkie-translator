@@ -1905,7 +1905,7 @@
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
   <button id="mediaGalleryBtn" class="setting-full-btn" onclick="openMediaGalleryModal()">🖼️ 사진/영상 모아보기</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v111</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v112</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2050,7 +2050,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 111;
+  const APP_VERSION = 112;
   const DEFAULT_PUSH_RELAY_URL = "https://push-relay.chura8484.workers.dev";
   const R2_MEDIA_AUTH = "anhem_r2_v110";
   const R2_MULTIPART_THRESHOLD = 15 * 1024 * 1024;
@@ -2063,14 +2063,19 @@
   const VIDEO_GALLERY_MAX_BYTES = 300 * 1024 * 1024;
   const VIDEO_RECORD_BPS = 2500000;
   const LIVE_MAX_CHUNK_MS = 10000;
-  const LIVE_MIN_SPEECH_MS = 450;
-  const LIVE_ONSET_MS = 140;
-  const LIVE_MIN_VOICED_MS = 220;
-  const LIVE_SILENCE_MS = 900;
+  const LIVE_SOFT_CUT_MS = 6500;
+  const LIVE_SOFT_SILENCE_MS = 320;
+  const LIVE_SHORT_UTTERANCE_MS = 2200;
+  const LIVE_SHORT_SILENCE_MS = 650;
+  const LIVE_MIN_SPEECH_MS = 420;
+  const LIVE_ONSET_MS = 130;
+  const LIVE_MIN_VOICED_MS = 200;
+  const LIVE_SILENCE_MS = 950;
   const LIVE_PREROLL_MS = 550;
   const LIVE_WAV_SAMPLE_RATE = 16000;
-  const LIVE_SUBTITLE_TTL_MS = 8000;
+  const LIVE_SUBTITLE_TTL_MS = 8500;
   const LIVE_SUBTITLE_MAX_LINES = 2;
+  const LIVE_CONTEXT_MAX_ITEMS = 6;
   const FIREBASE_DB_URL = "https://my-translator-402a8-default-rtdb.asia-southeast1.firebasedatabase.app";
   const GROQ_STT_MODEL = "whisper-large-v3-turbo";
   const GROQ_STT_MODEL_VI = "whisper-large-v3";
@@ -2295,6 +2300,7 @@
       liveStatusSpeaking: "🔴 음성 인식 중...",
       liveStatusTranslating: "🌐 번역 중...",
       liveStatusMuted: "🔇 마이크 음소거됨 (실시간 번역 일시정지)",
+      liveStatusNetSlow: "⚠️ 네트워크 지연 · 번역 응답 없음",
       livePlaceholderIdle: "조용할 때 말하면 자동으로 번역됩니다",
       retransModalTitle: "🔄 재번역 / 원문 수정",
       retransPlaceholder: "인식된 원문을 수정하세요...",
@@ -2442,6 +2448,7 @@
       liveStatusSpeaking: "🔴 Đang nghe giọng nói...",
       liveStatusTranslating: "🌐 Đang dịch...",
       liveStatusMuted: "🔇 Mic đang tắt (Tạm dừng dịch)",
+      liveStatusNetSlow: "⚠️ Mạng chậm · Không nhận được bản dịch",
       livePlaceholderIdle: "Nói khi yên tĩnh để tự động dịch",
       retransModalTitle: "🔄 Dịch lại / Sửa nội dung",
       retransPlaceholder: "Chỉnh sửa nội dung gốc...",
@@ -3746,9 +3753,15 @@
   let isLiveTranslateEnabled = true;
   let liveVadActive = false;
   let liveAudioCtx = null;
+  let liveHp80Node = null;
+  let liveVadHpNode = null;
+  let liveVadLpNode = null;
+  let liveMergerNode = null;
   let liveProcessor = null;
   let liveZeroGain = null;
   let liveResumeTimer = null;
+  let liveRemoteAudioTimer = null;
+  let liveRemoteAudioLevel = 0;
   let liveSourceStream = null;
   let liveStopSourceOnFinish = false;
   let liveNoiseFloor = 0.010;
@@ -3760,6 +3773,7 @@
   let liveSpeaking = false;
   let liveOnsetAt = 0;
   let liveVoicedMs = 0;
+  let livePeakRms = 0;
   let liveSpeechStartAt = 0;
   let liveLastVoiceAt = 0;
   let liveSpeechRec = null;
@@ -3767,6 +3781,9 @@
   let liveFinalBuffer = "";
   let liveInFlightCount = 0;
   let liveLastVolBarAt = 0;
+  let liveNetSlowUntil = 0;
+  let liveNetSlowTimer = null;
+  let liveContextHistory = [];
   let myLiveClearTimer = null;
   let partnerSubtitleQueue = [];
   let partnerSubtitlePruneTimer = null;
@@ -3774,6 +3791,7 @@
   let seenLiveSubIds = new Set();
   let liveSubInitialized = false;
   let liveSubClearTimer = null;
+  let subtitleDataChannel = null;
   let pipPosIndex = 0;
   const PIP_CLASSES = ["pos-br", "pos-tr", "pos-tl", "pos-bl"];
   let signalPollTimer = null;
@@ -8661,6 +8679,9 @@ Quy tắc:
       liveCallStatus.textContent = text.liveStatusSpeaking;
     } else if (liveInFlightCount > 0) {
       liveCallStatus.textContent = text.liveStatusTranslating;
+    } else if (Date.now() < liveNetSlowUntil) {
+      liveCallBox.classList.add("muted");
+      liveCallStatus.textContent = text.liveStatusNetSlow;
     } else {
       liveCallStatus.textContent = text.liveStatusListening;
     }
@@ -8751,6 +8772,54 @@ Quy tắc:
     }
   }
 
+  function pushLiveContext(role, orig, trans) {
+    const cleanOrig = String(orig || "").trim();
+    const cleanTrans = String(trans || "").trim();
+    if (!cleanOrig) return;
+    liveContextHistory.push({
+      role: role || myRole,
+      orig: cleanOrig.slice(0, 140),
+      trans: (cleanTrans || cleanOrig).slice(0, 140)
+    });
+    if (liveContextHistory.length > LIVE_CONTEXT_MAX_ITEMS) {
+      liveContextHistory = liveContextHistory.slice(-LIVE_CONTEXT_MAX_ITEMS);
+    }
+  }
+
+  function buildLiveContextText() {
+    if (!liveContextHistory || liveContextHistory.length === 0) return "";
+    const lines = liveContextHistory.map(item => {
+      const tag = item.role === "ko" ? "한→베" : "베→한";
+      return `- (${tag}) ${item.orig} / ${item.trans}`;
+    });
+    return `[영상통화 직전 대화 문맥]
+${lines.join("
+")}
+
+`;
+  }
+
+  function buildLiveGroqPromptHint(langCode) {
+    const recentSame = liveContextHistory
+      .filter(it => it.role === langCode && it.orig)
+      .slice(-3)
+      .map(it => it.orig);
+    if (langCode === "ko" && koPartnerHonorific) {
+      recentSame.unshift(koPartnerHonorific);
+    }
+    return recentSame.join(" ").trim().slice(0, 200);
+  }
+
+  function showLiveNetSlowNotice() {
+    liveNetSlowUntil = Date.now() + 3500;
+    refreshLiveCallBoxState();
+    if (liveNetSlowTimer) clearTimeout(liveNetSlowTimer);
+    liveNetSlowTimer = setTimeout(() => {
+      liveNetSlowTimer = null;
+      refreshLiveCallBoxState();
+    }, 3600);
+  }
+
   function encodePcmToWavBlob(chunks, inputRate, targetRate = LIVE_WAV_SAMPLE_RATE) {
     let totalLen = 0;
     for (let i = 0; i < chunks.length; i++) totalLen += chunks[i].length;
@@ -8761,6 +8830,7 @@ Quy tắc:
       offset += chunks[i].length;
     }
 
+    // 블록 평균 안티앨리어싱 다운샘플링 (자음·성조 고주파 왜곡 방지)
     let samples = merged;
     let outRate = inputRate;
     if (inputRate > targetRate) {
@@ -8768,13 +8838,27 @@ Quy tắc:
       const newLen = Math.max(1, Math.floor(merged.length / ratio));
       samples = new Float32Array(newLen);
       for (let i = 0; i < newLen; i++) {
-        const idx = i * ratio;
-        const i0 = Math.floor(idx);
-        const i1 = Math.min(i0 + 1, merged.length - 1);
-        const frac = idx - i0;
-        samples[i] = merged[i0] + (merged[i1] - merged[i0]) * frac;
+        const startIdx = Math.floor(i * ratio);
+        const endIdx = Math.min(merged.length, Math.max(startIdx + 1, Math.floor((i + 1) * ratio)));
+        let sum = 0;
+        for (let j = startIdx; j < endIdx; j++) sum += merged[j];
+        samples[i] = sum / (endIdx - startIdx);
       }
       outRate = targetRate;
+    }
+
+    // 피크 자동 정규화 (거치대 원거리·작은 목소리 보강, 배경잡음 과증폭 방지를 위해 최대 4.5배 제한)
+    let maxAbs = 0;
+    for (let i = 0; i < samples.length; i++) {
+      const a = Math.abs(samples[i]);
+      if (a > maxAbs) maxAbs = a;
+    }
+    if (maxAbs > 0.008 && maxAbs < 0.72) {
+      const gain = Math.min(4.5, 0.78 / maxAbs);
+      for (let i = 0; i < samples.length; i++) {
+        const v = samples[i] * gain;
+        samples[i] = v > 1 ? 1 : (v < -1 ? -1 : v);
+      }
     }
 
     const dataBytes = samples.length * 2;
@@ -8810,12 +8894,14 @@ Quy tắc:
   function finishLivePcmCapture(discard = false) {
     const chunksCopy = liveSpeechPcmChunks.slice();
     const voicedMsCopy = liveVoicedMs;
+    const peakRmsCopy = livePeakRms;
     const durMs = liveSpeechStartAt ? (Date.now() - liveSpeechStartAt) : 0;
     const hintText = `${liveFinalBuffer} ${liveInterimText}`.trim();
 
     liveSpeaking = false;
     liveSpeechPcmChunks = [];
     liveVoicedMs = 0;
+    livePeakRms = 0;
     liveSpeechStartAt = 0;
     liveFinalBuffer = "";
     liveInterimText = "";
@@ -8826,7 +8912,37 @@ Quy tắc:
     }
 
     const wavBlob = encodePcmToWavBlob(chunksCopy, liveSampleRate, LIVE_WAV_SAMPLE_RATE);
-    processLiveUtterance(wavBlob, "audio/wav", hintText);
+    processLiveUtterance(wavBlob, "audio/wav", hintText, { peakRms: peakRmsCopy, voicedMs: voicedMsCopy });
+  }
+
+  function pollRemoteAudioLevelForEchoGate() {
+    if (callState !== "active" || !pc || isRemoteMuted) {
+      liveRemoteAudioLevel = 0;
+      return;
+    }
+    try {
+      const receivers = pc.getReceivers ? pc.getReceivers() : [];
+      let detected = 0;
+      for (let i = 0; i < receivers.length; i++) {
+        const r = receivers[i];
+        if (!r || !r.track || r.track.kind !== "audio") continue;
+        if (typeof r.getSynchronizationSources === "function") {
+          const srcs = r.getSynchronizationSources();
+          if (Array.isArray(srcs) && srcs.length > 0) {
+            const lvl = Number(srcs[0].audioLevel || 0);
+            if (isFinite(lvl) && lvl > detected) detected = lvl;
+          }
+        }
+      }
+      if (detected > liveRemoteAudioLevel) {
+        liveRemoteAudioLevel = detected;
+      } else {
+        liveRemoteAudioLevel = liveRemoteAudioLevel * 0.72;
+        if (liveRemoteAudioLevel < 0.005) liveRemoteAudioLevel = 0;
+      }
+    } catch {
+      liveRemoteAudioLevel = 0;
+    }
   }
 
   function startLiveTranslateEngine() {
@@ -8853,14 +8969,54 @@ Quy tắc:
       const maxPreRollSamples = Math.round(liveSampleRate * (LIVE_PREROLL_MS / 1000));
 
       const src = liveAudioCtx.createMediaStreamSource(liveSourceStream);
-      liveProcessor = liveAudioCtx.createScriptProcessor(2048, 1, 1);
       liveZeroGain = liveAudioCtx.createGain();
       // 0 대신 들리지 않는 극소값(0.0001)을 연결해 iOS WebKit의 오디오 그래프 절전 중지 방지
       liveZeroGain.gain.value = 0.0001;
 
-      src.connect(liveProcessor);
-      liveProcessor.connect(liveZeroGain);
-      liveZeroGain.connect(liveAudioCtx.destination);
+      // 이중 경로 오디오 DSP:
+      // - Ch0(전송용): 80Hz 고역통과 (저주파 바람/에어컨 웅웅거림만 제거, 자음·성조 보존)
+      // - Ch1(VAD감지용): 250~3400Hz 사람 목소리 대역 필터 (식기·차량·배경 소음 오감지 차단)
+      let dualChannelMode = false;
+      try {
+        liveHp80Node = liveAudioCtx.createBiquadFilter();
+        liveHp80Node.type = "highpass";
+        liveHp80Node.frequency.value = 80;
+        liveHp80Node.Q.value = 0.7;
+
+        liveVadHpNode = liveAudioCtx.createBiquadFilter();
+        liveVadHpNode.type = "highpass";
+        liveVadHpNode.frequency.value = 250;
+        liveVadHpNode.Q.value = 0.7;
+
+        liveVadLpNode = liveAudioCtx.createBiquadFilter();
+        liveVadLpNode.type = "lowpass";
+        liveVadLpNode.frequency.value = 3400;
+        liveVadLpNode.Q.value = 0.7;
+
+        liveMergerNode = liveAudioCtx.createChannelMerger(2);
+        liveProcessor = liveAudioCtx.createScriptProcessor(2048, 2, 1);
+
+        src.connect(liveHp80Node);
+        liveHp80Node.connect(liveMergerNode, 0, 0);
+
+        src.connect(liveVadHpNode);
+        liveVadHpNode.connect(liveVadLpNode);
+        liveVadLpNode.connect(liveMergerNode, 0, 1);
+
+        liveMergerNode.connect(liveProcessor);
+        liveProcessor.connect(liveZeroGain);
+        liveZeroGain.connect(liveAudioCtx.destination);
+        dualChannelMode = true;
+      } catch {
+        liveHp80Node = null;
+        liveVadHpNode = null;
+        liveVadLpNode = null;
+        liveMergerNode = null;
+        liveProcessor = liveAudioCtx.createScriptProcessor(2048, 1, 1);
+        src.connect(liveProcessor);
+        liveProcessor.connect(liveZeroGain);
+        liveZeroGain.connect(liveAudioCtx.destination);
+      }
 
       if (liveResumeTimer) clearInterval(liveResumeTimer);
       liveResumeTimer = setInterval(() => {
@@ -8869,12 +9025,17 @@ Quy tắc:
         }
       }, 1500);
 
+      if (liveRemoteAudioTimer) clearInterval(liveRemoteAudioTimer);
+      liveRemoteAudioLevel = 0;
+      liveRemoteAudioTimer = setInterval(pollRemoteAudioLevelForEchoGate, 120);
+
       liveVadActive = true;
-      liveNoiseFloor = 0.008;
+      liveNoiseFloor = 0.007;
       liveRmsWindow = [];
       liveSpeaking = false;
       liveOnsetAt = 0;
       liveVoicedMs = 0;
+      livePeakRms = 0;
       liveSpeechStartAt = 0;
       liveLastVoiceAt = 0;
       livePreRollChunks = [];
@@ -8889,8 +9050,11 @@ Quy tắc:
 
       liveProcessor.onaudioprocess = (event) => {
         if (!liveVadActive) return;
-        const input = event.inputBuffer.getChannelData(0);
-        if (!input || input.length === 0) return;
+        const rawInput = event.inputBuffer.getChannelData(0);
+        if (!rawInput || rawInput.length === 0) return;
+        const vadInput = (dualChannelMode && event.inputBuffer.numberOfChannels > 1)
+          ? event.inputBuffer.getChannelData(1)
+          : rawInput;
 
         if (isRecording || isMuted) {
           liveMiniVolBar.style.width = "4%";
@@ -8903,27 +9067,27 @@ Quy tắc:
         }
 
         let sumSq = 0;
-        for (let i = 0; i < input.length; i++) {
-          const v = input[i];
+        for (let i = 0; i < vadInput.length; i++) {
+          const v = vadInput[i];
           sumSq += v * v;
         }
-        const rms = Math.sqrt(sumSq / input.length);
+        const rms = Math.sqrt(sumSq / vadInput.length);
         const now = Date.now();
         if (now - liveLastVolBarAt >= 120) {
           liveLastVolBarAt = now;
-          const pct = Math.min(100, Math.max(4, Math.round(rms * 600)));
+          const pct = Math.min(100, Math.max(4, Math.round(rms * 650)));
           liveMiniVolBar.style.width = `${pct}%`;
         }
-        const chunkMs = (input.length / liveSampleRate) * 1000;
-        const chunkCopy = new Float32Array(input);
+        const chunkMs = (rawInput.length / liveSampleRate) * 1000;
+        const chunkCopy = new Float32Array(rawInput);
 
-        // 최근 ~1.5초 구간의 하위 20% 바닥 소음 추적 (녹음 중에도 식당 배경소음에 맞춰 자동 상향)
+        // 최근 ~1.5초 구간의 하위 20% 바닥 소음 추적
         liveRmsWindow.push(rms);
         if (liveRmsWindow.length > 36) liveRmsWindow.shift();
 
         if (!liveSpeaking) {
           if (rms > liveNoiseFloor) {
-            liveNoiseFloor = liveNoiseFloor * 0.92 + Math.min(rms, 0.09) * 0.08;
+            liveNoiseFloor = liveNoiseFloor * 0.92 + Math.min(rms, 0.085) * 0.08;
           } else {
             liveNoiseFloor = liveNoiseFloor * 0.97 + rms * 0.03;
           }
@@ -8931,15 +9095,18 @@ Quy tắc:
           const sorted = liveRmsWindow.slice().sort((a, b) => a - b);
           const p20 = sorted[Math.floor(sorted.length * 0.2)];
           if (p20 > liveNoiseFloor) {
-            liveNoiseFloor = liveNoiseFloor * 0.95 + Math.min(p20, 0.09) * 0.05;
+            liveNoiseFloor = liveNoiseFloor * 0.95 + Math.min(p20, 0.085) * 0.05;
           } else {
             liveNoiseFloor = liveNoiseFloor * 0.985 + p20 * 0.015;
           }
         }
-        liveNoiseFloor = Math.min(0.075, Math.max(0.004, liveNoiseFloor));
+        liveNoiseFloor = Math.min(0.070, Math.max(0.0035, liveNoiseFloor));
 
-        // peak 단독 트리거 제거: RMS가 주변 바닥 소음보다 확실히 클 때만 발화로 인정
-        const rmsThreshold = Math.max(0.014, liveNoiseFloor * 2.1 + 0.006);
+        // 스피커폰 에코 게이트: 상대방이 크게 말할 때는 내 발화 문턱값을 동적으로 상향
+        const echoBoost = (callState === "active" && !isRemoteMuted && liveRemoteAudioLevel > 0.045)
+          ? Math.min(0.055, liveRemoteAudioLevel * 0.14)
+          : 0;
+        const rmsThreshold = Math.max(0.012, liveNoiseFloor * 2.05 + 0.005) + echoBoost;
         const isVoiceNow = (rms > rmsThreshold);
 
         if (!liveSpeaking) {
@@ -8957,6 +9124,7 @@ Quy tắc:
               liveSpeechStartAt = now;
               liveLastVoiceAt = now;
               liveVoicedMs = LIVE_ONSET_MS;
+              livePeakRms = rms;
               liveOnsetAt = 0;
               liveSpeechPcmChunks = livePreRollChunks.slice();
               livePreRollChunks = [];
@@ -8968,13 +9136,23 @@ Quy tắc:
           }
         } else {
           liveSpeechPcmChunks.push(chunkCopy);
-          if (rms > rmsThreshold * 0.70) {
+          if (rms > livePeakRms) livePeakRms = rms;
+          if (rms > rmsThreshold * 0.68) {
             liveLastVoiceAt = now;
             liveVoicedMs += chunkMs;
           }
           const elapsed = now - liveSpeechStartAt;
           const silenceFor = now - liveLastVoiceAt;
-          if (silenceFor >= LIVE_SILENCE_MS || elapsed >= LIVE_MAX_CHUNK_MS) {
+
+          // 스마트 문장 끊기: 짧은 대답은 빠르게(650ms), 긴 문장은 6.5초 이후 짧은 숨고르기(320ms)에서 자연 절단
+          let targetSilenceMs = LIVE_SILENCE_MS;
+          if (elapsed >= LIVE_SOFT_CUT_MS) {
+            targetSilenceMs = LIVE_SOFT_SILENCE_MS;
+          } else if (elapsed <= LIVE_SHORT_UTTERANCE_MS) {
+            targetSilenceMs = LIVE_SHORT_SILENCE_MS;
+          }
+
+          if (silenceFor >= targetSilenceMs || elapsed >= LIVE_MAX_CHUNK_MS) {
             finishLivePcmCapture(false);
           }
         }
@@ -8990,13 +9168,17 @@ Quy tắc:
     liveRmsWindow = [];
     livePreRollChunks = [];
     livePreRollSamples = 0;
+    liveRemoteAudioLevel = 0;
     if (liveResumeTimer) { clearInterval(liveResumeTimer); liveResumeTimer = null; }
+    if (liveRemoteAudioTimer) { clearInterval(liveRemoteAudioTimer); liveRemoteAudioTimer = null; }
+    if (liveNetSlowTimer) { clearTimeout(liveNetSlowTimer); liveNetSlowTimer = null; }
     stopLiveSpeechPreview();
     if (liveSpeaking) {
       finishLivePcmCapture(true);
     } else {
       liveSpeechPcmChunks = [];
       liveVoicedMs = 0;
+      livePeakRms = 0;
       liveSpeechStartAt = 0;
     }
     if (liveProcessor) {
@@ -9004,10 +9186,14 @@ Quy tắc:
       try { liveProcessor.disconnect(); } catch {}
       liveProcessor = null;
     }
-    if (liveZeroGain) {
-      try { liveZeroGain.disconnect(); } catch {}
-      liveZeroGain = null;
-    }
+    [liveHp80Node, liveVadHpNode, liveVadLpNode, liveMergerNode, liveZeroGain].forEach(node => {
+      if (node) { try { node.disconnect(); } catch {} }
+    });
+    liveHp80Node = null;
+    liveVadHpNode = null;
+    liveVadLpNode = null;
+    liveMergerNode = null;
+    liveZeroGain = null;
     if (liveAudioCtx) { liveAudioCtx.close().catch(() => {}); liveAudioCtx = null; }
     if (liveSourceStream) {
       if (liveStopSourceOnFinish) liveSourceStream.getTracks().forEach(tr => tr.stop());
@@ -9016,6 +9202,7 @@ Quy tắc:
     }
     liveMiniVolBar.style.width = "4%";
     if (clearText) {
+      liveNetSlowUntil = 0;
       if (myLiveClearTimer) { clearTimeout(myLiveClearTimer); myLiveClearTimer = null; }
       liveMyText.textContent = "";
       liveMyTrans.textContent = "";
@@ -9023,7 +9210,42 @@ Quy tắc:
     }
   }
 
-  async function processLiveUtterance(audioBlob, cleanMime, speechHint = "") {
+  async function translateLiveTextWithContext(recognizedText, msgLang, liveCtxText) {
+    const sourceLang = msgLang === "ko" ? "한국어" : "베트남어";
+    const targetLang = msgLang === "ko" ? "베트남어" : "한국어";
+    const slCode = msgLang === "ko" ? "ko" : "vi";
+    const tlCode = msgLang === "ko" ? "vi" : "ko";
+
+    const systemInstruction = `너는 한국어와 베트남어 실시간 영상통화 전문 통역사야.
+[규칙]
+${getHonorificRule(msgLang)}
+- 직전 대화 문맥을 참고해 생략된 주어·지시어·발음 오인식을 자연스럽게 보정하되, 화제가 바뀌면 억지로 끼워 맞추지 마.
+- 반드시 자연스러운 구어체 ${targetLang} 번역문 1가지만 출력해. (원문 반복·설명 금지)`;
+    const userPrompt = `${liveCtxText}[${sourceLang} → ${targetLang} 실시간 통역]
+${recognizedText}`;
+
+    try {
+      const data = await callGeminiWithFallback({
+        system_instruction: { parts: [{ text: systemInstruction }] },
+        contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+        generationConfig: { temperature: 0.2, maxOutputTokens: 240 }
+      }, { baseTimeoutMs: 8500, fallbackTimeoutMs: 10000 });
+      const parts = data.candidates?.[0]?.content?.parts || [];
+      for (const p of parts) {
+        if (p.thought) continue;
+        if (p.text && p.text.trim()) return p.text.trim();
+      }
+    } catch {}
+
+    try {
+      const groqOut = await translateWithGroq(systemInstruction, userPrompt, 6000);
+      if (groqOut) return groqOut;
+    } catch {}
+
+    return await translateWithFreeGoogle(recognizedText, slCode, tlCode);
+  }
+
+  async function processLiveUtterance(audioBlob, cleanMime, speechHint = "", meta = {}) {
     if (!apiKey || !roomPass) return;
     if (callState !== "active" && callState !== "test") return;
 
@@ -9034,35 +9256,39 @@ Quy tắc:
       const slCode = myRole === "ko" ? "ko" : "vi";
       const sourceLang = myRole === "ko" ? "한국어" : "베트남어";
       const targetLang = myRole === "ko" ? "베트남어" : "한국어";
+      const liveCtxText = buildLiveContextText();
 
       let orig = "";
       let trans = "";
       let geminiDirectOk = false;
+      let groqAttempted = false;
+      let groqOk = false;
 
-      // 1순위: Gemini 오디오 직접 청취 + 문맥 번역
+      // 1순위: Gemini 오디오 직접 청취 + 통화 직전 문맥 반영 (느린 모바일 망 고려해 11s/13s 타임아웃)
       try {
         const base64Audio = await blobToBase64(audioBlob);
-        const systemInstruction = `너는 한국어와 베트남어 실시간 전문 통역사야.
+        const systemInstruction = `너는 한국어와 베트남어 실시간 영상통화 전문 통역사야.
 [규칙]
 ${getHonorificRule(myRole)}
-- 배경 잡음은 무시하고 화자의 ${sourceLang} 목소리만 받아써서 반드시 ${targetLang}로 번역해.
-- 말 없이 잡음뿐이면 {"original": "", "translated": ""} 반환.
+- 배경 잡음·에코는 무시하고 화자의 ${sourceLang} 목소리만 정확하게 받아써서 자연스러운 구어체 ${targetLang}로 번역해.
+- 직전 대화 문맥을 참고해 짧은 대답이나 발음·성조가 살짝 뭉개진 단어를 자연스럽게 복원해.
+- 화자의 말 없이 잡음뿐이면 {"original": "", "translated": ""} 반환.
 - 반드시 JSON으로만 응답: {"original": "${sourceLang} 원문", "translated": "${targetLang} 번역문"}`;
         const data = await callGeminiWithFallback({
           system_instruction: { parts: [{ text: systemInstruction }] },
           contents: [{
             role: "user",
             parts: [
-              { text: `[실시간 영상통화 통역: ${sourceLang} → ${targetLang}]` },
+              { text: `${liveCtxText}[실시간 영상통화 통역: 화자의 ${sourceLang} 음성을 받아쓰고 ${targetLang}로 번역하세요]` },
               { inline_data: { mime_type: normalizeGeminiAudioMime(cleanMime), data: base64Audio } }
             ]
           }],
           generationConfig: {
             temperature: 0.2,
-            maxOutputTokens: 260,
+            maxOutputTokens: 280,
             responseMimeType: "application/json"
           }
-        }, { baseTimeoutMs: 6500, fallbackTimeoutMs: 8000 });
+        }, { baseTimeoutMs: 11000, fallbackTimeoutMs: 13000 });
 
         const parts = data.candidates?.[0]?.content?.parts || [];
         let rawJson = "{}";
@@ -9079,21 +9305,35 @@ ${getHonorificRule(myRole)}
         geminiDirectOk = false;
       }
 
-      // 2순위 백업: Gemini 오류/지연 시 Groq Whisper STT + 텍스트 번역
-      if (!orig && !geminiDirectOk) {
-        const groqRes = await transcribeWithGroq(audioBlob, cleanMime, slCode, { strictNoSpeech: true });
-        if (groqRes.ok) {
+      // 2순위 자동 구제: Gemini 오류/지연 또는 충분한 발화 에너지가 있었는데 빈 값이 나온 경우 Groq Whisper + 문맥 번역 실행
+      const hasStrongSpeech = (Number(meta.peakRms || 0) >= 0.025) || (Number(meta.voicedMs || 0) >= 480);
+      if (!orig && (!geminiDirectOk || hasStrongSpeech)) {
+        groqAttempted = true;
+        const groqRes = await transcribeWithGroq(audioBlob, cleanMime, slCode, {
+          strictNoSpeech: true,
+          prompt: buildLiveGroqPromptHint(slCode)
+        });
+        groqOk = Boolean(groqRes && groqRes.ok);
+        if (groqOk && groqRes.text) {
           orig = groqRes.text;
         } else if (speechHint) {
           orig = speechHint;
         }
         if (orig) {
-          trans = await translateTextForLang(orig, myRole);
+          trans = await translateLiveTextWithContext(orig, myRole, liveCtxText);
         }
       }
 
-      if (!orig) return;
+      if (!orig) {
+        if (!geminiDirectOk && (!groqAttempted || !groqOk)) {
+          showLiveNetSlowNotice();
+        }
+        return;
+      }
+
       const finalTrans = (trans || orig).trim();
+      liveNetSlowUntil = 0;
+      pushLiveContext(myRole, orig, finalTrans);
       showMyLiveResult(orig, finalTrans);
 
       if (callState === "active") {
@@ -9108,28 +9348,91 @@ ${getHonorificRule(myRole)}
         });
       }
     } catch {
-      // 실시간 자막 실패는 통화를 방해하지 않도록 조용히 무시
+      showLiveNetSlowNotice();
     } finally {
       liveInFlightCount = Math.max(0, liveInFlightCount - 1);
       refreshLiveCallBoxState();
     }
   }
 
+  function attachSubtitleDataChannel(dc) {
+    if (!dc) return;
+    if (subtitleDataChannel && subtitleDataChannel !== dc) {
+      try {
+        subtitleDataChannel.onmessage = null;
+        subtitleDataChannel.onclose = null;
+        subtitleDataChannel.onerror = null;
+        subtitleDataChannel.close();
+      } catch {}
+    }
+    subtitleDataChannel = dc;
+    dc.onmessage = (event) => {
+      try {
+        if (callState !== "active") return;
+        const msg = JSON.parse(event.data || "{}");
+        if (!msg || msg.type !== "live_sub" || !msg.id) return;
+        if (seenLiveSubIds.has(msg.id)) return;
+        seenLiveSubIds.add(msg.id);
+        pushLiveContext(getOtherRole(), msg.orig || "", msg.trans || msg.orig || "");
+        pushPartnerSubtitleItem({
+          id: msg.id,
+          orig: msg.orig || "",
+          trans: msg.trans || msg.orig || ""
+        });
+        if (seenLiveSubIds.size > 100) {
+          seenLiveSubIds = new Set(Array.from(seenLiveSubIds).slice(-50));
+        }
+      } catch {}
+    };
+    dc.onclose = () => {
+      if (subtitleDataChannel === dc) subtitleDataChannel = null;
+    };
+    dc.onerror = () => {
+      if (subtitleDataChannel === dc) subtitleDataChannel = null;
+    };
+  }
+
+  function closeSubtitleDataChannel() {
+    if (!subtitleDataChannel) return;
+    try {
+      subtitleDataChannel.onmessage = null;
+      subtitleDataChannel.onclose = null;
+      subtitleDataChannel.onerror = null;
+      subtitleDataChannel.close();
+    } catch {}
+    subtitleDataChannel = null;
+  }
+
   function broadcastLiveSubtitle(orig, trans) {
     if (!roomPass || callState !== "active") return;
     const now = Date.now();
     const id = `${now}_${Math.random().toString(36).slice(2, 6)}`;
-    myLiveSubEvents = myLiveSubEvents.filter(e => now - e.ts < 12000);
-    myLiveSubEvents.push({ id, orig, trans, ts: now });
-    if (myLiveSubEvents.length > 5) myLiveSubEvents = myLiveSubEvents.slice(-5);
 
-    patchRoom({ [`liveSubtitles/${myRole}`]: myLiveSubEvents });
+    // 1순위: WebRTC DataChannel P2P 초저지연 직송 (~0.05초)
+    let sentViaDc = false;
+    if (subtitleDataChannel && subtitleDataChannel.readyState === "open") {
+      try {
+        subtitleDataChannel.send(JSON.stringify({ type: "live_sub", id, orig, trans, ts: now }));
+        sentViaDc = true;
+      } catch {
+        sentViaDc = false;
+      }
+    }
 
-    if (liveSubClearTimer) clearTimeout(liveSubClearTimer);
-    liveSubClearTimer = setTimeout(() => {
-      myLiveSubEvents = [];
-      if (roomPass) patchRoom({ [`liveSubtitles/${myRole}`]: null });
-    }, 13000);
+    // 2순위 백업: DataChannel 미연결 시 Firebase 폴링 경로로 자동 우회
+    if (!sentViaDc) {
+      myLiveSubEvents = myLiveSubEvents.filter(e => now - e.ts < 25000);
+      myLiveSubEvents.push({ id, orig, trans, ts: now });
+      if (myLiveSubEvents.length > 5) myLiveSubEvents = myLiveSubEvents.slice(-5);
+
+      patchRoom({ [`liveSubtitles/${myRole}`]: myLiveSubEvents });
+
+      if (liveSubClearTimer) clearTimeout(liveSubClearTimer);
+      liveSubClearTimer = setTimeout(() => {
+        myLiveSubEvents = [];
+        if (roomPass) patchRoom({ [`liveSubtitles/${myRole}`]: null });
+      }, 26000);
+    }
   }
 
   function pushPartnerSubtitleItem(item) {
@@ -9201,9 +9504,10 @@ ${getHonorificRule(myRole)}
 
     if (callState !== "active") return;
 
-    const fresh = otherList.filter(ev => ev && ev.id && !seenLiveSubIds.has(ev.id) && (now - ev.ts < 12000));
+    const fresh = otherList.filter(ev => ev && ev.id && !seenLiveSubIds.has(ev.id) && (now - ev.ts < 25000));
     fresh.forEach(ev => {
       seenLiveSubIds.add(ev.id);
+      pushLiveContext(getOtherRole(), ev.orig || "", ev.trans || ev.orig || "");
       pushPartnerSubtitleItem({
         id: ev.id,
         orig: ev.orig || "",
@@ -10594,9 +10898,11 @@ ${getHonorificRule(myRole)}
       stopMediaWatchdog();
       stopLiveTranslateEngine(false);
 
+      closeSubtitleDataChannel();
       if (pc) {
         pc.onicecandidate = null;
         pc.ontrack = null;
+        pc.ondatachannel = null;
         pc.oniceconnectionstatechange = null;
         pc.onconnectionstatechange = null;
         pc.close();
@@ -10901,9 +11207,11 @@ ${getHonorificRule(myRole)}
   }
 
   async function initPeerConnection() {
+    closeSubtitleDataChannel();
     if (pc) {
       pc.onicecandidate = null;
       pc.ontrack = null;
+      pc.ondatachannel = null;
       pc.oniceconnectionstatechange = null;
       pc.onconnectionstatechange = null;
       pc.close();
@@ -10918,6 +11226,16 @@ ${getHonorificRule(myRole)}
     lastHandledFullResetReqTs = Date.now();
 
     pc = new RTCPeerConnection(ICE_CONFIG);
+    pc.ondatachannel = (event) => {
+      if (event && event.channel && event.channel.label === "subtitles") {
+        attachSubtitleDataChannel(event.channel);
+      }
+    };
+    if (isCaller) {
+      try {
+        attachSubtitleDataChannel(pc.createDataChannel("subtitles", { ordered: true }));
+      } catch {}
+    }
 
     localStream.getTracks().forEach(track => {
       pc.addTrack(track, localStream);
@@ -11129,6 +11447,7 @@ ${getHonorificRule(myRole)}
     if (dCtx) dCtx.clearRect(0, 0, doodleCanvas.width, doodleCanvas.height);
 
     stopLiveTranslateEngine(true);
+    liveContextHistory = [];
     clearPartnerSubtitleStack();
     if (roomPass && myLiveSubEvents.length > 0) {
       myLiveSubEvents = [];
@@ -11140,9 +11459,11 @@ ${getHonorificRule(myRole)}
     hideVideoSubtitle();
     releaseWakeLock();
 
+    closeSubtitleDataChannel();
     if (pc) {
       pc.onicecandidate = null;
       pc.ontrack = null;
+      pc.ondatachannel = null;
       pc.oniceconnectionstatechange = null;
       pc.onconnectionstatechange = null;
       pc.close();
@@ -11827,7 +12148,7 @@ ${getHonorificRule(myRole)}
     }
 
     const sttModel = langCode === "vi" ? GROQ_STT_MODEL_VI : GROQ_STT_MODEL;
-    const sttTimeoutMs = langCode === "vi" ? 7500 : 6000;
+    const sttTimeoutMs = langCode === "vi" ? 9500 : 8500;
     const filename = pickGroqFilename(cleanMime);
 
     const postGroq = async (respFmt) => {
@@ -11837,6 +12158,9 @@ ${getHonorificRule(myRole)}
       fd.append("language", langCode);
       fd.append("response_format", respFmt);
       fd.append("temperature", "0");
+      if (opts.prompt && String(opts.prompt).trim()) {
+        fd.append("prompt", String(opts.prompt).trim().slice(0, 220));
+      }
       return await fetchWithTimeout("https://api.groq.com/openai/v1/audio/transcriptions", {
         method: "POST",
         headers: {
