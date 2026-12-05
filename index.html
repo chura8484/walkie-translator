@@ -879,8 +879,8 @@
       transform: translateX(-50%);
       display: flex;
       align-items: center;
-      gap: 6px;
-      padding: 6px 10px;
+      gap: 5px;
+      padding: 6px 9px;
       background: rgba(0,0,0,0.62);
       backdrop-filter: blur(6px);
       border-radius: 26px;
@@ -903,7 +903,87 @@
       transform: translate(-50%, 0);
     }
 
-    .vc-btn { position: relative; width: 36px; height: 36px; border-radius: 50%; border: none; outline: none; background: rgba(255,255,255,0.16); color: #fff; font-size: 15px; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
+    .vc-btn { position: relative; width: 34px; height: 34px; border-radius: 50%; border: none; outline: none; background: rgba(255,255,255,0.16); color: #fff; font-size: 15px; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
+    .vc-btn.filter-on { background: linear-gradient(135deg, #ec407a, #7e57c2); box-shadow: 0 0 10px rgba(236, 64, 122, 0.55); }
+
+    #callFilterBar {
+      position: absolute;
+      bottom: 60px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      max-width: 94%;
+      overflow-x: auto;
+      scrollbar-width: none;
+      background: rgba(14, 16, 22, 0.80);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      backdrop-filter: blur(8px);
+      border-radius: 22px;
+      z-index: 17;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    #callFilterBar::-webkit-scrollbar { display: none; }
+    body.in-video-call.video-fullscreen #callFilterBar {
+      bottom: 198px;
+      opacity: 0;
+      pointer-events: none;
+    }
+    body.in-video-call.video-fullscreen.no-emoji-bar #callFilterBar {
+      bottom: 150px;
+    }
+    body.in-video-call.video-fullscreen.video-menu-open #callFilterBar {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .ar-filter-chip {
+      padding: 6px 11px;
+      border-radius: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      font-size: 12px;
+      font-weight: bold;
+      white-space: nowrap;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+    }
+    .ar-filter-chip:active { transform: scale(0.94); }
+    .ar-filter-chip.active {
+      background: #0078ff;
+      border-color: #64b5f6;
+      color: #fff;
+    }
+    .ar-filter-chip.beauty-chip.active {
+      background: linear-gradient(135deg, #ec407a, #ab47bc);
+      border-color: #f48fb1;
+    }
+    .ar-filter-divider {
+      width: 1px;
+      height: 18px;
+      background: rgba(255, 255, 255, 0.25);
+      flex-shrink: 0;
+    }
+    .ar-loading-pill {
+      position: absolute;
+      top: 64px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 6px 13px;
+      border-radius: 16px;
+      background: rgba(18, 22, 32, 0.86);
+      border: 1px solid rgba(128, 216, 255, 0.45);
+      color: #e1f5fe;
+      font-size: 12px;
+      font-weight: bold;
+      white-space: nowrap;
+      z-index: 22;
+      pointer-events: none;
+      box-shadow: 0 3px 12px rgba(0, 0, 0, 0.45);
+    }
     .vc-btn.off { background: #ef6c00; }
     .vc-btn.slash::after {
       content: "";
@@ -1127,7 +1207,8 @@
       justify-content: space-between;
       overflow: hidden;
     }
-    #videoRecPreview {
+    #videoRecPreview,
+    #camFilterCanvas {
       position: absolute;
       inset: 0;
       width: 100%;
@@ -1135,6 +1216,34 @@
       object-fit: cover;
       background: #000;
     }
+    #camFilterCanvas {
+      z-index: 1;
+      pointer-events: none;
+    }
+    .video-rec-top-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .video-rec-top-btn.filter-on {
+      background: linear-gradient(135deg, #ec407a, #7e57c2);
+      border-color: rgba(255, 255, 255, 0.65);
+    }
+    #camFilterTray {
+      width: 100%;
+      max-width: 440px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      border-radius: 20px;
+      background: rgba(12, 14, 20, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      backdrop-filter: blur(6px);
+    }
+    #camFilterTray::-webkit-scrollbar { display: none; }
     .video-rec-top {
       position: relative;
       z-index: 2;
@@ -1880,13 +1989,29 @@
 
 <div id="videoRecordModal" class="hidden">
   <video id="videoRecPreview" autoplay playsinline muted></video>
+  <canvas id="camFilterCanvas" class="hidden"></canvas>
   <div id="videoRecFlash"></div>
+  <div id="camFilterLoading" class="ar-loading-pill hidden">⏳ 얼굴 인식 AI 준비 중...</div>
   <div class="video-rec-top">
     <button class="video-rec-top-btn" onclick="closeVideoRecordModal()">✕</button>
     <div id="videoRecTimerBadge" class="video-rec-timer hidden-placeholder">00:00 / 01:00</div>
-    <button id="videoRecFlipBtn" class="video-rec-top-btn" onclick="flipVideoRecCamera()">🔄</button>
+    <div class="video-rec-top-right">
+      <button id="camFilterToggleBtn" class="video-rec-top-btn" onclick="toggleCamFilterTray()" title="얼굴 필터">✨</button>
+      <button id="videoRecFlipBtn" class="video-rec-top-btn" onclick="flipVideoRecCamera()">🔄</button>
+    </div>
   </div>
   <div class="video-rec-bottom">
+    <div id="camFilterTray" class="hidden">
+      <button class="ar-filter-chip beauty-chip" data-filter-ctx="cam" data-beauty="1" onclick="toggleFaceBeauty('cam')">✨ 피부보정</button>
+      <div class="ar-filter-divider"></div>
+      <button class="ar-filter-chip active" data-filter-ctx="cam" data-sticker="none" onclick="setFaceArSticker('cam','none')">없음</button>
+      <button class="ar-filter-chip" data-filter-ctx="cam" data-sticker="cat" onclick="setFaceArSticker('cam','cat')">🐱 고양이</button>
+      <button class="ar-filter-chip" data-filter-ctx="cam" data-sticker="rabbit" onclick="setFaceArSticker('cam','rabbit')">🐰 토끼</button>
+      <button class="ar-filter-chip" data-filter-ctx="cam" data-sticker="glasses" onclick="setFaceArSticker('cam','glasses')">🕶️ 선글라스</button>
+      <button class="ar-filter-chip" data-filter-ctx="cam" data-sticker="crown" onclick="setFaceArSticker('cam','crown')">👑 왕관</button>
+      <button class="ar-filter-chip" data-filter-ctx="cam" data-sticker="hearts" onclick="setFaceArSticker('cam','hearts')">💕 볼하트</button>
+      <button class="ar-filter-chip" data-filter-ctx="cam" data-sticker="blush" onclick="setFaceArSticker('cam','blush')">🌸 화관</button>
+    </div>
     <div id="camModeSwitch" class="camera-mode-switch">
       <button id="camModePhotoBtn" class="cam-mode-btn active" onclick="setCameraModalMode('photo')">사진</button>
       <button id="camModeVideoBtn" class="cam-mode-btn" onclick="setCameraModalMode('video')">동영상</button>
@@ -1966,7 +2091,7 @@
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
   <button id="mediaGalleryBtn" class="setting-full-btn" onclick="openMediaGalleryModal()">🖼️ 사진/영상 모아보기</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v114</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v115</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2029,11 +2154,25 @@
   </div>
   <button id="showPipBtn" class="hidden" onclick="restorePip()">👤</button>
 
+  <div id="callFilterLoading" class="ar-loading-pill hidden">⏳ 얼굴 인식 AI 준비 중...</div>
+  <div id="callFilterBar" class="hidden">
+    <button class="ar-filter-chip beauty-chip" data-filter-ctx="call" data-beauty="1" onclick="toggleFaceBeauty('call')">✨ 피부보정</button>
+    <div class="ar-filter-divider"></div>
+    <button class="ar-filter-chip active" data-filter-ctx="call" data-sticker="none" onclick="setFaceArSticker('call','none')">없음</button>
+    <button class="ar-filter-chip" data-filter-ctx="call" data-sticker="cat" onclick="setFaceArSticker('call','cat')">🐱 고양이</button>
+    <button class="ar-filter-chip" data-filter-ctx="call" data-sticker="rabbit" onclick="setFaceArSticker('call','rabbit')">🐰 토끼</button>
+    <button class="ar-filter-chip" data-filter-ctx="call" data-sticker="glasses" onclick="setFaceArSticker('call','glasses')">🕶️ 선글라스</button>
+    <button class="ar-filter-chip" data-filter-ctx="call" data-sticker="crown" onclick="setFaceArSticker('call','crown')">👑 왕관</button>
+    <button class="ar-filter-chip" data-filter-ctx="call" data-sticker="hearts" onclick="setFaceArSticker('call','hearts')">💕 볼하트</button>
+    <button class="ar-filter-chip" data-filter-ctx="call" data-sticker="blush" onclick="setFaceArSticker('call','blush')">🌸 화관</button>
+  </div>
+
   <div id="videoControls">
     <button class="vc-btn" id="vcFlipBtn" onclick="switchCamera()" title="전면/후면">🔄</button>
     <button class="vc-btn" id="vcMuteBtn" onclick="toggleMute()" title="내 마이크 음소거">🎤</button>
     <button class="vc-btn" id="vcSpkBtn" onclick="toggleRemoteMute()" title="상대방 소리 음소거">🔊</button>
     <button class="vc-btn" id="vcCamBtn" onclick="toggleCamera()" title="카메라 끄기">📷</button>
+    <button class="vc-btn" id="vcFilterBtn" onclick="toggleCallFilterBar()" title="얼굴 필터">✨</button>
     <button class="vc-btn active" id="vcLiveBtn" onclick="toggleLiveTranslate()" title="실시간 번역 ON/OFF">🌐</button>
     <button class="vc-btn" id="vcFitBtn" onclick="toggleVideoFit()" title="화면 비율 전환">⛶</button>
     <button class="vc-btn" id="vcRatioBtn" onclick="toggleVideoRatio()" title="채팅 보기/숨기기">💬</button>
@@ -2107,7 +2246,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 114;
+  const APP_VERSION = 115;
   const MAX_BATCH_MEDIA_FILES = 20;
   const DEFAULT_PUSH_RELAY_URL = "https://push-relay.chura8484.workers.dev";
   const R2_MEDIA_AUTH = "anhem_r2_v110";
@@ -2293,6 +2432,16 @@
       mediaBatchUnsupported: "지원하지 않는 파일 형식입니다.",
       mediaBatchPartialFail: "일부 파일({n}개) 전송에 실패했습니다.",
       videoRecorderUnsupported: "이 브라우저에서는 동영상 촬영을 지원하지 않습니다.",
+      arLoadingAi: "⏳ 얼굴 인식 AI 준비 중...",
+      arLoadFail: "얼굴 인식 AI를 불러오지 못했습니다. 네트워크 상태를 확인해 주세요.",
+      arBeautyBtn: "✨ 피부보정",
+      arNoneBtn: "없음",
+      arCatBtn: "🐱 고양이",
+      arRabbitBtn: "🐰 토끼",
+      arGlassesBtn: "🕶️ 선글라스",
+      arCrownBtn: "👑 왕관",
+      arHeartsBtn: "💕 볼하트",
+      arBlushBtn: "🌸 화관",
       videoLabel: "🎬 동영상",
       videoLoading: "⏳ 동영상 불러오는 중...",
       videoExpired: "만료된 동영상입니다",
@@ -2448,6 +2597,16 @@
       mediaBatchUnsupported: "Định dạng tệp không được hỗ trợ.",
       mediaBatchPartialFail: "Không thể gửi {n} tệp.",
       videoRecorderUnsupported: "Trình duyệt này không hỗ trợ quay video.",
+      arLoadingAi: "⏳ Đang tải AI nhận diện khuôn mặt...",
+      arLoadFail: "Không thể tải AI nhận diện khuôn mặt. Vui lòng kiểm tra mạng.",
+      arBeautyBtn: "✨ Làm đẹp da",
+      arNoneBtn: "Tắt",
+      arCatBtn: "🐱 Mèo",
+      arRabbitBtn: "🐰 Thỏ",
+      arGlassesBtn: "🕶️ Kính râm",
+      arCrownBtn: "👑 Vương miện",
+      arHeartsBtn: "💕 Tim má",
+      arBlushBtn: "🌸 Vòng hoa",
       videoLabel: "🎬 Video",
       videoLoading: "⏳ Đang tải video...",
       videoExpired: "Video đã hết hạn",
@@ -4177,6 +4336,24 @@
     if (cmPhoto) cmPhoto.textContent = text.camModePhoto;
     const cmVideo = document.getElementById("camModeVideoBtn");
     if (cmVideo) cmVideo.textContent = text.camModeVideo;
+    const arLoadCam = document.getElementById("camFilterLoading");
+    if (arLoadCam) arLoadCam.textContent = text.arLoadingAi;
+    const arLoadCall = document.getElementById("callFilterLoading");
+    if (arLoadCall) arLoadCall.textContent = text.arLoadingAi;
+    document.querySelectorAll('.ar-filter-chip[data-beauty="1"]').forEach(el => { el.textContent = text.arBeautyBtn; });
+    const arLabelMap = {
+      none: text.arNoneBtn,
+      cat: text.arCatBtn,
+      rabbit: text.arRabbitBtn,
+      glasses: text.arGlassesBtn,
+      crown: text.arCrownBtn,
+      hearts: text.arHeartsBtn,
+      blush: text.arBlushBtn
+    };
+    document.querySelectorAll(".ar-filter-chip[data-sticker]").forEach(el => {
+      const k = el.getAttribute("data-sticker");
+      if (arLabelMap[k]) el.textContent = arLabelMap[k];
+    });
     const vRotBtn = document.getElementById("videoRotateBtn");
     if (vRotBtn) vRotBtn.textContent = text.videoRotate;
     const vDlBtn = document.getElementById("videoDownloadBtn");
@@ -7893,10 +8070,952 @@ Quy tắc:
     }
   }
 
+  /* ================= 얼굴 전용 피부보정 + 실시간 추적 AR 스티커 엔진 (MediaPipe) ================= */
+
+  const FACE_OVAL_IDX = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109];
+  const FACE_LEFT_EYE_IDX = [33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7];
+  const FACE_RIGHT_EYE_IDX = [362, 398, 384, 385, 386, 387, 388, 466, 263, 249, 390, 373, 374, 380, 381, 382];
+  const FACE_LEFT_BROW_IDX = [46, 53, 52, 65, 55, 107, 66, 105, 63, 70];
+  const FACE_RIGHT_BROW_IDX = [276, 283, 282, 295, 285, 336, 296, 334, 293, 300];
+  const FACE_LIPS_IDX = [61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 375, 321, 405, 314, 17, 84, 181, 91, 146];
+
+  let faceLandmarkerInstance = null;
+  let faceLandmarkerPromise = null;
+  let faceLastDetectTs = 0;
+
+  const faceFilterStates = {
+    cam: { beauty: false, sticker: "none", trayOpen: false },
+    call: { beauty: false, sticker: "none", trayOpen: false }
+  };
+
+  let camFilterRaf = null;
+  let camFilterRunning = false;
+  let camFilterSmoothLm = null;
+  let camFilterLastFaceAt = 0;
+  let camFilterLastInferAt = 0;
+  let camRecCanvasStream = null;
+
+  let callFilterRaf = null;
+  let callFilterRunning = false;
+  let callFilterPausedForBg = false;
+  let callFilterSmoothLm = null;
+  let callFilterLastFaceAt = 0;
+  let callFilterLastInferAt = 0;
+  let callFilterSrcVideo = null;
+  let callFilterCanvas = null;
+  let callFilteredStream = null;
+  let callFilteredVideoTrack = null;
+
+  let arSmoothCanvas = null;
+  let arMaskCanvas = null;
+  let arSkinTempCanvas = null;
+
+  function isFaceFilterActive(ctxName) {
+    const st = faceFilterStates[ctxName];
+    return Boolean(st && (st.beauty || (st.sticker && st.sticker !== "none")));
+  }
+
+  function showArLoadingBadge(ctxName, visible) {
+    const el = document.getElementById(ctxName === "cam" ? "camFilterLoading" : "callFilterLoading");
+    if (!el) return;
+    el.textContent = t().arLoadingAi;
+    el.classList.toggle("hidden", !visible);
+  }
+
+  async function ensureFaceLandmarkerReady(ctxName) {
+    if (faceLandmarkerInstance) return faceLandmarkerInstance;
+    if (faceLandmarkerPromise) {
+      showArLoadingBadge(ctxName, true);
+      try {
+        return await faceLandmarkerPromise;
+      } finally {
+        showArLoadingBadge(ctxName, false);
+      }
+    }
+
+    showArLoadingBadge(ctxName, true);
+    faceLandmarkerPromise = (async () => {
+      const cdnCandidates = [
+        {
+          modUrl: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs",
+          wasmUrl: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+        },
+        {
+          modUrl: "https://unpkg.com/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs",
+          wasmUrl: "https://unpkg.com/@mediapipe/tasks-vision@0.10.14/wasm"
+        }
+      ];
+      const modelUrl = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+      let lastErr = null;
+
+      for (let i = 0; i < cdnCandidates.length; i++) {
+        const cand = cdnCandidates[i];
+        try {
+          const visionMod = await import(cand.modUrl);
+          const FilesetResolver = visionMod.FilesetResolver;
+          const FaceLandmarker = visionMod.FaceLandmarker;
+          const fileset = await FilesetResolver.forVisionTasks(cand.wasmUrl);
+          let landmarker = null;
+          try {
+            landmarker = await FaceLandmarker.createFromOptions(fileset, {
+              baseOptions: { modelAssetPath: modelUrl, delegate: "GPU" },
+              runningMode: "VIDEO",
+              numFaces: 1,
+              minFaceDetectionConfidence: 0.45,
+              minFacePresenceConfidence: 0.45,
+              minTrackingConfidence: 0.45
+            });
+          } catch {
+            landmarker = await FaceLandmarker.createFromOptions(fileset, {
+              baseOptions: { modelAssetPath: modelUrl, delegate: "CPU" },
+              runningMode: "VIDEO",
+              numFaces: 1,
+              minFaceDetectionConfidence: 0.45,
+              minFacePresenceConfidence: 0.45,
+              minTrackingConfidence: 0.45
+            });
+          }
+          faceLandmarkerInstance = landmarker;
+          return landmarker;
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+      throw lastErr || new Error("mediapipe_load_failed");
+    })();
+
+    try {
+      return await faceLandmarkerPromise;
+    } catch (err) {
+      faceLandmarkerPromise = null;
+      throw err;
+    } finally {
+      showArLoadingBadge(ctxName, false);
+    }
+  }
+
+  function smoothFaceLandmarks(prevLm, nextLm, alpha = 0.45) {
+    if (!nextLm || nextLm.length < 468) return null;
+    if (!prevLm || prevLm.length !== nextLm.length) {
+      return nextLm.map(p => ({ x: p.x, y: p.y, z: p.z || 0 }));
+    }
+    const out = new Array(nextLm.length);
+    for (let i = 0; i < nextLm.length; i++) {
+      const p0 = prevLm[i];
+      const p1 = nextLm[i];
+      out[i] = {
+        x: p0.x + (p1.x - p0.x) * alpha,
+        y: p0.y + (p1.y - p0.y) * alpha,
+        z: (p0.z || 0) + ((p1.z || 0) - (p0.z || 0)) * alpha
+      };
+    }
+    return out;
+  }
+
+  function detectFaceLandmarksSafe(videoEl) {
+    if (!faceLandmarkerInstance || !videoEl) return null;
+    if (videoEl.readyState < 2 || videoEl.videoWidth < 2 || videoEl.videoHeight < 2) return null;
+    try {
+      const nowTs = Math.max(faceLastDetectTs + 1, Math.floor(performance.now()));
+      faceLastDetectTs = nowTs;
+      const result = faceLandmarkerInstance.detectForVideo(videoEl, nowTs);
+      if (result && Array.isArray(result.faceLandmarks) && result.faceLandmarks.length > 0) {
+        return result.faceLandmarks[0];
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  function traceLandmarkPoly(ctx, lm, indices, w, h, scaleFromCenter = 1) {
+    if (!lm || !indices || indices.length < 3) return;
+    let cx = 0;
+    let cy = 0;
+    if (scaleFromCenter !== 1) {
+      for (let i = 0; i < indices.length; i++) {
+        cx += lm[indices[i]].x * w;
+        cy += lm[indices[i]].y * h;
+      }
+      cx /= indices.length;
+      cy /= indices.length;
+    }
+    ctx.beginPath();
+    for (let i = 0; i < indices.length; i++) {
+      let px = lm[indices[i]].x * w;
+      let py = lm[indices[i]].y * h;
+      if (scaleFromCenter !== 1) {
+        px = cx + (px - cx) * scaleFromCenter;
+        py = cy + (py - cy) * scaleFromCenter;
+      }
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
+  function applyFaceOnlySkinBeauty(outCtx, srcVideo, lm, w, h, eyeDist) {
+    if (!lm || lm.length < 468 || w < 16 || h < 16) return;
+    if (!arSmoothCanvas) arSmoothCanvas = document.createElement("canvas");
+    if (!arMaskCanvas) arMaskCanvas = document.createElement("canvas");
+    if (!arSkinTempCanvas) arSkinTempCanvas = document.createElement("canvas");
+
+    const sw = Math.max(96, Math.round(w * 0.26));
+    const sh = Math.max(72, Math.round(h * 0.26));
+    if (arSmoothCanvas.width !== sw || arSmoothCanvas.height !== sh) {
+      arSmoothCanvas.width = sw;
+      arSmoothCanvas.height = sh;
+    }
+    if (arMaskCanvas.width !== w || arMaskCanvas.height !== h) {
+      arMaskCanvas.width = w;
+      arMaskCanvas.height = h;
+    }
+    if (arSkinTempCanvas.width !== w || arSkinTempCanvas.height !== h) {
+      arSkinTempCanvas.width = w;
+      arSkinTempCanvas.height = h;
+    }
+
+    // 1) 피부 부드럽게 처리할 저해상도 소프트 레이어 생성 (iOS/Android 모두 빠른 성능)
+    const sCtx = arSmoothCanvas.getContext("2d");
+    sCtx.save();
+    sCtx.imageSmoothingEnabled = true;
+    sCtx.imageSmoothingQuality = "high";
+    try { sCtx.filter = "blur(1.2px) brightness(1.06) saturate(1.03)"; } catch {}
+    sCtx.drawImage(srcVideo, 0, 0, sw, sh);
+    sCtx.restore();
+
+    // 2) 얼굴 피부 전용 마스크 생성 (배경·머리카락 제외 + 눈·눈썹·입술 구멍 뚫어 선명도 100% 보존)
+    const mCtx = arMaskCanvas.getContext("2d");
+    mCtx.clearRect(0, 0, w, h);
+    const featherPx = Math.max(5, Math.round(eyeDist * 0.14));
+
+    mCtx.save();
+    mCtx.fillStyle = "#ffffff";
+    mCtx.shadowColor = "#ffffff";
+    mCtx.shadowBlur = featherPx;
+    traceLandmarkPoly(mCtx, lm, FACE_OVAL_IDX, w, h, 0.96);
+    mCtx.fill();
+    mCtx.restore();
+
+    mCtx.save();
+    mCtx.globalCompositeOperation = "destination-out";
+    mCtx.fillStyle = "#000000";
+    mCtx.shadowColor = "#000000";
+    mCtx.shadowBlur = Math.max(3, Math.round(eyeDist * 0.08));
+    traceLandmarkPoly(mCtx, lm, FACE_LEFT_EYE_IDX, w, h, 1.38);
+    mCtx.fill();
+    traceLandmarkPoly(mCtx, lm, FACE_RIGHT_EYE_IDX, w, h, 1.38);
+    mCtx.fill();
+    traceLandmarkPoly(mCtx, lm, FACE_LEFT_BROW_IDX, w, h, 1.18);
+    mCtx.fill();
+    traceLandmarkPoly(mCtx, lm, FACE_RIGHT_BROW_IDX, w, h, 1.18);
+    mCtx.fill();
+    traceLandmarkPoly(mCtx, lm, FACE_LIPS_IDX, w, h, 1.12);
+    mCtx.fill();
+    mCtx.restore();
+
+    // 3) 마스크 영역에만 부드러운 피부 + 은은한 화사한 톤업 합성
+    const tCtx = arSkinTempCanvas.getContext("2d");
+    tCtx.clearRect(0, 0, w, h);
+    tCtx.save();
+    tCtx.drawImage(arMaskCanvas, 0, 0);
+    tCtx.globalCompositeOperation = "source-in";
+    tCtx.imageSmoothingEnabled = true;
+    tCtx.imageSmoothingQuality = "high";
+    tCtx.drawImage(arSmoothCanvas, 0, 0, sw, sh, 0, 0, w, h);
+    tCtx.fillStyle = "rgba(255, 236, 228, 0.14)";
+    tCtx.fillRect(0, 0, w, h);
+    tCtx.restore();
+
+    outCtx.save();
+    outCtx.globalAlpha = 0.56;
+    outCtx.drawImage(arSkinTempCanvas, 0, 0);
+    outCtx.restore();
+
+    // 4) 입술에만 은은한 생기 틴트 (선명도 유지)
+    outCtx.save();
+    traceLandmarkPoly(outCtx, lm, FACE_LIPS_IDX, w, h, 0.96);
+    outCtx.fillStyle = "rgba(255, 108, 128, 0.13)";
+    outCtx.fill();
+    outCtx.restore();
+  }
+
+  function drawArHeartShape(ctx, cx, cy, size, color) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, size * 0.32);
+    ctx.bezierCurveTo(-size * 0.55, -size * 0.05, -size * 0.52, -size * 0.55, 0, -size * 0.22);
+    ctx.bezierCurveTo(size * 0.52, -size * 0.55, size * 0.55, -size * 0.05, 0, size * 0.32);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawArSparkleStar(ctx, x, y, r, color) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const ang = (i * Math.PI) / 4;
+      const rad = (i % 2 === 0) ? r : r * 0.28;
+      const px = Math.cos(ang) * rad;
+      const py = Math.sin(ang) * rad;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawArBlossom(ctx, x, y, r, petalColor, centerColor) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = petalColor;
+    for (let i = 0; i < 5; i++) {
+      const ang = (i * Math.PI * 2) / 5;
+      ctx.beginPath();
+      ctx.ellipse(Math.cos(ang) * r * 0.45, Math.sin(ang) * r * 0.45, r * 0.42, r * 0.32, ang, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2);
+    ctx.fillStyle = centerColor;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawFaceArSticker(ctx, stickerType, lm, w, h) {
+    if (!stickerType || stickerType === "none" || !lm || lm.length < 468) return;
+
+    const pt = (idx) => ({ x: lm[idx].x * w, y: lm[idx].y * h });
+    const le = pt(33);
+    const re = pt(263);
+    const nose = pt(1);
+    const topHead = pt(10);
+    const chin = pt(152);
+    const lCheek = pt(205);
+    const rCheek = pt(425);
+    const eyeMid = { x: (le.x + re.x) * 0.5, y: (le.y + re.y) * 0.5 };
+    const eyeDist = Math.hypot(re.x - le.x, re.y - le.y);
+    if (eyeDist < 12) return;
+
+    const faceH = Math.hypot(chin.x - topHead.x, chin.y - topHead.y);
+    const roll = Math.atan2(re.y - le.y, re.x - le.x);
+    const nowSec = performance.now() / 1000;
+
+    if (stickerType === "cat") {
+      // 고양이 귀 (이마 양옆 상단 추적)
+      [-1, 1].forEach((side) => {
+        ctx.save();
+        ctx.translate(topHead.x, topHead.y);
+        ctx.rotate(roll);
+        const earBaseX = side * eyeDist * 0.62;
+        const earBaseY = -faceH * 0.04;
+        const earW = eyeDist * 0.52;
+        const earH = eyeDist * 0.66;
+        const sway = Math.sin(nowSec * 3.2 + side) * 0.05;
+        ctx.translate(earBaseX, earBaseY);
+        ctx.rotate(side * 0.24 + sway);
+
+        ctx.beginPath();
+        ctx.moveTo(-earW * 0.5, 0);
+        ctx.quadraticCurveTo(-earW * 0.15, -earH * 0.92, 0, -earH);
+        ctx.quadraticCurveTo(earW * 0.15, -earH * 0.92, earW * 0.5, 0);
+        ctx.closePath();
+        ctx.fillStyle = "#2b252c";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(255,255,255,0.28)";
+        ctx.lineWidth = Math.max(1.5, eyeDist * 0.02);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(-earW * 0.30, -earH * 0.08);
+        ctx.quadraticCurveTo(0, -earH * 0.72, earW * 0.30, -earH * 0.08);
+        ctx.closePath();
+        ctx.fillStyle = "#ff9ebb";
+        ctx.fill();
+        ctx.restore();
+      });
+
+      // 분홍 고양이 코 + 양볼 수염 3가닥씩
+      ctx.save();
+      ctx.translate(nose.x, nose.y);
+      ctx.rotate(roll);
+      const nw = eyeDist * 0.17;
+      const nh = eyeDist * 0.12;
+      ctx.beginPath();
+      ctx.moveTo(0, nh * 0.6);
+      ctx.quadraticCurveTo(-nw, -nh * 0.6, 0, -nh * 0.5);
+      ctx.quadraticCurveTo(nw, -nh * 0.6, 0, nh * 0.6);
+      ctx.closePath();
+      ctx.fillStyle = "#ff7aa2";
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.88)";
+      ctx.lineWidth = Math.max(1.6, eyeDist * 0.022);
+      ctx.lineCap = "round";
+      [-1, 1].forEach((side) => {
+        for (let k = -1; k <= 1; k++) {
+          ctx.beginPath();
+          ctx.moveTo(side * eyeDist * 0.28, k * eyeDist * 0.08);
+          ctx.quadraticCurveTo(
+            side * eyeDist * 0.58,
+            k * eyeDist * 0.12 - eyeDist * 0.02,
+            side * eyeDist * 0.88,
+            k * eyeDist * 0.18
+          );
+          ctx.stroke();
+        }
+      });
+      ctx.restore();
+    } else if (stickerType === "rabbit") {
+      // 토끼 귀 (살짝 흔들리는 애니메이션 포함)
+      [-1, 1].forEach((side) => {
+        ctx.save();
+        ctx.translate(topHead.x, topHead.y);
+        ctx.rotate(roll);
+        const bx = side * eyeDist * 0.42;
+        const by = -faceH * 0.08;
+        const ew = eyeDist * 0.34;
+        const eh = eyeDist * 1.15;
+        const sway = Math.sin(nowSec * 2.8 + side * 0.9) * 0.07;
+        ctx.translate(bx, by);
+        ctx.rotate(side * 0.18 + sway);
+
+        ctx.beginPath();
+        ctx.ellipse(0, -eh * 0.46, ew * 0.5, eh * 0.52, 0, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffffff";
+        ctx.shadowColor = "rgba(0,0,0,0.22)";
+        ctx.shadowBlur = 6;
+        ctx.fill();
+
+        ctx.shadowColor = "transparent";
+        ctx.beginPath();
+        ctx.ellipse(0, -eh * 0.44, ew * 0.26, eh * 0.36, 0, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffb3c6";
+        ctx.fill();
+        ctx.restore();
+      });
+
+      // 귀여운 분홍 코 + 볼터치
+      [lCheek, rCheek].forEach((ck) => {
+        const g = ctx.createRadialGradient(ck.x, ck.y, 1, ck.x, ck.y, eyeDist * 0.32);
+        g.addColorStop(0, "rgba(255, 130, 165, 0.36)");
+        g.addColorStop(1, "rgba(255, 130, 165, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(ck.x, ck.y, eyeDist * 0.32, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.save();
+      ctx.translate(nose.x, nose.y);
+      ctx.rotate(roll);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, eyeDist * 0.11, eyeDist * 0.08, 0, 0, Math.PI * 2);
+      ctx.fillStyle = "#ff80ab";
+      ctx.fill();
+      ctx.restore();
+    } else if (stickerType === "glasses") {
+      // 선글라스 (양쪽 눈 중심·각도·거리 정확 추적)
+      ctx.save();
+      ctx.translate(eyeMid.x, eyeMid.y);
+      ctx.rotate(roll);
+      const lensW = eyeDist * 0.54;
+      const lensH = eyeDist * 0.36;
+      const offsetX = eyeDist * 0.36;
+      const rad = Math.max(6, lensH * 0.36);
+
+      // 브리지 & 양쪽 다리
+      ctx.strokeStyle = "#f5d078";
+      ctx.lineWidth = Math.max(2.2, eyeDist * 0.032);
+      ctx.beginPath();
+      ctx.moveTo(-offsetX + lensW * 0.45, -lensH * 0.14);
+      ctx.quadraticCurveTo(0, -lensH * 0.32, offsetX - lensW * 0.45, -lensH * 0.14);
+      ctx.stroke();
+
+      [-1, 1].forEach((side) => {
+        const lx = side * offsetX - lensW * 0.5;
+        const ly = -lensH * 0.46;
+        ctx.save();
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(lx, ly, lensW, lensH, rad);
+        else ctx.rect(lx, ly, lensW, lensH);
+        const lg = ctx.createLinearGradient(lx, ly, lx, ly + lensH);
+        lg.addColorStop(0, "rgba(18, 22, 30, 0.94)");
+        lg.addColorStop(0.55, "rgba(30, 38, 52, 0.88)");
+        lg.addColorStop(1, "rgba(45, 55, 72, 0.78)");
+        ctx.fillStyle = lg;
+        ctx.fill();
+        ctx.strokeStyle = "#f5d078";
+        ctx.lineWidth = Math.max(2, eyeDist * 0.028);
+        ctx.stroke();
+
+        // 렌즈 광택 사선 반사
+        ctx.clip();
+        ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
+        ctx.beginPath();
+        ctx.moveTo(lx + lensW * 0.12, ly);
+        ctx.lineTo(lx + lensW * 0.36, ly);
+        ctx.lineTo(lx + lensW * 0.10, ly + lensH);
+        ctx.lineTo(lx - lensW * 0.08, ly + lensH);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      });
+      ctx.restore();
+    } else if (stickerType === "crown") {
+      // 황금 왕관 + 반짝이는 별 애니메이션
+      ctx.save();
+      ctx.translate(topHead.x, topHead.y);
+      ctx.rotate(roll);
+      const cw = eyeDist * 1.05;
+      const ch = eyeDist * 0.58;
+      const cy = -faceH * 0.14;
+
+      const cg = ctx.createLinearGradient(0, cy - ch, 0, cy);
+      cg.addColorStop(0, "#fff4b8");
+      cg.addColorStop(0.5, "#ffd54f");
+      cg.addColorStop(1, "#c88a12");
+
+      ctx.beginPath();
+      ctx.moveTo(-cw * 0.46, cy);
+      ctx.lineTo(-cw * 0.52, cy - ch * 0.72);
+      ctx.lineTo(-cw * 0.20, cy - ch * 0.34);
+      ctx.lineTo(0, cy - ch);
+      ctx.lineTo(cw * 0.20, cy - ch * 0.34);
+      ctx.lineTo(cw * 0.52, cy - ch * 0.72);
+      ctx.lineTo(cw * 0.46, cy);
+      ctx.closePath();
+      ctx.fillStyle = cg;
+      ctx.shadowColor = "rgba(0,0,0,0.3)";
+      ctx.shadowBlur = 6;
+      ctx.fill();
+      ctx.strokeStyle = "#fff8dc";
+      ctx.lineWidth = Math.max(1.5, eyeDist * 0.018);
+      ctx.stroke();
+
+      // 왕관 보석
+      ctx.shadowColor = "transparent";
+      ctx.beginPath();
+      ctx.arc(0, cy - ch * 0.22, eyeDist * 0.065, 0, Math.PI * 2);
+      ctx.fillStyle = "#e91e63";
+      ctx.fill();
+      [-0.26, 0.26].forEach((ox) => {
+        ctx.beginPath();
+        ctx.arc(cw * ox, cy - ch * 0.18, eyeDist * 0.045, 0, Math.PI * 2);
+        ctx.fillStyle = "#29b6f6";
+        ctx.fill();
+      });
+
+      // 반짝임
+      const pulse1 = 0.7 + 0.3 * Math.sin(nowSec * 5.2);
+      const pulse2 = 0.7 + 0.3 * Math.cos(nowSec * 4.4);
+      drawArSparkleStar(ctx, -cw * 0.56, cy - ch * 0.84, eyeDist * 0.13 * pulse1, "#fffde7");
+      drawArSparkleStar(ctx, cw * 0.58, cy - ch * 0.76, eyeDist * 0.11 * pulse2, "#fff59d");
+      ctx.restore();
+    } else if (stickerType === "hearts") {
+      // 볼하트 + 부드러운 블러셔 + 머리 위 둥실 하트
+      const beat = 1 + 0.08 * Math.sin(nowSec * 4.5);
+      [lCheek, rCheek].forEach((ck, idx) => {
+        const g = ctx.createRadialGradient(ck.x, ck.y, 1, ck.x, ck.y, eyeDist * 0.34);
+        g.addColorStop(0, "rgba(255, 105, 150, 0.34)");
+        g.addColorStop(1, "rgba(255, 105, 150, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(ck.x, ck.y, eyeDist * 0.34, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(ck.x, ck.y);
+        ctx.rotate(roll + (idx === 0 ? -0.18 : 0.18));
+        drawArHeartShape(ctx, 0, 0, eyeDist * 0.26 * beat, "#ff4081");
+        ctx.restore();
+      });
+
+      const bob = Math.sin(nowSec * 3.5) * eyeDist * 0.06;
+      ctx.save();
+      ctx.translate(topHead.x, topHead.y);
+      ctx.rotate(roll);
+      drawArHeartShape(ctx, 0, -faceH * 0.26 + bob, eyeDist * 0.34 * beat, "#ff5c8d");
+      drawArHeartShape(ctx, -eyeDist * 0.38, -faceH * 0.18 - bob * 0.7, eyeDist * 0.20, "#ff80ab");
+      drawArHeartShape(ctx, eyeDist * 0.38, -faceH * 0.18 + bob * 0.7, eyeDist * 0.20, "#ff80ab");
+      ctx.restore();
+    } else if (stickerType === "blush") {
+      // 파스텔 꽃 화관 + 복숭아 볼터치
+      [lCheek, rCheek].forEach((ck) => {
+        const g = ctx.createRadialGradient(ck.x, ck.y, 1, ck.x, ck.y, eyeDist * 0.36);
+        g.addColorStop(0, "rgba(255, 145, 155, 0.35)");
+        g.addColorStop(1, "rgba(255, 145, 155, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(ck.x, ck.y, eyeDist * 0.36, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      ctx.save();
+      ctx.translate(topHead.x, topHead.y);
+      ctx.rotate(roll);
+      const archW = eyeDist * 0.78;
+      const archY = -faceH * 0.06;
+      const flowers = [
+        { x: -archW * 0.92, y: archY + eyeDist * 0.16, r: eyeDist * 0.16, p: "#ffb3c6", c: "#fff59d" },
+        { x: -archW * 0.48, y: archY + eyeDist * 0.03, r: eyeDist * 0.19, p: "#ffe0b2", c: "#ff8a65" },
+        { x: 0, y: archY - eyeDist * 0.03, r: eyeDist * 0.22, p: "#ff80ab", c: "#fff9c4" },
+        { x: archW * 0.48, y: archY + eyeDist * 0.03, r: eyeDist * 0.19, p: "#ce93d8", c: "#fff59d" },
+        { x: archW * 0.92, y: archY + eyeDist * 0.16, r: eyeDist * 0.16, p: "#f8bbd0", c: "#ffd54f" }
+      ];
+      // 작은 초록 잎사귀
+      ctx.fillStyle = "#66bb6a";
+      for (let i = 0; i < flowers.length - 1; i++) {
+        const mx = (flowers[i].x + flowers[i + 1].x) * 0.5;
+        const my = (flowers[i].y + flowers[i + 1].y) * 0.5;
+        ctx.beginPath();
+        ctx.ellipse(mx, my, eyeDist * 0.13, eyeDist * 0.06, (i - 1.5) * 0.25, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      flowers.forEach(f => drawArBlossom(ctx, f.x, f.y, f.r, f.p, f.c));
+      ctx.restore();
+    }
+  }
+
+  function renderFilteredVideoFrame(outCanvas, srcVideo, lm, beautyOn, stickerType) {
+    const vw = srcVideo.videoWidth || 0;
+    const vh = srcVideo.videoHeight || 0;
+    if (vw < 2 || vh < 2) return;
+    if (outCanvas.width !== vw || outCanvas.height !== vh) {
+      outCanvas.width = vw;
+      outCanvas.height = vh;
+    }
+    const ctx = outCanvas.getContext("2d");
+    ctx.drawImage(srcVideo, 0, 0, vw, vh);
+
+    if (lm && lm.length >= 468) {
+      const le = lm[33];
+      const re = lm[263];
+      const eyeDist = Math.hypot((re.x - le.x) * vw, (re.y - le.y) * vh);
+      if (beautyOn) {
+        applyFaceOnlySkinBeauty(ctx, srcVideo, lm, vw, vh, eyeDist);
+      }
+      if (stickerType && stickerType !== "none") {
+        drawFaceArSticker(ctx, stickerType, lm, vw, vh);
+      }
+    }
+  }
+
+  function updateFaceFilterButtonsUI(ctxName) {
+    const st = faceFilterStates[ctxName];
+    if (!st) return;
+    const active = isFaceFilterActive(ctxName);
+    document.querySelectorAll(`.ar-filter-chip[data-filter-ctx="${ctxName}"][data-beauty="1"]`).forEach(el => {
+      el.classList.toggle("active", Boolean(st.beauty));
+    });
+    document.querySelectorAll(`.ar-filter-chip[data-filter-ctx="${ctxName}"][data-sticker]`).forEach(el => {
+      el.classList.toggle("active", el.getAttribute("data-sticker") === st.sticker);
+    });
+    if (ctxName === "cam") {
+      const btn = document.getElementById("camFilterToggleBtn");
+      if (btn) btn.classList.toggle("filter-on", active);
+      const tray = document.getElementById("camFilterTray");
+      if (tray) tray.classList.toggle("hidden", !st.trayOpen);
+    } else if (ctxName === "call") {
+      const btn = document.getElementById("vcFilterBtn");
+      if (btn) btn.classList.toggle("filter-on", active);
+      const bar = document.getElementById("callFilterBar");
+      if (bar) bar.classList.toggle("hidden", !st.trayOpen);
+    }
+  }
+
+  function toggleCamFilterTray() {
+    faceFilterStates.cam.trayOpen = !faceFilterStates.cam.trayOpen;
+    updateFaceFilterButtonsUI("cam");
+  }
+
+  function toggleCallFilterBar() {
+    if (callState !== "active" && callState !== "test" && callState !== "outgoing") return;
+    faceFilterStates.call.trayOpen = !faceFilterStates.call.trayOpen;
+    updateFaceFilterButtonsUI("call");
+  }
+
+  async function applyFaceFilterStateChange(ctxName) {
+    const active = isFaceFilterActive(ctxName);
+    updateFaceFilterButtonsUI(ctxName);
+
+    if (!active) {
+      if (ctxName === "cam") stopCamFilterLoop();
+      else await stopCallFaceFilter(true);
+      return;
+    }
+
+    try {
+      await ensureFaceLandmarkerReady(ctxName);
+      if (!isFaceFilterActive(ctxName)) return;
+      if (ctxName === "cam") {
+        startCamFilterLoop();
+      } else {
+        await startCallFaceFilter();
+      }
+    } catch {
+      faceFilterStates[ctxName].beauty = false;
+      faceFilterStates[ctxName].sticker = "none";
+      updateFaceFilterButtonsUI(ctxName);
+      alert(t().arLoadFail);
+    }
+  }
+
+  async function toggleFaceBeauty(ctxName) {
+    if (ctxName === "cam" && videoRecActive) return;
+    faceFilterStates[ctxName].beauty = !faceFilterStates[ctxName].beauty;
+    await applyFaceFilterStateChange(ctxName);
+  }
+
+  async function setFaceArSticker(ctxName, stickerType) {
+    if (ctxName === "cam" && videoRecActive) return;
+    faceFilterStates[ctxName].sticker = stickerType || "none";
+    await applyFaceFilterStateChange(ctxName);
+  }
+
+  function startCamFilterLoop() {
+    if (!videoRecStream || !camFilterCanvas) return;
+    camFilterCanvas.classList.remove("hidden");
+    camFilterCanvas.style.transform = videoRecFacing === "user" ? "scaleX(-1)" : "none";
+    if (camFilterRunning) return;
+    camFilterRunning = true;
+    camFilterSmoothLm = null;
+    camFilterLastFaceAt = 0;
+    camFilterLastInferAt = 0;
+
+    const tick = () => {
+      if (!camFilterRunning || !videoRecStream || !isFaceFilterActive("cam")) {
+        camFilterRaf = null;
+        return;
+      }
+      const now = performance.now();
+      if (now - camFilterLastInferAt >= 42) {
+        camFilterLastInferAt = now;
+        const detected = detectFaceLandmarksSafe(videoRecPreview);
+        if (detected) {
+          camFilterSmoothLm = smoothFaceLandmarks(camFilterSmoothLm, detected, 0.45);
+          camFilterLastFaceAt = now;
+        } else if (now - camFilterLastFaceAt > 200) {
+          camFilterSmoothLm = null;
+        }
+      }
+      renderFilteredVideoFrame(
+        camFilterCanvas,
+        videoRecPreview,
+        camFilterSmoothLm,
+        faceFilterStates.cam.beauty,
+        faceFilterStates.cam.sticker
+      );
+      camFilterRaf = requestAnimationFrame(tick);
+    };
+    camFilterRaf = requestAnimationFrame(tick);
+  }
+
+  function stopCamFilterLoop() {
+    camFilterRunning = false;
+    if (camFilterRaf) {
+      cancelAnimationFrame(camFilterRaf);
+      camFilterRaf = null;
+    }
+    camFilterSmoothLm = null;
+    camFilterLastFaceAt = 0;
+    if (camFilterCanvas) {
+      camFilterCanvas.classList.add("hidden");
+      const c = camFilterCanvas.getContext("2d");
+      if (c) c.clearRect(0, 0, camFilterCanvas.width, camFilterCanvas.height);
+    }
+  }
+
+  function getActiveCallOutboundVideoTrack() {
+    if (callFilterRunning && !callFilterPausedForBg && callFilteredVideoTrack && callFilteredVideoTrack.readyState === "live") {
+      return callFilteredVideoTrack;
+    }
+    return localStream ? (localStream.getVideoTracks()[0] || null) : null;
+  }
+
+  async function replaceCallVideoSenderTrack(track) {
+    if (!pc || !track) return;
+    try {
+      const videoSender = pc.getSenders().find(s => s.track && s.track.kind === "video");
+      if (videoSender && videoSender.track !== track) {
+        await videoSender.replaceTrack(track);
+        applyVideoBitrateLimit();
+      }
+    } catch {}
+  }
+
+  async function startCallFaceFilter() {
+    if (!localStream || (callState !== "active" && callState !== "test" && callState !== "outgoing")) return;
+    if (!isFaceFilterActive("call")) return;
+
+    const rawVideoTrack = localStream.getVideoTracks()[0];
+    if (!rawVideoTrack) return;
+
+    if (!callFilterSrcVideo) {
+      callFilterSrcVideo = document.createElement("video");
+      callFilterSrcVideo.muted = true;
+      callFilterSrcVideo.defaultMuted = true;
+      callFilterSrcVideo.playsInline = true;
+      callFilterSrcVideo.setAttribute("playsinline", "");
+      callFilterSrcVideo.setAttribute("webkit-playsinline", "");
+    }
+    callFilterSrcVideo.srcObject = new MediaStream([rawVideoTrack]);
+    try { await callFilterSrcVideo.play(); } catch {}
+
+    if (!callFilterCanvas) {
+      callFilterCanvas = document.createElement("canvas");
+      callFilterCanvas.width = 640;
+      callFilterCanvas.height = 480;
+    }
+
+    if (!callFilterRunning) {
+      callFilterRunning = true;
+      callFilterPausedForBg = false;
+      callFilterSmoothLm = null;
+      callFilterLastFaceAt = 0;
+      callFilterLastInferAt = 0;
+
+      // 첫 프레임 즉시 그려 빈 검은 프레임 송출 방지
+      renderFilteredVideoFrame(
+        callFilterCanvas,
+        callFilterSrcVideo,
+        null,
+        faceFilterStates.call.beauty,
+        faceFilterStates.call.sticker
+      );
+
+      if (callFilteredStream) {
+        callFilteredStream.getTracks().forEach(tr => { try { tr.stop(); } catch {} });
+      }
+      callFilteredStream = callFilterCanvas.captureStream(20);
+      callFilteredVideoTrack = callFilteredStream.getVideoTracks()[0] || null;
+      if (callFilteredVideoTrack) {
+        callFilteredVideoTrack.enabled = !isCamOff;
+      }
+
+      const tick = () => {
+        if (!callFilterRunning || !localStream || !isFaceFilterActive("call")) {
+          callFilterRaf = null;
+          return;
+        }
+        if (!callFilterPausedForBg && !isCamOff && callFilterSrcVideo && callFilterSrcVideo.readyState >= 2) {
+          const now = performance.now();
+          if (now - callFilterLastInferAt >= 48) {
+            callFilterLastInferAt = now;
+            const detected = detectFaceLandmarksSafe(callFilterSrcVideo);
+            if (detected) {
+              callFilterSmoothLm = smoothFaceLandmarks(callFilterSmoothLm, detected, 0.45);
+              callFilterLastFaceAt = now;
+            } else if (now - callFilterLastFaceAt > 200) {
+              callFilterSmoothLm = null;
+            }
+          }
+          renderFilteredVideoFrame(
+            callFilterCanvas,
+            callFilterSrcVideo,
+            callFilterSmoothLm,
+            faceFilterStates.call.beauty,
+            faceFilterStates.call.sticker
+          );
+        }
+        callFilterRaf = requestAnimationFrame(tick);
+      };
+      callFilterRaf = requestAnimationFrame(tick);
+    }
+
+    if (callFilteredVideoTrack) {
+      await replaceCallVideoSenderTrack(callFilteredVideoTrack);
+    }
+    syncLocalVideoPreview();
+    if (callState === "test" || callState === "outgoing") {
+      const activeTrack = getActiveCallOutboundVideoTrack();
+      if (activeTrack) {
+        remoteVideo.srcObject = new MediaStream([activeTrack]);
+        remoteVideo.muted = true;
+        remoteVideo.classList.toggle("mirrored", currentFacingMode === "user");
+      }
+    }
+  }
+
+  async function stopCallFaceFilter(restoreRawTrack = true) {
+    callFilterRunning = false;
+    callFilterPausedForBg = false;
+    if (callFilterRaf) {
+      cancelAnimationFrame(callFilterRaf);
+      callFilterRaf = null;
+    }
+    callFilterSmoothLm = null;
+    callFilterLastFaceAt = 0;
+
+    if (restoreRawTrack && localStream) {
+      const rawTrack = localStream.getVideoTracks()[0];
+      if (rawTrack) {
+        rawTrack.enabled = !isCamOff;
+        await replaceCallVideoSenderTrack(rawTrack);
+      }
+    }
+
+    if (callFilteredStream) {
+      callFilteredStream.getTracks().forEach(tr => { try { tr.stop(); } catch {} });
+      callFilteredStream = null;
+      callFilteredVideoTrack = null;
+    }
+    if (callFilterSrcVideo) {
+      try {
+        callFilterSrcVideo.pause();
+        callFilterSrcVideo.srcObject = null;
+      } catch {}
+    }
+
+    if (restoreRawTrack && localStream) {
+      syncLocalVideoPreview();
+      if (callState === "test" || callState === "outgoing") {
+        remoteVideo.srcObject = localStream;
+        remoteVideo.muted = true;
+        remoteVideo.classList.toggle("mirrored", currentFacingMode === "user");
+      }
+    }
+  }
+
+  async function rebindCallFaceFilterSource() {
+    if (!callFilterRunning || !localStream || !callFilterSrcVideo) return;
+    const rawTrack = localStream.getVideoTracks()[0];
+    if (!rawTrack) return;
+    callFilterSmoothLm = null;
+    callFilterSrcVideo.srcObject = new MediaStream([rawTrack]);
+    try { await callFilterSrcVideo.play(); } catch {}
+    if (callFilteredVideoTrack) {
+      await replaceCallVideoSenderTrack(callFilteredVideoTrack);
+    }
+  }
+
+  async function handleCallFaceFilterVisibilityChange(isHidden) {
+    if (!callFilterRunning || !localStream) return;
+    if (isHidden) {
+      callFilterPausedForBg = true;
+      const rawTrack = localStream.getVideoTracks()[0];
+      if (rawTrack) await replaceCallVideoSenderTrack(rawTrack);
+    } else {
+      callFilterPausedForBg = false;
+      if (callFilterSrcVideo) {
+        try { await callFilterSrcVideo.play(); } catch {}
+      }
+      if (callFilteredVideoTrack && callFilteredVideoTrack.readyState === "live") {
+        await replaceCallVideoSenderTrack(callFilteredVideoTrack);
+      }
+    }
+  }
+
   /* ================= 통합 촬영 카메라 (사진 + 720p/60초 동영상) ================= */
 
   const videoRecModal = document.getElementById("videoRecordModal");
   const videoRecPreview = document.getElementById("videoRecPreview");
+  const camFilterCanvas = document.getElementById("camFilterCanvas");
   const videoRecFlash = document.getElementById("videoRecFlash");
   const videoRecTimerBadge = document.getElementById("videoRecTimerBadge");
   const videoRecFlipBtn = document.getElementById("videoRecFlipBtn");
@@ -7944,6 +9063,8 @@ Quy tắc:
     if (videoRecFlipBtn) videoRecFlipBtn.disabled = locked;
     if (camModePhotoBtn) camModePhotoBtn.disabled = locked;
     if (camModeVideoBtn) camModeVideoBtn.disabled = locked;
+    const fBtn = document.getElementById("camFilterToggleBtn");
+    if (fBtn) fBtn.disabled = locked;
   }
 
   function setCameraModalMode(mode) {
@@ -7982,6 +9103,11 @@ Quy tắc:
     videoRecActive = false;
     videoRecDiscard = false;
     videoRecBusy = false;
+    faceFilterStates.cam.beauty = false;
+    faceFilterStates.cam.sticker = "none";
+    faceFilterStates.cam.trayOpen = false;
+    stopCamFilterLoop();
+    updateFaceFilterButtonsUI("cam");
     updateUnifiedCameraControlsLock(false);
     setCameraModalMode("photo");
 
@@ -7989,6 +9115,7 @@ Quy tắc:
       videoRecStream = await acquireUnifiedCameraStream(videoRecFacing);
       videoRecPreview.srcObject = videoRecStream;
       videoRecPreview.style.transform = videoRecFacing === "user" ? "scaleX(-1)" : "none";
+      if (camFilterCanvas) camFilterCanvas.style.transform = videoRecFacing === "user" ? "scaleX(-1)" : "none";
       videoRecModal.classList.remove("hidden");
       ensureModalHistory();
     } catch {
@@ -8010,12 +9137,15 @@ Quy tắc:
       videoRecStream = await acquireUnifiedCameraStream(videoRecFacing);
       videoRecPreview.srcObject = videoRecStream;
       videoRecPreview.style.transform = videoRecFacing === "user" ? "scaleX(-1)" : "none";
+      if (camFilterCanvas) camFilterCanvas.style.transform = videoRecFacing === "user" ? "scaleX(-1)" : "none";
+      camFilterSmoothLm = null;
     } catch {
       videoRecFacing = prevFacing;
       try {
         videoRecStream = await acquireUnifiedCameraStream(videoRecFacing);
         videoRecPreview.srcObject = videoRecStream;
         videoRecPreview.style.transform = videoRecFacing === "user" ? "scaleX(-1)" : "none";
+        if (camFilterCanvas) camFilterCanvas.style.transform = videoRecFacing === "user" ? "scaleX(-1)" : "none";
       } catch {}
     } finally {
       videoRecBusy = false;
@@ -8024,8 +9154,10 @@ Quy tắc:
 
   async function capturePhotoFromUnifiedCamera() {
     if (!videoRecStream || videoRecBusy) return;
-    const vw = videoRecPreview.videoWidth || 0;
-    const vh = videoRecPreview.videoHeight || 0;
+    const useFiltered = camFilterRunning && camFilterCanvas && camFilterCanvas.width >= 2 && camFilterCanvas.height >= 2;
+    const srcEl = useFiltered ? camFilterCanvas : videoRecPreview;
+    const vw = useFiltered ? camFilterCanvas.width : (videoRecPreview.videoWidth || 0);
+    const vh = useFiltered ? camFilterCanvas.height : (videoRecPreview.videoHeight || 0);
     if (vw < 2 || vh < 2) return;
 
     videoRecBusy = true;
@@ -8051,7 +9183,7 @@ Quy tắc:
         ctx.translate(w, 0);
         ctx.scale(-1, 1);
       }
-      ctx.drawImage(videoRecPreview, 0, 0, w, h);
+      ctx.drawImage(srcEl, 0, 0, w, h);
       const capturedUrl = offCanvas.toDataURL("image/jpeg", 0.90);
       const img = await loadImageElement(capturedUrl);
 
@@ -8099,12 +9231,28 @@ Quy tắc:
       const opts = { videoBitsPerSecond: VIDEO_RECORD_BPS, audioBitsPerSecond: 128000 };
       if (mime) opts.mimeType = mime;
 
+      let recordTargetStream = videoRecStream;
+      if (camRecCanvasStream) {
+        camRecCanvasStream.getTracks().forEach(tr => { try { tr.stop(); } catch {} });
+        camRecCanvasStream = null;
+      }
+      if (camFilterRunning && camFilterCanvas && camFilterCanvas.width >= 2) {
+        try {
+          camRecCanvasStream = camFilterCanvas.captureStream(24);
+          const combinedTracks = [...camRecCanvasStream.getVideoTracks(), ...videoRecStream.getAudioTracks()];
+          recordTargetStream = new MediaStream(combinedTracks);
+        } catch {
+          camRecCanvasStream = null;
+          recordTargetStream = videoRecStream;
+        }
+      }
+
       videoRecChunks = [];
       videoRecDiscard = false;
       try {
-        videoRecRecorder = new MediaRecorder(videoRecStream, opts);
+        videoRecRecorder = new MediaRecorder(recordTargetStream, opts);
       } catch {
-        videoRecRecorder = new MediaRecorder(videoRecStream);
+        videoRecRecorder = new MediaRecorder(recordTargetStream);
       }
       const actualMime = (videoRecRecorder.mimeType || mime || "video/webm").split(";")[0];
 
@@ -8125,6 +9273,8 @@ Quy tắc:
 
       videoRecActive = true;
       videoRecStartAt = Date.now();
+      faceFilterStates.cam.trayOpen = false;
+      updateFaceFilterButtonsUI("cam");
       updateUnifiedCameraControlsLock(true);
       videoRecShutterBtn.classList.add("recording");
       videoRecTimerBadge.classList.add("recording");
@@ -8159,6 +9309,15 @@ Quy tắc:
     }
     videoRecActive = false;
     videoRecBusy = false;
+    stopCamFilterLoop();
+    if (camRecCanvasStream) {
+      camRecCanvasStream.getTracks().forEach(tr => { try { tr.stop(); } catch {} });
+      camRecCanvasStream = null;
+    }
+    faceFilterStates.cam.beauty = false;
+    faceFilterStates.cam.sticker = "none";
+    faceFilterStates.cam.trayOpen = false;
+    updateFaceFilterButtonsUI("cam");
     updateUnifiedCameraControlsLock(false);
     if (videoRecStream) {
       videoRecStream.getTracks().forEach(tr => tr.stop());
@@ -10794,6 +11953,7 @@ ${getHonorificRule(myRole)}
       clearAllAppNotifications();
       if (callState === "active" || callState === "test" || callState === "outgoing") {
         requestWakeLock();
+        handleCallFaceFilterVisibilityChange(false);
       }
       if (roomPass) {
         sendHeartbeat();
@@ -10803,8 +11963,12 @@ ${getHonorificRule(myRole)}
           resyncMyPushSubIfEnabled(false);
         }
       }
-    } else if (callState === "idle") {
-      stopPolling();
+    } else {
+      if (callState === "idle") {
+        stopPolling();
+      } else {
+        handleCallFaceFilterVisibilityChange(true);
+      }
     }
   });
 
@@ -11252,6 +12416,10 @@ ${getHonorificRule(myRole)}
         }, 5000);
       }
 
+      if (isFaceFilterActive("call")) {
+        await stopCallFaceFilter(false);
+        await startCallFaceFilter();
+      }
       syncLocalVideoPreview();
       await initPeerConnection();
       startSignalPolling();
@@ -11273,12 +12441,10 @@ ${getHonorificRule(myRole)}
 
   function syncLocalVideoPreview() {
     if (!localStream || isCamOff) return;
-    const vTracks = localStream.getVideoTracks();
-    if (!vTracks || vTracks.length === 0) return;
-    const videoOnlyStream = new MediaStream(vTracks);
-    if (localVideo.srcObject !== videoOnlyStream) {
-      localVideo.srcObject = videoOnlyStream;
-    }
+    const activeTrack = getActiveCallOutboundVideoTrack();
+    if (!activeTrack) return;
+    const videoOnlyStream = new MediaStream([activeTrack]);
+    localVideo.srcObject = videoOnlyStream;
     localVideo.muted = true;
     localVideo.classList.toggle("mirrored", currentFacingMode === "user");
     const playPromise = localVideo.play();
@@ -11555,9 +12721,13 @@ ${getHonorificRule(myRole)}
       } catch {}
     }
 
-    localStream.getTracks().forEach(track => {
+    localStream.getAudioTracks().forEach(track => {
       pc.addTrack(track, localStream);
     });
+    const outVidTrack = getActiveCallOutboundVideoTrack();
+    if (outVidTrack) {
+      pc.addTrack(outVidTrack, localStream);
+    }
 
     applyVideoBitrateLimit();
 
@@ -11764,6 +12934,11 @@ ${getHonorificRule(myRole)}
     const dCtx = doodleCanvas.getContext("2d");
     if (dCtx) dCtx.clearRect(0, 0, doodleCanvas.width, doodleCanvas.height);
 
+    stopCallFaceFilter(false);
+    faceFilterStates.call.beauty = false;
+    faceFilterStates.call.sticker = "none";
+    faceFilterStates.call.trayOpen = false;
+    updateFaceFilterButtonsUI("call");
     stopLiveTranslateEngine(true);
     liveContextHistory = [];
     clearPartnerSubtitleStack();
@@ -11880,7 +13055,9 @@ ${getHonorificRule(myRole)}
       newVideoTrack.enabled = !isCamOff;
       localStream.addTrack(newVideoTrack);
 
-      if (pc) {
+      if (callFilterRunning) {
+        await rebindCallFaceFilterSource();
+      } else if (pc) {
         const videoSender = pc.getSenders().find(s => s.track && s.track.kind === "video");
         if (videoSender) await videoSender.replaceTrack(newVideoTrack);
         applyVideoBitrateLimit();
@@ -11888,8 +13065,9 @@ ${getHonorificRule(myRole)}
 
       syncLocalVideoPreview();
       if (callState === "test" || callState === "outgoing") {
+        const activeTrack = getActiveCallOutboundVideoTrack();
         remoteVideo.srcObject = null;
-        remoteVideo.srcObject = localStream;
+        remoteVideo.srcObject = activeTrack ? new MediaStream([activeTrack]) : localStream;
         remoteVideo.classList.toggle("mirrored", currentFacingMode === "user");
       }
     } catch {}
@@ -11926,6 +13104,9 @@ ${getHonorificRule(myRole)}
     localStream.getVideoTracks().forEach(tr => {
       tr.enabled = !isCamOff;
     });
+    if (callFilteredVideoTrack) {
+      callFilteredVideoTrack.enabled = !isCamOff;
+    }
     localCamOffMask.classList.toggle("hidden", !isCamOff);
     if (!isCamOff) {
       localVideoWrap.classList.remove("hidden");
@@ -11963,6 +13144,7 @@ ${getHonorificRule(myRole)}
       vcLiveBtn.classList.toggle("off", !isLiveTranslateEnabled);
       vcLiveBtn.classList.toggle("slash", !isLiveTranslateEnabled);
     }
+    updateFaceFilterButtonsUI("call");
 
     vcFitBtn.classList.toggle("active", isVideoContain);
     vcRatioBtn.textContent = isVideoFull ? "💬" : "⤢";
