@@ -2110,7 +2110,6 @@
       <div class="fp-tabs-row">
         <button class="fp-tab-btn" data-fp-ctx="cam" data-fp-tab="beauty" onclick="setFilterPanelTab('cam','beauty')">✨ 피부보정</button>
         <button class="fp-tab-btn active" data-fp-ctx="cam" data-fp-tab="ar" onclick="setFilterPanelTab('cam','ar')">🎭 AR스티커</button>
-        <button class="fp-tab-btn" data-fp-ctx="cam" data-fp-tab="bg" onclick="setFilterPanelTab('cam','bg')">🖼️ 배경</button>
         <button class="fp-reset-btn" data-fp-reset="cam" onclick="resetAllFaceFilters('cam')">↺ 끄기</button>
       </div>
       <div class="fp-pane hidden" data-fp-ctx="cam" data-fp-pane="beauty">
@@ -2125,6 +2124,7 @@
       <div class="fp-pane" data-fp-ctx="cam" data-fp-pane="ar">
         <div class="fp-scroll-row">
           <button class="ar-filter-chip active" data-filter-ctx="cam" data-sticker="none" onclick="setFaceArSticker('cam','none')">없음</button>
+          <button class="ar-filter-chip" data-filter-ctx="cam" data-sticker="snowfall" onclick="setFaceArSticker('cam','snowfall')">❄️ 함박눈</button>
           <button class="ar-filter-chip" data-filter-ctx="cam" data-sticker="cat" onclick="setFaceArSticker('cam','cat')">🐱 고양이</button>
           <button class="ar-filter-chip" data-filter-ctx="cam" data-sticker="rabbit" onclick="setFaceArSticker('cam','rabbit')">🐰 토끼</button>
           <button class="ar-filter-chip" data-filter-ctx="cam" data-sticker="dog" onclick="setFaceArSticker('cam','dog')">🐶 강아지</button>
@@ -2140,16 +2140,6 @@
           <button class="ar-filter-chip" data-filter-ctx="cam" data-sticker="devil" onclick="setFaceArSticker('cam','devil')">😈 꼬마악마</button>
           <button class="ar-filter-chip" data-filter-ctx="cam" data-sticker="mustache" onclick="setFaceArSticker('cam','mustache')">🥸 콧수염</button>
           <button class="ar-filter-chip" data-filter-ctx="cam" data-sticker="santa" onclick="setFaceArSticker('cam','santa')">🎅 산타세트</button>
-        </div>
-      </div>
-      <div class="fp-pane hidden" data-fp-ctx="cam" data-fp-pane="bg">
-        <div class="fp-scroll-row">
-          <button class="ar-filter-chip bg-chip active" data-filter-ctx="cam" data-bg="none" onclick="setFaceBgMode('cam','none')">원본</button>
-          <button class="ar-filter-chip bg-chip" data-filter-ctx="cam" data-bg="blur" onclick="setFaceBgMode('cam','blur')">🌫️ 배경흐림</button>
-          <button class="ar-filter-chip bg-chip" data-filter-ctx="cam" data-bg="cafe" onclick="setFaceBgMode('cam','cafe')">☕ 감성카페</button>
-          <button class="ar-filter-chip bg-chip" data-filter-ctx="cam" data-bg="beach" onclick="setFaceBgMode('cam','beach')">🌅 노을바다</button>
-          <button class="ar-filter-chip bg-chip" data-filter-ctx="cam" data-bg="snow" onclick="setFaceBgMode('cam','snow')">❄️ 눈오는밤</button>
-          <button class="ar-filter-chip bg-chip" data-filter-ctx="cam" data-bg="pink" onclick="setFaceBgMode('cam','pink')">💖 핑크룸</button>
         </div>
       </div>
     </div>
@@ -2232,7 +2222,7 @@
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
   <button id="mediaGalleryBtn" class="setting-full-btn" onclick="openMediaGalleryModal()">🖼️ 사진/영상 모아보기</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v116</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v117</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2300,7 +2290,6 @@
       <div class="fp-tabs-row">
         <button class="fp-tab-btn" data-fp-ctx="call" data-fp-tab="beauty" onclick="setFilterPanelTab('call','beauty')">✨ 피부보정</button>
         <button class="fp-tab-btn active" data-fp-ctx="call" data-fp-tab="ar" onclick="setFilterPanelTab('call','ar')">🎭 AR스티커</button>
-        <button class="fp-tab-btn" data-fp-ctx="call" data-fp-tab="bg" onclick="setFilterPanelTab('call','bg')">🖼️ 배경</button>
         <button class="fp-reset-btn" data-fp-reset="call" onclick="resetAllFaceFilters('call')">↺ 끄기</button>
       </div>
       <div class="fp-pane hidden" data-fp-ctx="call" data-fp-pane="beauty">
@@ -2315,6 +2304,7 @@
       <div class="fp-pane" data-fp-ctx="call" data-fp-pane="ar">
         <div class="fp-scroll-row">
           <button class="ar-filter-chip active" data-filter-ctx="call" data-sticker="none" onclick="setFaceArSticker('call','none')">없음</button>
+          <button class="ar-filter-chip" data-filter-ctx="call" data-sticker="snowfall" onclick="setFaceArSticker('call','snowfall')">❄️ 함박눈</button>
           <button class="ar-filter-chip" data-filter-ctx="call" data-sticker="cat" onclick="setFaceArSticker('call','cat')">🐱 고양이</button>
           <button class="ar-filter-chip" data-filter-ctx="call" data-sticker="rabbit" onclick="setFaceArSticker('call','rabbit')">🐰 토끼</button>
           <button class="ar-filter-chip" data-filter-ctx="call" data-sticker="dog" onclick="setFaceArSticker('call','dog')">🐶 강아지</button>
@@ -2330,16 +2320,6 @@
           <button class="ar-filter-chip" data-filter-ctx="call" data-sticker="devil" onclick="setFaceArSticker('call','devil')">😈 꼬마악마</button>
           <button class="ar-filter-chip" data-filter-ctx="call" data-sticker="mustache" onclick="setFaceArSticker('call','mustache')">🥸 콧수염</button>
           <button class="ar-filter-chip" data-filter-ctx="call" data-sticker="santa" onclick="setFaceArSticker('call','santa')">🎅 산타세트</button>
-        </div>
-      </div>
-      <div class="fp-pane hidden" data-fp-ctx="call" data-fp-pane="bg">
-        <div class="fp-scroll-row">
-          <button class="ar-filter-chip bg-chip active" data-filter-ctx="call" data-bg="none" onclick="setFaceBgMode('call','none')">원본</button>
-          <button class="ar-filter-chip bg-chip" data-filter-ctx="call" data-bg="blur" onclick="setFaceBgMode('call','blur')">🌫️ 배경흐림</button>
-          <button class="ar-filter-chip bg-chip" data-filter-ctx="call" data-bg="cafe" onclick="setFaceBgMode('call','cafe')">☕ 감성카페</button>
-          <button class="ar-filter-chip bg-chip" data-filter-ctx="call" data-bg="beach" onclick="setFaceBgMode('call','beach')">🌅 노을바다</button>
-          <button class="ar-filter-chip bg-chip" data-filter-ctx="call" data-bg="snow" onclick="setFaceBgMode('call','snow')">❄️ 눈오는밤</button>
-          <button class="ar-filter-chip bg-chip" data-filter-ctx="call" data-bg="pink" onclick="setFaceBgMode('call','pink')">💖 핑크룸</button>
         </div>
       </div>
   </div>
@@ -2423,7 +2403,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 116;
+  const APP_VERSION = 117;
   const MAX_BATCH_MEDIA_FILES = 20;
   const DEFAULT_PUSH_RELAY_URL = "https://push-relay.chura8484.workers.dev";
   const R2_MEDIA_AUTH = "anhem_r2_v110";
@@ -2609,15 +2589,15 @@
       mediaBatchUnsupported: "지원하지 않는 파일 형식입니다.",
       mediaBatchPartialFail: "일부 파일({n}개) 전송에 실패했습니다.",
       videoRecorderUnsupported: "이 브라우저에서는 동영상 촬영을 지원하지 않습니다.",
-      arLoadingAi: "⏳ 얼굴·배경 AI 준비 중...",
-      arLoadFail: "AI 모델을 불러오지 못했습니다. 네트워크 상태를 확인해 주세요.",
+      arLoadingAi: "⏳ 얼굴 인식 AI 준비 중...",
+      arLoadFail: "얼굴 인식 AI를 불러오지 못했습니다. 네트워크 상태를 확인해 주세요.",
       arTabBeauty: "✨ 피부보정",
       arTabAr: "🎭 AR스티커",
-      arTabBg: "🖼️ 배경",
       arResetBtn: "↺ 끄기",
       arBeautyOn: "✨ 보정 ON",
       arBeautyOff: "✨ 보정 OFF",
       arNoneBtn: "없음",
+      arSnowfallBtn: "❄️ 함박눈",
       arCatBtn: "🐱 고양이",
       arRabbitBtn: "🐰 토끼",
       arDogBtn: "🐶 강아지",
@@ -2633,12 +2613,6 @@
       arDevilBtn: "😈 꼬마악마",
       arMustacheBtn: "🥸 콧수염",
       arSantaBtn: "🎅 산타세트",
-      bgNoneBtn: "원본",
-      bgBlurBtn: "🌫️ 배경흐림",
-      bgCafeBtn: "☕ 감성카페",
-      bgBeachBtn: "🌅 노을바다",
-      bgSnowBtn: "❄️ 눈오는밤",
-      bgPinkBtn: "💖 핑크룸",
       videoLabel: "🎬 동영상",
       videoLoading: "⏳ 동영상 불러오는 중...",
       videoExpired: "만료된 동영상입니다",
@@ -2794,15 +2768,15 @@
       mediaBatchUnsupported: "Định dạng tệp không được hỗ trợ.",
       mediaBatchPartialFail: "Không thể gửi {n} tệp.",
       videoRecorderUnsupported: "Trình duyệt này không hỗ trợ quay video.",
-      arLoadingAi: "⏳ Đang tải AI khuôn mặt & nền...",
-      arLoadFail: "Không thể tải AI. Vui lòng kiểm tra mạng.",
+      arLoadingAi: "⏳ Đang tải AI nhận diện khuôn mặt...",
+      arLoadFail: "Không thể tải AI nhận diện khuôn mặt. Vui lòng kiểm tra mạng.",
       arTabBeauty: "✨ Làm đẹp",
       arTabAr: "🎭 Sticker AR",
-      arTabBg: "🖼️ Phông nền",
       arResetBtn: "↺ Tắt hết",
       arBeautyOn: "✨ BẬT",
       arBeautyOff: "✨ TẮT",
       arNoneBtn: "Tắt",
+      arSnowfallBtn: "❄️ Tuyết rơi",
       arCatBtn: "🐱 Mèo",
       arRabbitBtn: "🐰 Thỏ",
       arDogBtn: "🐶 Cún con",
@@ -2818,12 +2792,6 @@
       arDevilBtn: "😈 Tiểu quỷ",
       arMustacheBtn: "🥸 Ria mép",
       arSantaBtn: "🎅 Ông già Noel",
-      bgNoneBtn: "Gốc",
-      bgBlurBtn: "🌫️ Làm mờ",
-      bgCafeBtn: "☕ Quán cafe",
-      bgBeachBtn: "🌅 Biển chiều",
-      bgSnowBtn: "❄️ Đêm tuyết",
-      bgPinkBtn: "💖 Phòng hồng",
       videoLabel: "🎬 Video",
       videoLoading: "⏳ Đang tải video...",
       videoExpired: "Video đã hết hạn",
@@ -4559,8 +4527,7 @@
     if (arLoadCall) arLoadCall.textContent = text.arLoadingAi;
     const tabLabelMap = {
       beauty: text.arTabBeauty,
-      ar: text.arTabAr,
-      bg: text.arTabBg
+      ar: text.arTabAr
     };
     document.querySelectorAll(".fp-tab-btn[data-fp-tab]").forEach(el => {
       const k = el.getAttribute("data-fp-tab");
@@ -4571,6 +4538,7 @@
     });
     const arLabelMap = {
       none: text.arNoneBtn,
+      snowfall: text.arSnowfallBtn,
       cat: text.arCatBtn,
       rabbit: text.arRabbitBtn,
       dog: text.arDogBtn,
@@ -4590,18 +4558,6 @@
     document.querySelectorAll(".ar-filter-chip[data-sticker]").forEach(el => {
       const k = el.getAttribute("data-sticker");
       if (arLabelMap[k]) el.textContent = arLabelMap[k];
-    });
-    const bgLabelMap = {
-      none: text.bgNoneBtn,
-      blur: text.bgBlurBtn,
-      cafe: text.bgCafeBtn,
-      beach: text.bgBeachBtn,
-      snow: text.bgSnowBtn,
-      pink: text.bgPinkBtn
-    };
-    document.querySelectorAll(".ar-filter-chip[data-bg]").forEach(el => {
-      const k = el.getAttribute("data-bg");
-      if (bgLabelMap[k]) el.textContent = bgLabelMap[k];
     });
     document.querySelectorAll('.fp-beauty-toggle[data-beauty="1"]').forEach(el => {
       el.textContent = el.classList.contains("active") ? text.arBeautyOn : text.arBeautyOff;
@@ -8322,7 +8278,7 @@ Quy tắc:
     }
   }
 
-  /* ================= 얼굴 전용 피부보정(앞머리 보호) + 화려한 15종 AR 스티커 + 가상 배경 엔진 ================= */
+  /* ================= 얼굴 전용 피부보정(눈·앞머리 보호) + 화려한 AR 스티커 엔진 ================= */
 
   const FACE_OVAL_IDX = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109];
   const FACE_LEFT_EYE_IDX = [33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7];
@@ -8348,16 +8304,13 @@ Quy tắc:
   let mpFilesetPromise = null;
   let faceLandmarkerInstance = null;
   let faceLandmarkerPromise = null;
-  let selfieSegmenterInstance = null;
-  let selfieSegmenterPromise = null;
   let faceLastDetectTs = 0;
-  let segLastDetectTs = 0;
 
   let beautyStrengthPct = Math.min(100, Math.max(10, Number(localStorage.getItem("wt_beauty_strength")) || 60));
 
   const faceFilterStates = {
-    cam: { beauty: false, sticker: "none", bg: "none", tab: "ar", trayOpen: false },
-    call: { beauty: false, sticker: "none", bg: "none", tab: "ar", trayOpen: false }
+    cam: { beauty: false, sticker: "none", tab: "ar", trayOpen: false },
+    call: { beauty: false, sticker: "none", tab: "ar", trayOpen: false }
   };
 
   function createArAnimState() {
@@ -8371,7 +8324,9 @@ Quy tắc:
       prevRoll: 0,
       lastFrameAt: 0,
       lastBurstAt: 0,
-      particles: []
+      particles: [],
+      snowFlakes: [],
+      snowPile: 0.22 // 머리 위에 쌓이는 눈 양 (0 ~ 1)
     };
   }
 
@@ -8386,8 +8341,6 @@ Quy tắc:
   let camFilterBlend = null;
   let camFilterLastFaceAt = 0;
   let camFilterLastInferAt = 0;
-  let camSegLastInferAt = 0;
-  let camSegMaskCanvas = null;
   let camRecCanvasStream = null;
 
   let callFilterRaf = null;
@@ -8397,39 +8350,21 @@ Quy tắc:
   let callFilterBlend = null;
   let callFilterLastFaceAt = 0;
   let callFilterLastInferAt = 0;
-  let callSegLastInferAt = 0;
-  let callSegMaskCanvas = null;
   let callFilterSrcVideo = null;
   let callFilterCanvas = null;
   let callFilteredStream = null;
   let callFilteredVideoTrack = null;
 
-  // Offscreen reusable buffers (zero per-frame GC churn)
   let arMiniSrcCanvas = null;
   let arMiniMaskCanvas = null;
   let arSmoothStep1Canvas = null;
   let arSmoothStep2Canvas = null;
   let arSkinTempCanvas = null;
-  let bgBlurStep1Canvas = null;
-  let bgBlurStep2Canvas = null;
-  let bgPersonCanvas = null;
-  let bgSegAlphaCanvas = null;
   const arPartCache = {};
-  const virtualBgCache = {};
 
   function isFaceFilterActive(ctxName) {
     const st = faceFilterStates[ctxName];
-    return Boolean(st && (st.beauty || (st.sticker && st.sticker !== "none") || (st.bg && st.bg !== "none")));
-  }
-
-  function needsFaceLandmarker(ctxName) {
-    const st = faceFilterStates[ctxName];
     return Boolean(st && (st.beauty || (st.sticker && st.sticker !== "none")));
-  }
-
-  function needsSelfieSegmenter(ctxName) {
-    const st = faceFilterStates[ctxName];
-    return Boolean(st && st.bg && st.bg !== "none");
   }
 
   function showArLoadingBadge(ctxName, visible) {
@@ -8518,56 +8453,6 @@ Quy tắc:
     }
   }
 
-  async function ensureSelfieSegmenterReady(ctxName) {
-    if (selfieSegmenterInstance) return selfieSegmenterInstance;
-    if (selfieSegmenterPromise) {
-      showArLoadingBadge(ctxName, true);
-      try {
-        return await selfieSegmenterPromise;
-      } finally {
-        showArLoadingBadge(ctxName, false);
-      }
-    }
-
-    showArLoadingBadge(ctxName, true);
-    selfieSegmenterPromise = (async () => {
-      const { visionMod, fileset } = await ensureMpFilesetReady();
-      const ImageSegmenter = visionMod.ImageSegmenter;
-      const modelUrls = [
-        "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite",
-        "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite"
-      ];
-      let lastErr = null;
-      for (let i = 0; i < modelUrls.length; i++) {
-        const mUrl = modelUrls[i];
-        for (const del of ["GPU", "CPU"]) {
-          try {
-            const seg = await ImageSegmenter.createFromOptions(fileset, {
-              baseOptions: { modelAssetPath: mUrl, delegate: del },
-              runningMode: "VIDEO",
-              outputCategoryMask: false,
-              outputConfidenceMasks: true
-            });
-            selfieSegmenterInstance = seg;
-            return seg;
-          } catch (err) {
-            lastErr = err;
-          }
-        }
-      }
-      throw lastErr || new Error("segmenter_load_failed");
-    })();
-
-    try {
-      return await selfieSegmenterPromise;
-    } catch (err) {
-      selfieSegmenterPromise = null;
-      throw err;
-    } finally {
-      showArLoadingBadge(ctxName, false);
-    }
-  }
-
   function smoothFaceLandmarks(prevLm, nextLm, alpha = 0.48) {
     if (!nextLm || nextLm.length < 468) return null;
     if (!prevLm || prevLm.length !== nextLm.length) {
@@ -8587,7 +8472,7 @@ Quy tắc:
   }
 
   function extractFaceExpressionScores(result) {
-    const scores = { smile: 0, jawOpen: 0, pucker: 0, blinkL: 0, blinkR: 0 };
+    const scores = { smile: 0, jawOpen: 0, pucker: 0 };
     try {
       const cats = result && result.faceBlendshapes && result.faceBlendshapes[0] && result.faceBlendshapes[0].categories;
       if (!Array.isArray(cats)) return scores;
@@ -8600,8 +8485,6 @@ Quy tắc:
         else if (c.categoryName === "mouthSmileRight") smileR = c.score || 0;
         else if (c.categoryName === "jawOpen") scores.jawOpen = c.score || 0;
         else if (c.categoryName === "mouthPucker") scores.pucker = c.score || 0;
-        else if (c.categoryName === "eyeBlinkLeft") scores.blinkL = c.score || 0;
-        else if (c.categoryName === "eyeBlinkRight") scores.blinkR = c.score || 0;
       }
       scores.smile = (smileL + smileR) * 0.5;
     } catch {}
@@ -8627,302 +8510,7 @@ Quy tắc:
     }
   }
 
-  function updateSelfieSegMaskSafe(videoEl, targetMaskCanvas) {
-    if (!selfieSegmenterInstance || !videoEl) return targetMaskCanvas;
-    if (videoEl.readyState < 2 || videoEl.videoWidth < 2 || videoEl.videoHeight < 2) return targetMaskCanvas;
-    let res = null;
-    try {
-      const nowTs = Math.max(segLastDetectTs + 1, Math.floor(performance.now()));
-      segLastDetectTs = nowTs;
-      res = selfieSegmenterInstance.segmentForVideo(videoEl, nowTs);
-      const masks = res && res.confidenceMasks;
-      if (!masks || masks.length === 0) return targetMaskCanvas;
-      const fgMask = masks.length >= 2 ? masks[1] : masks[0];
-      const mw = fgMask.width || 256;
-      const mh = fgMask.height || 256;
-      const arr = fgMask.getAsFloat32Array();
-      if (!arr || arr.length < mw * mh) return targetMaskCanvas;
-
-      if (!targetMaskCanvas) targetMaskCanvas = document.createElement("canvas");
-      if (targetMaskCanvas.width !== mw || targetMaskCanvas.height !== mh) {
-        targetMaskCanvas.width = mw;
-        targetMaskCanvas.height = mh;
-      }
-      const mCtx = targetMaskCanvas.getContext("2d");
-      const imgData = mCtx.createImageData(mw, mh);
-      const d = imgData.data;
-      for (let i = 0; i < mw * mh; i++) {
-        // 부드러운 S-커브 알파로 머리카락 경계 튐 완화
-        let v = arr[i];
-        if (v < 0.22) v = 0;
-        else if (v > 0.78) v = 1;
-        else v = (v - 0.22) / 0.56;
-        const a = Math.round(v * v * (3 - 2 * v) * 255);
-        const idx = i * 4;
-        d[idx] = 255;
-        d[idx + 1] = 255;
-        d[idx + 2] = 255;
-        d[idx + 3] = a;
-      }
-      mCtx.putImageData(imgData, 0, 0);
-      return targetMaskCanvas;
-    } catch {
-      return targetMaskCanvas;
-    } finally {
-      if (res && typeof res.close === "function") {
-        try { res.close(); } catch {}
-      }
-    }
-  }
-
-  /* ================= 가상 배경 일러스트 생성 & 합성 ================= */
-
-  function getOrBuildVirtualBg(bgKey, w, h) {
-    const cacheKey = `${bgKey}_${w}x${h}`;
-    if (virtualBgCache[cacheKey]) return virtualBgCache[cacheKey];
-
-    const c = document.createElement("canvas");
-    c.width = w;
-    c.height = h;
-    const ctx = c.getContext("2d");
-
-    if (bgKey === "cafe") {
-      // 따뜻한 감성 야간 카페 + 보케 전구 조명
-      const g = ctx.createLinearGradient(0, 0, 0, h);
-      g.addColorStop(0, "#1c1310");
-      g.addColorStop(0.45, "#3b261c");
-      g.addColorStop(0.8, "#5c3a28");
-      g.addColorStop(1, "#2a1912");
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, w, h);
-
-      // 아치형 창문과 은은한 실내 벽면 실루엣
-      ctx.fillStyle = "rgba(255, 198, 132, 0.10)";
-      ctx.fillRect(w * 0.08, h * 0.14, w * 0.34, h * 0.48);
-      ctx.fillRect(w * 0.56, h * 0.14, w * 0.36, h * 0.48);
-
-      // 따뜻한 보케 빛망울 38개
-      const colors = ["rgba(255,214,138,0.42)", "rgba(255,171,105,0.34)", "rgba(255,244,210,0.46)", "rgba(255,138,101,0.25)"];
-      for (let i = 0; i < 38; i++) {
-        const bx = ((i * 73 + 19) % 100) / 100 * w;
-        const by = ((i * 47 + 11) % 88) / 100 * h;
-        const br = (0.025 + ((i * 17) % 10) * 0.008) * Math.min(w, h);
-        const rg = ctx.createRadialGradient(bx, by, 1, bx, by, br);
-        rg.addColorStop(0, colors[i % colors.length]);
-        rg.addColorStop(1, "rgba(255,200,120,0)");
-        ctx.fillStyle = rg;
-        ctx.beginPath();
-        ctx.arc(bx, by, br, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      // 상단 스트링 전구 곡선
-      ctx.strokeStyle = "rgba(255, 224, 178, 0.25)";
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(0, h * 0.08);
-      ctx.quadraticCurveTo(w * 0.5, h * 0.24, w, h * 0.07);
-      ctx.stroke();
-      for (let k = 1; k <= 7; k++) {
-        const tVal = k / 8;
-        const lx = w * tVal;
-        const ly = (1 - tVal) * (1 - tVal) * (h * 0.08) + 2 * (1 - tVal) * tVal * (h * 0.24) + tVal * tVal * (h * 0.07);
-        const lg = ctx.createRadialGradient(lx, ly, 1, lx, ly, Math.min(w, h) * 0.065);
-        lg.addColorStop(0, "rgba(255, 248, 220, 0.95)");
-        lg.addColorStop(0.35, "rgba(255, 200, 110, 0.45)");
-        lg.addColorStop(1, "rgba(255, 180, 90, 0)");
-        ctx.fillStyle = lg;
-        ctx.beginPath();
-        ctx.arc(lx, ly, Math.min(w, h) * 0.065, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (bgKey === "beach") {
-      // 골든-핑크 노을 바다 + 수평선 윤슬
-      const sky = ctx.createLinearGradient(0, 0, 0, h * 0.62);
-      sky.addColorStop(0, "#2c2459");
-      sky.addColorStop(0.38, "#9b4578");
-      sky.addColorStop(0.72, "#f07b6b");
-      sky.addColorStop(1, "#ffd28a");
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, w, h * 0.62);
-
-      // 노을 태양 후광
-      const sunX = w * 0.52;
-      const sunY = h * 0.55;
-      const sunR = Math.min(w, h) * 0.24;
-      const sunGlow = ctx.createRadialGradient(sunX, sunY, sunR * 0.12, sunX, sunY, sunR * 1.4);
-      sunGlow.addColorStop(0, "rgba(255, 250, 224, 0.98)");
-      sunGlow.addColorStop(0.35, "rgba(255, 210, 130, 0.62)");
-      sunGlow.addColorStop(1, "rgba(255, 150, 120, 0)");
-      ctx.fillStyle = sunGlow;
-      ctx.beginPath();
-      ctx.arc(sunX, sunY, sunR * 1.4, 0, Math.PI * 2);
-      ctx.fill();
-
-      // 바다
-      const sea = ctx.createLinearGradient(0, h * 0.60, 0, h);
-      sea.addColorStop(0, "#d9756c");
-      sea.addColorStop(0.3, "#6d4873");
-      sea.addColorStop(1, "#1f2442");
-      ctx.fillStyle = sea;
-      ctx.fillRect(0, h * 0.60, w, h * 0.40);
-
-      // 바다 윤슬 반사
-      for (let i = 0; i < 24; i++) {
-        const ry = h * (0.61 + (i / 24) * 0.36);
-        const rw = (0.28 - (i / 24) * 0.16) * w * (0.65 + ((i * 29) % 10) * 0.06);
-        ctx.fillStyle = `rgba(255, 232, 178, ${(0.42 - (i / 24) * 0.28).toFixed(2)})`;
-        ctx.fillRect(sunX - rw * 0.5, ry, rw, Math.max(2, h * 0.006));
-      }
-    } else if (bgKey === "snow") {
-      // 로맨틱 겨울 눈오는 밤 + 오로라 틴트 + 원경 도시 보케
-      const g = ctx.createLinearGradient(0, 0, 0, h);
-      g.addColorStop(0, "#081226");
-      g.addColorStop(0.50, "#12284a");
-      g.addColorStop(0.85, "#1f3c63");
-      g.addColorStop(1, "#0d1b30");
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, w, h);
-
-      // 오로라 빛줄기
-      const aur = ctx.createRadialGradient(w * 0.3, h * 0.22, 10, w * 0.5, h * 0.3, w * 0.72);
-      aur.addColorStop(0, "rgba(100, 255, 218, 0.22)");
-      aur.addColorStop(0.5, "rgba(128, 170, 255, 0.16)");
-      aur.addColorStop(1, "rgba(20, 40, 80, 0)");
-      ctx.fillStyle = aur;
-      ctx.fillRect(0, 0, w, h);
-
-      // 하단 반짝이는 겨울 야경 보케
-      const bokehCols = ["rgba(255,240,180,0.45)", "rgba(160,220,255,0.42)", "rgba(255,180,210,0.34)"];
-      for (let i = 0; i < 32; i++) {
-        const bx = ((i * 61 + 7) % 100) / 100 * w;
-        const by = h * (0.58 + ((i * 23) % 38) / 100);
-        const br = (0.015 + ((i * 11) % 8) * 0.006) * Math.min(w, h);
-        const rg = ctx.createRadialGradient(bx, by, 1, bx, by, br);
-        rg.addColorStop(0, bokehCols[i % bokehCols.length]);
-        rg.addColorStop(1, "rgba(255,255,255,0)");
-        ctx.fillStyle = rg;
-        ctx.beginPath();
-        ctx.arc(bx, by, br, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (bgKey === "pink") {
-      // 몽환적 핑크 파스텔 스튜디오 룸 + 하트 보케
-      const g = ctx.createLinearGradient(0, 0, w, h);
-      g.addColorStop(0, "#ffd1e6");
-      g.addColorStop(0.48, "#f3c6f1");
-      g.addColorStop(1, "#c8d8ff");
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, w, h);
-
-      for (let i = 0; i < 24; i++) {
-        const bx = ((i * 53 + 13) % 100) / 100 * w;
-        const by = ((i * 37 + 17) % 95) / 100 * h;
-        const br = (0.04 + ((i * 19) % 10) * 0.01) * Math.min(w, h);
-        const rg = ctx.createRadialGradient(bx, by, 1, bx, by, br);
-        rg.addColorStop(0, i % 2 === 0 ? "rgba(255,255,255,0.60)" : "rgba(255,140,195,0.36)");
-        rg.addColorStop(1, "rgba(255,255,255,0)");
-        ctx.fillStyle = rg;
-        ctx.beginPath();
-        ctx.arc(bx, by, br, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    virtualBgCache[cacheKey] = c;
-    return c;
-  }
-
-  function applyBackgroundReplacement(outCtx, srcVideo, segMaskCanvas, bgMode, w, h) {
-    if (!bgMode || bgMode === "none" || !segMaskCanvas || segMaskCanvas.width < 2) {
-      outCtx.drawImage(srcVideo, 0, 0, w, h);
-      return;
-    }
-
-    // 1) 배경 레이어 그리기
-    if (bgMode === "blur") {
-      // iOS/Android 공통 호환 2단계 초고속 보케 블러
-      if (!bgBlurStep1Canvas) bgBlurStep1Canvas = document.createElement("canvas");
-      if (!bgBlurStep2Canvas) bgBlurStep2Canvas = document.createElement("canvas");
-      const bw1 = Math.max(48, Math.round(w * 0.11));
-      const bh1 = Math.max(36, Math.round(h * 0.11));
-      const bw2 = Math.max(96, Math.round(w * 0.24));
-      const bh2 = Math.max(72, Math.round(h * 0.24));
-      if (bgBlurStep1Canvas.width !== bw1 || bgBlurStep1Canvas.height !== bh1) {
-        bgBlurStep1Canvas.width = bw1;
-        bgBlurStep1Canvas.height = bh1;
-      }
-      if (bgBlurStep2Canvas.width !== bw2 || bgBlurStep2Canvas.height !== bh2) {
-        bgBlurStep2Canvas.width = bw2;
-        bgBlurStep2Canvas.height = bh2;
-      }
-      const b1 = bgBlurStep1Canvas.getContext("2d");
-      b1.imageSmoothingEnabled = true;
-      b1.imageSmoothingQuality = "high";
-      b1.drawImage(srcVideo, 0, 0, bw1, bh1);
-
-      const b2 = bgBlurStep2Canvas.getContext("2d");
-      b2.imageSmoothingEnabled = true;
-      b2.imageSmoothingQuality = "high";
-      b2.drawImage(bgBlurStep1Canvas, 0, 0, bw1, bh1, 0, 0, bw2, bh2);
-
-      outCtx.save();
-      outCtx.imageSmoothingEnabled = true;
-      outCtx.imageSmoothingQuality = "high";
-      outCtx.drawImage(bgBlurStep2Canvas, 0, 0, bw2, bh2, 0, 0, w, h);
-      outCtx.restore();
-    } else {
-      const bgCanvas = getOrBuildVirtualBg(bgMode, w, h);
-      outCtx.drawImage(bgCanvas, 0, 0, w, h);
-      if (bgMode === "snow") {
-        // 배경 위에 잔잔하게 내리는 눈송이
-        const nowSec = performance.now() / 1000;
-        outCtx.save();
-        for (let i = 0; i < 28; i++) {
-          const sx = (((i * 37.3 + Math.sin(nowSec * 0.7 + i) * 5) % 100) + 100) % 100 / 100 * w;
-          const sy = (((i * 19.7 + nowSec * (12 + (i % 5) * 4)) % 100) / 100) * h;
-          const sr = (1.6 + (i % 3) * 1.1) * (w / 640);
-          outCtx.fillStyle = `rgba(255, 255, 255, ${(0.45 + (i % 4) * 0.14).toFixed(2)})`;
-          outCtx.beginPath();
-          outCtx.arc(sx, sy, sr, 0, Math.PI * 2);
-          outCtx.fill();
-        }
-        outCtx.restore();
-      }
-    }
-
-    // 2) 부드럽게 페더링된 인물 마스크로 사람만 선명하게 오려내 합성
-    if (!bgPersonCanvas) bgPersonCanvas = document.createElement("canvas");
-    if (!bgSegAlphaCanvas) bgSegAlphaCanvas = document.createElement("canvas");
-    if (bgPersonCanvas.width !== w || bgPersonCanvas.height !== h) {
-      bgPersonCanvas.width = w;
-      bgPersonCanvas.height = h;
-    }
-    const sw = Math.max(96, Math.round(w * 0.25));
-    const sh = Math.max(72, Math.round(h * 0.25));
-    if (bgSegAlphaCanvas.width !== sw || bgSegAlphaCanvas.height !== sh) {
-      bgSegAlphaCanvas.width = sw;
-      bgSegAlphaCanvas.height = sh;
-    }
-    const aCtx = bgSegAlphaCanvas.getContext("2d");
-    aCtx.clearRect(0, 0, sw, sh);
-    aCtx.imageSmoothingEnabled = true;
-    aCtx.imageSmoothingQuality = "high";
-    aCtx.drawImage(segMaskCanvas, 0, 0, sw, sh);
-
-    const pCtx = bgPersonCanvas.getContext("2d");
-    pCtx.clearRect(0, 0, w, h);
-    pCtx.save();
-    pCtx.imageSmoothingEnabled = true;
-    pCtx.imageSmoothingQuality = "high";
-    pCtx.drawImage(bgSegAlphaCanvas, 0, 0, sw, sh, 0, 0, w, h);
-    pCtx.globalCompositeOperation = "source-in";
-    pCtx.drawImage(srcVideo, 0, 0, w, h);
-    pCtx.restore();
-
-    outCtx.drawImage(bgPersonCanvas, 0, 0);
-  }
-
-  /* ================= 앞머리 보호 YCbCr 피부보정 + 메이크업 레이어링 ================= */
+  /* ================= 앞머리·눈 보호 YCbCr 피부보정 (눈동자 자연스러움 100% 보존) ================= */
 
   function traceLandmarkPoly(ctx, lm, indices, w, h, scaleFromCenter = 1) {
     if (!lm || !indices || indices.length < 3) return;
@@ -8959,7 +8547,6 @@ Quy tắc:
     if (!arSmoothStep2Canvas) arSmoothStep2Canvas = document.createElement("canvas");
     if (!arSkinTempCanvas) arSkinTempCanvas = document.createElement("canvas");
 
-    // 1) 저해상도 1/4 버퍼에서 볼 피부색(YCbCr) 샘플링 -> 앞머리 자동 보호 소프트 마스크 생성
     const mw = Math.max(96, Math.min(180, Math.round(w * 0.25)));
     const mh = Math.max(72, Math.min(180, Math.round(h * 0.25)));
     if (arMiniSrcCanvas.width !== mw || arMiniSrcCanvas.height !== mh) {
@@ -8973,7 +8560,6 @@ Quy tắc:
     msCtx.drawImage(srcVideo, 0, 0, mw, mh);
     const srcImg = msCtx.getImageData(0, 0, mw, mh).data;
 
-    // 양쪽 볼 중심에서 실제 피부색 YCbCr 기준값 샘플링
     let sumY = 0;
     let sumCb = 0;
     let sumCr = 0;
@@ -9000,14 +8586,14 @@ Quy tắc:
     const refCb = sampleCnt > 0 ? (sumCb / sampleCnt) : 114;
     const refCr = sampleCnt > 0 ? (sumCr / sampleCnt) : 146;
 
-    // 1/4 해상도 얼굴 마스크 (눈·눈썹·입술 구멍 뚫기)
+    // 눈·눈썹·입술 영역을 넉넉히 제외해 눈 주변이 뭉개지거나 부자연스러워지지 않게 보호
     const mmCtx = arMiniMaskCanvas.getContext("2d", { willReadFrequently: true });
     mmCtx.clearRect(0, 0, mw, mh);
     const miniEyeDist = eyeDist * (mw / w);
     mmCtx.save();
     mmCtx.fillStyle = "#ffffff";
     mmCtx.shadowColor = "#ffffff";
-    mmCtx.shadowBlur = Math.max(2, Math.round(miniEyeDist * 0.15));
+    mmCtx.shadowBlur = Math.max(2, Math.round(miniEyeDist * 0.14));
     traceLandmarkPoly(mmCtx, lm, FACE_OVAL_IDX, mw, mh, 0.96);
     mmCtx.fill();
     mmCtx.restore();
@@ -9016,20 +8602,19 @@ Quy tắc:
     mmCtx.globalCompositeOperation = "destination-out";
     mmCtx.fillStyle = "#000000";
     mmCtx.shadowColor = "#000000";
-    mmCtx.shadowBlur = Math.max(1.5, Math.round(miniEyeDist * 0.09));
-    traceLandmarkPoly(mmCtx, lm, FACE_LEFT_EYE_IDX, mw, mh, 1.40);
+    mmCtx.shadowBlur = Math.max(2, Math.round(miniEyeDist * 0.10));
+    traceLandmarkPoly(mmCtx, lm, FACE_LEFT_EYE_IDX, mw, mh, 1.55);
     mmCtx.fill();
-    traceLandmarkPoly(mmCtx, lm, FACE_RIGHT_EYE_IDX, mw, mh, 1.40);
+    traceLandmarkPoly(mmCtx, lm, FACE_RIGHT_EYE_IDX, mw, mh, 1.55);
     mmCtx.fill();
-    traceLandmarkPoly(mmCtx, lm, FACE_LEFT_BROW_IDX, mw, mh, 1.22);
+    traceLandmarkPoly(mmCtx, lm, FACE_LEFT_BROW_IDX, mw, mh, 1.25);
     mmCtx.fill();
-    traceLandmarkPoly(mmCtx, lm, FACE_RIGHT_BROW_IDX, mw, mh, 1.22);
+    traceLandmarkPoly(mmCtx, lm, FACE_RIGHT_BROW_IDX, mw, mh, 1.25);
     mmCtx.fill();
-    traceLandmarkPoly(mmCtx, lm, FACE_LIPS_IDX, mw, mh, 1.14);
+    traceLandmarkPoly(mmCtx, lm, FACE_LIPS_IDX, mw, mh, 1.15);
     mmCtx.fill();
     mmCtx.restore();
 
-    // 픽셀별 YCbCr 피부색 확률 + 이마 상단 앞머리 보호 감쇠 적용
     const maskImgData = mmCtx.getImageData(0, 0, mw, mh);
     const mData = maskImgData.data;
     const topHeadY = lm[10].y * mh;
@@ -9038,7 +8623,6 @@ Quy tắc:
 
     for (let y = 0; y < mh; y++) {
       const isForehead = y < browY;
-      // 이마 맨 위 헤어라인 경계(상단 22%) 부드럽게 자연 감쇠
       let topFade = 1.0;
       if (isForehead) {
         const rel = (y - topHeadY) / foreheadSpan;
@@ -9064,14 +8648,12 @@ Quy tắc:
           skinProb = Math.max(0, 1 - (dChroma - chromaInner) / (chromaOuter - chromaInner));
         }
 
-        // 어두운 앞머리 가닥 및 진한 그림자 머리카락 정밀 차단 (이마 영역에서 더 엄격)
         const darkDiff = refY - py;
         const darkStart = isForehead ? 26 : 52;
         const darkEnd = isForehead ? 54 : 92;
         if (darkDiff > darkStart) {
           skinProb *= Math.max(0, 1 - (darkDiff - darkStart) / (darkEnd - darkStart));
         }
-        // 채도가 거의 없는 흑발/회색 빛 반사(앞머리 광택) 추가 제외
         if (isForehead && pCr < 131) {
           skinProb *= Math.max(0, (pCr - 122) / 9);
         }
@@ -9081,7 +8663,6 @@ Quy tắc:
     }
     mmCtx.putImageData(maskImgData, 0, 0);
 
-    // 2) ctx.filter 미의존 2단계 하드웨어 보간 소프트 스킨 레이어 (iOS/Android 동일 고품질)
     const s1w = Math.max(64, Math.round(w * (0.24 - strength * 0.09)));
     const s1h = Math.max(48, Math.round(h * (0.24 - strength * 0.09)));
     const s2w = Math.max(128, Math.round(w * 0.42));
@@ -9109,7 +8690,6 @@ Quy tắc:
     st2.imageSmoothingQuality = "high";
     st2.drawImage(arSmoothStep1Canvas, 0, 0, s1w, s1h, 0, 0, s2w, s2h);
 
-    // 3) 앞머리 보호 마스크 영역에만 부드러운 피부 + 화사한 복숭아 아이보리 톤업 합성
     const tCtx = arSkinTempCanvas.getContext("2d");
     tCtx.clearRect(0, 0, w, h);
     tCtx.save();
@@ -9127,14 +8707,11 @@ Quy tắc:
     outCtx.drawImage(arSkinTempCanvas, 0, 0);
     outCtx.restore();
 
-    // 4) 자연스러운 메이크업 레이어링 (강도 연동): 수채화 치크 + 코끝 하이라이트 + 생기 립 + 눈빛 캐치라이트
+    // 은은한 볼·립 생기는 유지하되 눈동자에는 인공 하이라이트를 덧칠하지 않아 눈이 자연스러움
     const pt = (idx) => ({ x: lm[idx].x * w, y: lm[idx].y * h });
     const lCheek = pt(205);
     const rCheek = pt(425);
-    const noseTip = pt(1);
-
-    // 수채화 복숭아 치크
-    const cheekAlpha = 0.05 + strength * 0.13;
+    const cheekAlpha = 0.05 + strength * 0.12;
     [lCheek, rCheek].forEach((ck) => {
       const cg = outCtx.createRadialGradient(ck.x, ck.y, 1, ck.x, ck.y, eyeDist * 0.34);
       cg.addColorStop(0, `rgba(255, 130, 155, ${cheekAlpha.toFixed(3)})`);
@@ -9145,48 +8722,14 @@ Quy tắc:
       outCtx.fill();
     });
 
-    // 코끝 미세 광택 하이라이트
-    const hlGrad = outCtx.createRadialGradient(noseTip.x, noseTip.y - eyeDist * 0.04, 1, noseTip.x, noseTip.y - eyeDist * 0.04, eyeDist * 0.14);
-    hlGrad.addColorStop(0, `rgba(255, 250, 245, ${(0.06 + strength * 0.12).toFixed(3)})`);
-    hlGrad.addColorStop(1, "rgba(255, 250, 245, 0)");
-    outCtx.fillStyle = hlGrad;
-    outCtx.beginPath();
-    outCtx.arc(noseTip.x, noseTip.y - eyeDist * 0.04, eyeDist * 0.14, 0, Math.PI * 2);
-    outCtx.fill();
-
-    // 생기 립 틴트
     outCtx.save();
     traceLandmarkPoly(outCtx, lm, FACE_LIPS_IDX, w, h, 0.94);
-    outCtx.fillStyle = `rgba(255, 92, 122, ${(0.06 + strength * 0.14).toFixed(3)})`;
+    outCtx.fillStyle = `rgba(255, 92, 122, ${(0.05 + strength * 0.13).toFixed(3)})`;
     outCtx.fill();
     outCtx.restore();
-
-    // 홍채 눈빛 반짝임 (캐치라이트)
-    const irisL = lm.length > 473 ? pt(468) : { x: (lm[33].x + lm[133].x) * 0.5 * w, y: (lm[159].y + lm[145].y) * 0.5 * h };
-    const irisR = lm.length > 473 ? pt(473) : { x: (lm[362].x + lm[263].x) * 0.5 * w, y: (lm[386].y + lm[374].y) * 0.5 * h };
-    const eyeOpenL = Math.hypot((lm[159].x - lm[145].x) * w, (lm[159].y - lm[145].y) * h);
-    const eyeOpenR = Math.hypot((lm[386].x - lm[374].x) * w, (lm[386].y - lm[374].y) * h);
-    const catchAlpha = Math.min(0.65, 0.22 + strength * 0.42);
-    [
-      { pt: irisL, open: eyeOpenL },
-      { pt: irisR, open: eyeOpenR }
-    ].forEach(({ pt: ep, open }) => {
-      if (open < eyeDist * 0.065) return;
-      const r1 = Math.max(1.2, eyeDist * 0.024);
-      outCtx.save();
-      outCtx.fillStyle = `rgba(255, 255, 255, ${catchAlpha.toFixed(2)})`;
-      outCtx.beginPath();
-      outCtx.arc(ep.x - r1 * 0.9, ep.y - r1 * 0.9, r1, 0, Math.PI * 2);
-      outCtx.fill();
-      outCtx.fillStyle = `rgba(255, 248, 255, ${(catchAlpha * 0.55).toFixed(2)})`;
-      outCtx.beginPath();
-      outCtx.arc(ep.x + r1 * 0.8, ep.y + r1 * 0.7, r1 * 0.52, 0, Math.PI * 2);
-      outCtx.fill();
-      outCtx.restore();
-    });
   }
 
-  /* ================= 화려한 사전 캐싱 입체 AR 파츠 + 파티클 엔진 (15종) ================= */
+  /* ================= 화려한 사전 캐싱 입체 AR 파츠 + 함박눈 적설·털어내기 엔진 ================= */
 
   function drawArHeartShape(ctx, cx, cy, size, color, glossy = false) {
     ctx.save();
@@ -9322,13 +8865,11 @@ Quy tắc:
       ctx.fillStyle = outerG;
       ctx.fill();
 
-      // 로즈골드 외곽 광택 라인
       ctx.shadowColor = "transparent";
       ctx.strokeStyle = "rgba(255, 210, 226, 0.55)";
       ctx.lineWidth = 4;
       ctx.stroke();
 
-      // 부드러운 핑크 벨벳 안쪽 귀
       const innerG = ctx.createRadialGradient(cx, base * 0.65, 8, cx, base * 0.58, 72);
       innerG.addColorStop(0, "#ffd6e6");
       innerG.addColorStop(0.55, "#ff8fb8");
@@ -9341,7 +8882,6 @@ Quy tắc:
       ctx.fillStyle = innerG;
       ctx.fill();
 
-      // 복슬복슬한 흰 솜털 결
       ctx.strokeStyle = "rgba(255, 245, 250, 0.72)";
       ctx.lineWidth = 4;
       ctx.lineCap = "round";
@@ -9352,7 +8892,6 @@ Quy tắc:
         ctx.stroke();
       }
 
-      // 오른쪽 귀에 반짝이는 보석 피어싱 포인트
       if (side > 0) {
         const px = cx + 56;
         const py = h * 0.48;
@@ -9393,7 +8932,6 @@ Quy tắc:
       ctx.fillStyle = inG;
       ctx.fill();
 
-      // 귀 밑부분 새틴 리본 장식 (오른쪽 귀)
       if (side > 0) {
         ctx.save();
         ctx.translate(cx - 16, base - 30);
@@ -9431,7 +8969,6 @@ Quy tắc:
       ctx.fillStyle = g;
       ctx.fill();
 
-      // 귀여운 크림 점박이 무늬
       ctx.shadowColor = "transparent";
       ctx.fillStyle = "rgba(255, 232, 200, 0.42)";
       ctx.beginPath();
@@ -9481,7 +9018,6 @@ Quy tắc:
       ctx.shadowColor = "rgba(255, 215, 100, 0.55)";
       ctx.shadowBlur = 16;
 
-      // 티아라 띠 + 화려한 5개 아치 필리그리
       const goldG = ctx.createLinearGradient(0, h * 0.14, 0, base);
       goldG.addColorStop(0, "#fffdf0");
       goldG.addColorStop(0.35, "#ffe082");
@@ -9497,7 +9033,6 @@ Quy tắc:
       ctx.fillStyle = goldG;
       ctx.fill();
 
-      // 곡선 레이스 아치들
       ctx.strokeStyle = goldG;
       ctx.lineWidth = 8;
       ctx.lineCap = "round";
@@ -9509,7 +9044,6 @@ Quy tắc:
       ctx.bezierCurveTo(cx + 96, h * 0.36, cx + 140, h * 0.42, cx + 156, base - 16);
       ctx.stroke();
 
-      // 내부 장식 아치
       ctx.lineWidth = 4.5;
       ctx.beginPath();
       ctx.moveTo(cx - 110, base - 14);
@@ -9517,7 +9051,6 @@ Quy tắc:
       ctx.quadraticCurveTo(cx + 56, h * 0.44, cx + 110, base - 14);
       ctx.stroke();
 
-      // 보석 세팅 (중앙 루비 하트/다이아 + 양옆 사파이어 + 진주 꼭대기)
       const drawGem = (gx, gy, rx, ry, col1, col2) => {
         ctx.save();
         ctx.translate(gx, gy);
@@ -9545,7 +9078,6 @@ Quy tắc:
       drawGem(cx - 128, h * 0.66, 9, 13, "#ea80fc", "#4a148c");
       drawGem(cx + 128, h * 0.66, 9, 13, "#ea80fc", "#4a148c");
 
-      // 꼭대기 진주 방울
       [[cx, h * 0.11, 11], [cx - 116, h * 0.39, 8], [cx + 116, h * 0.39, 8]].forEach(([px, py, pr]) => {
         const pg = ctx.createRadialGradient(px - pr * 0.3, py - pr * 0.3, 1, px, py, pr);
         pg.addColorStop(0, "#ffffff");
@@ -9568,7 +9100,6 @@ Quy tắc:
       ctx.shadowColor = "rgba(180, 30, 90, 0.38)";
       ctx.shadowBlur = 16;
 
-      // 아래로 흐르는 실크 리본 꼬리
       [-1, 1].forEach((side) => {
         const tg = ctx.createLinearGradient(cx, cy, cx + side * 120, h * 0.94);
         tg.addColorStop(0, "#f06292");
@@ -9585,7 +9116,6 @@ Quy tắc:
         ctx.fill();
       });
 
-      // 풍성한 2중 새틴 리본 루프
       [-1, 1].forEach((side) => {
         const lg = ctx.createRadialGradient(cx + side * 78, cy - 18, 12, cx + side * 86, cy, 118);
         lg.addColorStop(0, "#ffe4f0");
@@ -9602,7 +9132,6 @@ Quy tắc:
         ctx.lineWidth = 3;
         ctx.stroke();
 
-        // 루프 안쪽 주름 그림자
         ctx.beginPath();
         ctx.moveTo(cx + side * 16, cy + 4);
         ctx.quadraticCurveTo(cx + side * 88, cy - 8, cx + side * 124, cy + 4);
@@ -9611,7 +9140,6 @@ Quy tắc:
         ctx.stroke();
       });
 
-      // 중앙 진주 브로치 + 진주 장식 줄
       ctx.shadowColor = "rgba(255,255,255,0.8)";
       ctx.shadowBlur = 10;
       const bg = ctx.createRadialGradient(cx - 8, cy - 8, 2, cx, cy + 4, 28);
@@ -9626,7 +9154,6 @@ Quy tắc:
       ctx.lineWidth = 4;
       ctx.stroke();
 
-      // 진주 방울 6개
       [-1, 1].forEach((side) => {
         [0.45, 0.72, 0.98].forEach((k, idx) => {
           const px = cx + side * (28 + k * 42);
@@ -9649,7 +9176,6 @@ Quy tắc:
       ctx.shadowColor = "rgba(0,0,0,0.35)";
       ctx.shadowBlur = 16;
 
-      // 벨벳 빨간 모자 본체 (한쪽으로 멋스럽게 꺾인 실루엣)
       const redG = ctx.createLinearGradient(cx - 120, 20, cx + 140, brimY);
       redG.addColorStop(0, "#ff5252");
       redG.addColorStop(0.45, "#d50000");
@@ -9664,14 +9190,12 @@ Quy tắc:
       ctx.fillStyle = redG;
       ctx.fill();
 
-      // 벨벳 하이라이트 광택
       ctx.shadowColor = "transparent";
       ctx.fillStyle = "rgba(255, 200, 200, 0.20)";
       ctx.beginPath();
       ctx.ellipse(cx - 26, h * 0.34, 68, 28, -0.35, 0, Math.PI * 2);
       ctx.fill();
 
-      // 황금 홀리 리본 장식
       ctx.fillStyle = "#2e7d32";
       ctx.beginPath();
       ctx.ellipse(cx - 88, brimY - 26, 24, 11, -0.4, 0, Math.PI * 2);
@@ -9684,7 +9208,6 @@ Quy tắc:
         ctx.fill();
       });
 
-      // 풍성한 몽실몽실 흰 털 테두리
       ctx.shadowColor = "rgba(0,0,0,0.22)";
       ctx.shadowBlur = 10;
       for (let i = 0; i <= 11; i++) {
@@ -9702,7 +9225,6 @@ Quy tắc:
         ctx.fill();
       }
 
-      // 끝단 복슬복슬 흰 폼폼 방울
       const px = cx + 178;
       const py = h * 0.70;
       const pg = ctx.createRadialGradient(px - 10, py - 10, 4, px, py, 34);
@@ -9739,7 +9261,6 @@ Quy tắc:
         ctx.fillStyle = g;
         ctx.fill();
 
-        // 수염 털 결 광택 하이라이트
         ctx.shadowColor = "transparent";
         ctx.strokeStyle = "rgba(255, 224, 196, 0.28)";
         ctx.lineWidth = 2.5;
@@ -9752,12 +9273,149 @@ Quy tắc:
     });
   }
 
+  function ensureSnowFlakesPool(anim, w, h) {
+    if (anim.snowFlakes.length >= 68) return;
+    const layers = [
+      { count: 22, rMin: 1.8, rMax: 3.4, vyMin: 38, vyMax: 68, alpha: 0.55 },
+      { count: 32, rMin: 4.0, rMax: 7.5, vyMin: 78, vyMax: 135, alpha: 0.85 },
+      { count: 14, rMin: 9.0, rMax: 14.5, vyMin: 145, vyMax: 225, alpha: 0.62 }
+    ];
+    const flakes = [];
+    layers.forEach((ly, layerIdx) => {
+      for (let i = 0; i < ly.count; i++) {
+        flakes.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          r: ly.rMin + Math.random() * (ly.rMax - ly.rMin),
+          vy: ly.vyMin + Math.random() * (ly.vyMax - ly.vyMin),
+          swayAmp: (8 + Math.random() * 18) * (layerIdx + 0.6),
+          swayFreq: 1.2 + Math.random() * 1.8,
+          phase: Math.random() * Math.PI * 2,
+          alpha: ly.alpha
+        });
+      }
+    });
+    anim.snowFlakes = flakes;
+  }
+
+  function drawHeavySnowfallAndPile(ctx, anim, lm, roll, w, h, dt, nowSec) {
+    ensureSnowFlakesPool(anim, w, h);
+
+    // 1) 펑펑 쏟아지는 3단 입체 함박눈 렌더링
+    ctx.save();
+    for (let i = 0; i < anim.snowFlakes.length; i++) {
+      const f = anim.snowFlakes[i];
+      f.y += f.vy * dt;
+      f.x += Math.sin(nowSec * f.swayFreq + f.phase) * f.swayAmp * dt;
+      if (f.y > h + f.r * 2) {
+        f.y = -f.r * 2;
+        f.x = Math.random() * w;
+      }
+      if (f.x < -20) f.x = w + 15;
+      else if (f.x > w + 20) f.x = -15;
+
+      const fg = ctx.createRadialGradient(f.x - f.r * 0.25, f.y - f.r * 0.25, f.r * 0.1, f.x, f.y, f.r);
+      fg.addColorStop(0, `rgba(255, 255, 255, ${f.alpha.toFixed(2)})`);
+      fg.addColorStop(0.75, `rgba(235, 248, 255, ${(f.alpha * 0.78).toFixed(2)})`);
+      fg.addColorStop(1, "rgba(220, 242, 255, 0)");
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 2) 머리 위 눈 쌓임 & 털어내기 물리 반응
+    if (lm && lm.length >= 468) {
+      const topHead = { x: lm[10].x * w, y: lm[10].y * h };
+      const lFace = { x: lm[234].x * w, y: lm[234].y * h };
+      const rFace = { x: lm[454].x * w, y: lm[454].y * h };
+      const eyeDist = Math.hypot((lm[263].x - lm[33].x) * w, (lm[263].y - lm[33].y) * h);
+      const faceW = Math.max(eyeDist * 1.6, Math.hypot(rFace.x - lFace.x, rFace.y - lFace.y));
+
+      // 시간이 흐르며 눈이 조금씩 쌓임
+      anim.snowPile = Math.min(1.0, anim.snowPile + dt * 0.045);
+
+      if (anim.snowPile > 0.04) {
+        ctx.save();
+        ctx.translate(topHead.x, topHead.y);
+        ctx.rotate(roll);
+        const spanW = faceW * 0.92;
+        const maxThick = eyeDist * 0.36 * anim.snowPile;
+        const puffs = 7;
+
+        ctx.shadowColor = "rgba(0, 0, 0, 0.24)";
+        ctx.shadowBlur = 8;
+        ctx.shadowOffsetY = 2;
+
+        for (let i = 0; i < puffs; i++) {
+          const tNorm = (i / (puffs - 1)) * 2 - 1; // -1 ~ +1
+          const archCurve = 1 - tNorm * tNorm * 0.55;
+          const px = tNorm * spanW * 0.48;
+          const py = -eyeDist * 0.03 - archCurve * maxThick * 0.45 + Math.abs(tNorm) * eyeDist * 0.05;
+          const pr = Math.max(4, maxThick * (0.52 + archCurve * 0.48));
+
+          const sg = ctx.createRadialGradient(px - pr * 0.25, py - pr * 0.25, pr * 0.1, px, py, pr);
+          sg.addColorStop(0, "#ffffff");
+          sg.addColorStop(0.75, "#f4f9ff");
+          sg.addColorStop(1, "#cfe3f5");
+          ctx.fillStyle = sg;
+          ctx.beginPath();
+          ctx.arc(px, py, pr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+  }
+
   function updateArParticlesAndExpressions(ctx, ctxName, lm, expr, stickerType, w, h) {
     const anim = arAnimStates[ctxName];
     if (!anim) return;
     const now = performance.now();
     const dt = anim.lastFrameAt ? Math.min(0.06, (now - anim.lastFrameAt) / 1000) : 0.033;
     anim.lastFrameAt = now;
+
+    let roll = 0;
+    let shakeImpulse = 0;
+    if (lm && lm.length >= 468) {
+      roll = Math.atan2((lm[263].y - lm[33].y) * h, (lm[263].x - lm[33].x) * w);
+      if (anim.prevHeadX !== null) {
+        const dRoll = Math.abs(roll - anim.prevRoll);
+        const dHeadX = Math.abs(lm[10].x * w - anim.prevHeadX);
+        // 고개를 빠르게 흔들면(기울기 급변 또는 좌우 빠른 흔들기) 누적된 눈을 털어냄
+        if (dRoll > 0.055 || dHeadX > w * 0.025) {
+          shakeImpulse = Math.min(1, dRoll * 8 + (dHeadX / Math.max(1, w)) * 22);
+        }
+      }
+    }
+
+    if (stickerType === "snowfall") {
+      if (shakeImpulse > 0.05 && anim.snowPile > 0.06) {
+        const shedAmt = Math.min(anim.snowPile, shakeImpulse * 0.65);
+        anim.snowPile = Math.max(0, anim.snowPile - shedAmt);
+        const topX = lm ? lm[10].x * w : w * 0.5;
+        const topY = lm ? lm[10].y * h : h * 0.25;
+        const shedCount = Math.min(16, Math.max(5, Math.round(shedAmt * 28)));
+        for (let i = 0; i < shedCount; i++) {
+          const dir = i % 2 === 0 ? -1 : 1;
+          if (anim.particles.length >= 34) anim.particles.shift();
+          anim.particles.push({
+            x: topX + (Math.random() - 0.5) * w * 0.16,
+            y: topY + (Math.random() - 0.5) * h * 0.04,
+            vx: dir * (65 + Math.random() * 130),
+            vy: -25 + Math.random() * 75,
+            kind: "snow",
+            size: 3.5 + Math.random() * 5.0,
+            color: "#ffffff",
+            age: 0,
+            life: 0.9 + Math.random() * 0.5,
+            rot: (Math.random() - 0.5) * 2
+          });
+        }
+      }
+      drawHeavySnowfallAndPile(ctx, anim, lm, roll, w, h, dt, now / 1000);
+    }
 
     if (lm && lm.length >= 468 && stickerType && stickerType !== "none") {
       const mouthX = ((lm[61].x + lm[291].x) * 0.5) * w;
@@ -9771,7 +9429,6 @@ Quy tắc:
         anim.particles.push({ x, y, vx, vy, kind, size, color, age: 0, life, rot: (Math.random() - 0.5) * 0.8 });
       };
 
-      // 1) 표정 반응: 뽀뽀 표정(mouthPucker) -> 입술에서 탱글 하트 발사!
       if (expr && expr.pucker > 0.42 && now - anim.lastBurstAt > 260) {
         anim.lastBurstAt = now;
         for (let i = 0; i < 3; i++) {
@@ -9786,9 +9443,7 @@ Quy tắc:
             1.35
           );
         }
-      }
-      // 2) 표정 반응: 활짝 미소(smile) -> 얼굴 주변 반짝이 별 & 하트 팡팡!
-      else if (expr && expr.smile > 0.48 && now - anim.lastBurstAt > 340) {
+      } else if (expr && expr.smile > 0.48 && now - anim.lastBurstAt > 340) {
         anim.lastBurstAt = now;
         for (let i = 0; i < 3; i++) {
           spawnP(
@@ -9802,9 +9457,7 @@ Quy tắc:
             1.15
           );
         }
-      }
-      // 3) 화려한 테마 상시 주변 반짝이 (왕관·화관·나비·천사·산타·볼하트·리본)
-      else if (now - anim.lastBurstAt > 420) {
+      } else if (now - anim.lastBurstAt > 420) {
         if (stickerType === "santa") {
           anim.lastBurstAt = now;
           spawnP(topX + (Math.random() - 0.5) * eyeDist * 3.0, Math.max(8, topY - eyeDist * 1.2), (Math.random() - 0.5) * 28, 52 + Math.random() * 40, "snow", eyeDist * (0.09 + Math.random() * 0.06), "#ffffff", 1.8);
@@ -9827,12 +9480,12 @@ Quy tắc:
       }
     }
 
-    // 파티클 업데이트 및 렌더링
     const alive = [];
     for (let i = 0; i < anim.particles.length; i++) {
       const p = anim.particles[i];
       p.age += dt;
       if (p.age >= p.life) continue;
+      if (p.kind === "snow") p.vy += 120 * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.rot += dt * 1.4;
@@ -9845,7 +9498,14 @@ Quy tắc:
         ctx.rotate(p.rot * 0.4);
         drawArHeartShape(ctx, 0, 0, p.size, p.color, true);
       } else if (p.kind === "snow") {
-        drawArSnowflake(ctx, p.x, p.y, p.size, alpha);
+        if (p.size >= 5.2) {
+          drawArSnowflake(ctx, p.x, p.y, p.size, alpha);
+        } else {
+          ctx.fillStyle = "rgba(255, 255, 255, " + alpha.toFixed(2) + ")";
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
       } else if (p.kind === "petal") {
         ctx.translate(p.x, p.y);
         ctx.rotate(p.rot);
@@ -9885,13 +9545,11 @@ Quy tắc:
     const faceW = Math.max(eyeDist, Math.hypot(rFace.x - lFace.x, rFace.y - lFace.y));
     const roll = Math.atan2(re.y - le.y, re.x - le.x);
 
-    // 3D 고개 좌우 회전(yaw) 계산 (-1 ~ +1) -> 양쪽 귀/렌즈 원근감 비율 반영
     const faceMidX = (lFace.x + rFace.x) * 0.5;
     const yaw = Math.max(-0.85, Math.min(0.85, ((nose.x - faceMidX) / (faceW * 0.35))));
     const leftPersp = Math.max(0.62, Math.min(1.22, 1 - yaw * 0.28));
     const rightPersp = Math.max(0.62, Math.min(1.22, 1 + yaw * 0.28));
 
-    // 스프링 물리 탄성 업데이트 (고개를 흔들면 살짝 늦게 찰랑거리며 따라옴)
     const anim = arAnimStates[ctxName];
     if (anim) {
       const targetLagRoll = (roll - anim.prevRoll) * 2.4;
@@ -9914,7 +9572,6 @@ Quy tắc:
     const springDy = anim ? anim.springDy : 0;
     const nowSec = performance.now() / 1000;
 
-    // 머리 위 접촉 그림자 유틸 (실제 착용한 밀착감)
     const drawForeheadShadow = (sx, sy, rw, rh) => {
       ctx.save();
       ctx.translate(topHead.x, topHead.y);
@@ -9929,7 +9586,10 @@ Quy tắc:
       ctx.restore();
     };
 
-    if (stickerType === "cat") {
+    if (stickerType === "snowfall") {
+      // 눈 효과 자체는 updateArParticlesAndExpressions에서 3단 입체 강설 + 머리 적설·털어내기로 처리
+      return;
+    } else if (stickerType === "cat") {
       drawForeheadShadow(0, -faceH * 0.01, eyeDist * 0.85, eyeDist * 0.14);
       [-1, 1].forEach((side) => {
         const persp = side < 0 ? leftPersp : rightPersp;
@@ -9948,7 +9608,6 @@ Quy tắc:
         ctx.restore();
       });
 
-      // 글로시 핑크 코 + 빛나는 골드-화이트 수염
       ctx.save();
       ctx.translate(nose.x, nose.y);
       ctx.rotate(roll);
@@ -10015,7 +9674,6 @@ Quy tắc:
       drawArHeartShape(ctx, 0, 0, eyeDist * 0.22, "#ff80ab", true);
       ctx.restore();
     } else if (stickerType === "dog") {
-      // 찰랑거리는 처진 강아지 귀 (양옆 관자놀이/이마 바깥쪽 추적)
       [-1, 1].forEach((side) => {
         const persp = side < 0 ? leftPersp : rightPersp;
         const part = getGlamDogEarPart(side);
@@ -10033,7 +9691,6 @@ Quy tắc:
         ctx.restore();
       });
 
-      // 귀여운 강아지 까만 글로시 코
       ctx.save();
       ctx.translate(nose.x, nose.y);
       ctx.rotate(roll);
@@ -10051,7 +9708,6 @@ Quy tắc:
       ctx.fill();
       ctx.restore();
 
-      // 입을 벌리면 낼름 나오는 움직이는 귀여운 핑크 혀! (Blendshape jawOpen + 입 좌표 이중 체크)
       const mouthGap = Math.hypot(mouthBot.x - mouthTop.x, mouthBot.y - mouthTop.y);
       const openFactor = Math.max(expr ? expr.jawOpen : 0, Math.min(1, (mouthGap / eyeDist - 0.11) * 4.5));
       if (openFactor > 0.22) {
@@ -10098,7 +9754,6 @@ Quy tắc:
         ctx.restore();
       });
 
-      // 따뜻한 크림 곰돌이 코 & 주둥이 패치 + 블러셔
       [lCheek, rCheek].forEach((ck) => {
         const g = ctx.createRadialGradient(ck.x, ck.y, 1, ck.x, ck.y, eyeDist * 0.34);
         g.addColorStop(0, "rgba(255, 160, 120, 0.38)");
@@ -10125,7 +9780,6 @@ Quy tắc:
       ctx.fill();
       ctx.restore();
     } else if (stickerType === "glasses") {
-      // 럭셔리 글램 오버사이즈 틴트 선글라스 + 움직이는 빛반사 + 코너 다이아 스터드
       ctx.save();
       ctx.translate(eyeMid.x, eyeMid.y);
       ctx.rotate(roll);
@@ -10134,7 +9788,6 @@ Quy tắc:
       const offsetX = eyeDist * 0.39;
       const rad = Math.max(8, lensH * 0.40);
 
-      // 이중 골드 브리지
       ctx.strokeStyle = "#ffe082";
       ctx.lineWidth = Math.max(2.2, eyeDist * 0.032);
       ctx.beginPath();
@@ -10169,7 +9822,6 @@ Quy tắc:
         ctx.lineWidth = Math.max(2.4, eyeDist * 0.032);
         ctx.stroke();
 
-        // 움직이는 홀로그램 빛반사 스트립
         ctx.clip();
         const sx = lx + sheenPhase * lw;
         ctx.fillStyle = "rgba(255, 255, 255, 0.32)";
@@ -10182,20 +9834,17 @@ Quy tắc:
         ctx.fill();
         ctx.restore();
 
-        // 코너 반짝이 다이아
         const starX = side < 0 ? (lx + lw * 0.14) : (lx + lw * 0.86);
         drawArSparkleStar(ctx, starX, ly + lensH * 0.18, eyeDist * 0.075, "#fffde7");
       });
       ctx.restore();
     } else if (stickerType === "roundglass") {
-      // 큰 동그란 메탈 안경 + 은은한 반사광 + 테 반짝이
       ctx.save();
       ctx.translate(eyeMid.x, eyeMid.y + eyeDist * 0.02);
       ctx.rotate(roll);
       const radius = eyeDist * 0.36;
       const offsetX = eyeDist * 0.42;
 
-      // 브리지
       ctx.strokeStyle = "#f5d078";
       ctx.lineWidth = Math.max(2.2, eyeDist * 0.030);
       ctx.beginPath();
@@ -10209,7 +9858,6 @@ Quy tắc:
         const rx = radius * persp;
         const ry = radius;
 
-        // 살짝 반투명 블루코팅 유리 렌즈
         ctx.save();
         ctx.beginPath();
         ctx.ellipse(cxL, 0, rx, ry, 0, 0, Math.PI * 2);
@@ -10220,7 +9868,6 @@ Quy tắc:
         ctx.fillStyle = lg;
         ctx.fill();
 
-        // 유려한 곡면 유리 광택 아크
         ctx.clip();
         ctx.strokeStyle = "rgba(255, 255, 255, 0.48)";
         ctx.lineWidth = Math.max(2.2, eyeDist * 0.035);
@@ -10230,7 +9877,6 @@ Quy tắc:
         ctx.stroke();
         ctx.restore();
 
-        // 이중 골드 메탈 프레임
         ctx.save();
         ctx.shadowColor = "rgba(0,0,0,0.32)";
         ctx.shadowBlur = 5;
@@ -10254,7 +9900,6 @@ Quy tắc:
       const ch = cw * (240 / 420);
       ctx.drawImage(part, -cw * 0.5 + yaw * eyeDist * 0.12, -ch * 0.94 - faceH * 0.05, cw, ch);
 
-      // 보석 위 반짝이는 별 플레어 3개
       const p1 = 0.65 + 0.45 * Math.sin(nowSec * 5.2);
       const p2 = 0.65 + 0.45 * Math.cos(nowSec * 4.3);
       const p3 = 0.65 + 0.45 * Math.sin(nowSec * 6.1 + 1.4);
@@ -10294,7 +9939,6 @@ Quy tắc:
         ctx.restore();
       });
 
-      // 머리 위 5개 글로시 하트 왕관 링
       ctx.save();
       ctx.translate(topHead.x + springDx * 0.5, topHead.y + springDy * 0.5);
       ctx.rotate(roll + springRoll * 0.5);
@@ -10311,7 +9955,6 @@ Quy tắc:
       });
       ctx.restore();
     } else if (stickerType === "blush") {
-      // 요정 꽃 화관 + 복숭아 광채 치크 + 황금 잎사귀
       [lCheek, rCheek].forEach((ck) => {
         const g = ctx.createRadialGradient(ck.x, ck.y, 1, ck.x, ck.y, eyeDist * 0.40);
         g.addColorStop(0, "rgba(255, 138, 152, 0.42)");
@@ -10329,7 +9972,6 @@ Quy tắc:
       const archW = eyeDist * 0.92;
       const archY = -faceH * 0.06;
 
-      // 에메랄드 & 골드 잎사귀 덩굴
       for (let i = -3; i <= 3; i++) {
         const lx = (i / 3) * archW * 0.95;
         const ly = archY + Math.abs(i) * eyeDist * 0.06;
@@ -10350,7 +9992,6 @@ Quy tắc:
       drawArSparkleStar(ctx, 0, archY - eyeDist * 0.24, eyeDist * 0.12, "#ffffff", "#ffd54f");
       ctx.restore();
     } else if (stickerType === "butterfly") {
-      // 홀로그램 빛나는 나비 3마리 (실시간 날갯짓 애니메이션!)
       const drawButterfly = (bx, by, size, ang, phase, c1, c2) => {
         const flap = 0.36 + 0.64 * Math.abs(Math.sin(nowSec * 7.5 + phase));
         ctx.save();
@@ -10366,14 +10007,12 @@ Quy tắc:
           wg.addColorStop(0.35, c1);
           wg.addColorStop(1, c2);
           ctx.fillStyle = wg;
-          // 윗날개
           ctx.beginPath();
           ctx.moveTo(0, 0);
           ctx.bezierCurveTo(size * 0.35, -size * 0.95, size * 1.15, -size * 0.62, size * 0.88, -size * 0.04);
           ctx.bezierCurveTo(size * 0.62, size * 0.12, size * 0.22, size * 0.08, 0, 0);
           ctx.closePath();
           ctx.fill();
-          // 아랫날개
           ctx.beginPath();
           ctx.moveTo(0, size * 0.04);
           ctx.bezierCurveTo(size * 0.68, size * 0.12, size * 0.82, size * 0.76, size * 0.32, size * 0.68);
@@ -10395,10 +10034,8 @@ Quy tắc:
       const orb2Y = topHead.y - faceH * 0.10 + Math.cos(nowSec * 2.5) * eyeDist * 0.14 + springDy * 0.5;
       drawButterfly(orb1X, orb1Y, eyeDist * 0.36, roll - 0.35, 0, "#80d8ff", "#7c4dff");
       drawButterfly(orb2X, orb2Y, eyeDist * 0.32, roll + 0.40, 1.8, "#ff80ab", "#aa00ff");
-      // 콧등/광대에 살짝 내려앉은 미니 나비
       drawButterfly(rCheek.x + eyeDist * 0.12, rCheek.y - eyeDist * 0.10, eyeDist * 0.22, roll + 0.25, 3.2, "#b388ff", "#40c4ff");
     } else if (stickerType === "angel") {
-      // 성스러운 황금빛 천사 링 + 빛줄기 + 양옆 작은 천사 날개
       const bob = Math.sin(nowSec * 3.0) * eyeDist * 0.06;
       ctx.save();
       ctx.translate(topHead.x + springDx * 0.5, topHead.y - faceH * 0.26 + bob + springDy * 0.5);
@@ -10407,7 +10044,6 @@ Quy tắc:
       const rx = eyeDist * 0.78;
       const ry = eyeDist * 0.22;
 
-      // 은은한 후광 오라
       const aura = ctx.createRadialGradient(0, 0, rx * 0.2, 0, 0, rx * 1.45);
       aura.addColorStop(0, "rgba(255, 249, 196, 0.45)");
       aura.addColorStop(0.6, "rgba(255, 213, 79, 0.18)");
@@ -10417,7 +10053,6 @@ Quy tắc:
       ctx.ellipse(0, 0, rx * 1.45, ry * 2.6, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // 양옆 반투명 깃털 날개
       [-1, 1].forEach((side) => {
         ctx.save();
         ctx.translate(side * (rx * 1.02), 0);
@@ -10434,7 +10069,6 @@ Quy tắc:
         ctx.restore();
       });
 
-      // 다중 네온 골드 링
       ctx.shadowColor = "#ffd54f";
       ctx.shadowBlur = 18;
       ctx.strokeStyle = "#ffca28";
@@ -10454,7 +10088,6 @@ Quy tắc:
       drawArSparkleStar(ctx, rx * 0.66, ry * 0.4, eyeDist * 0.10, "#fff9c4", "#ffd54f");
       ctx.restore();
     } else if (stickerType === "devil") {
-      // 입체 3D 레드-블랙 악마 뿔 + 네온 마젠타 오라 + 장난기 볼 하트
       drawForeheadShadow(0, -faceH * 0.02, eyeDist * 0.82, eyeDist * 0.13);
       [-1, 1].forEach((side) => {
         const persp = side < 0 ? leftPersp : rightPersp;
@@ -10482,7 +10115,6 @@ Quy tắc:
         ctx.fillStyle = hg;
         ctx.fill();
 
-        // 뿔 광택 하이라이트
         ctx.shadowColor = "transparent";
         ctx.strokeStyle = "rgba(255, 200, 210, 0.62)";
         ctx.lineWidth = Math.max(1.8, eyeDist * 0.024);
@@ -10493,14 +10125,12 @@ Quy tắc:
         ctx.restore();
       });
 
-      // 볼 위 장난기 블랙-레드 하트 타투 포인트
       ctx.save();
       ctx.translate(lCheek.x, lCheek.y);
       ctx.rotate(roll - 0.18);
       drawArHeartShape(ctx, 0, 0, eyeDist * 0.18, "#d50000", true);
       ctx.restore();
     } else if (stickerType === "mustache") {
-      // 클래식 신사 컬 콧수염 + 한쪽 황금 모노클(외알안경)
       const part = getGlamMustachePart();
       const lipTop = pt(0);
       const musX = (nose.x + lipTop.x) * 0.5;
@@ -10513,7 +10143,6 @@ Quy tắc:
       ctx.drawImage(part, -mw * 0.5, -mh * 0.46, mw, mh);
       ctx.restore();
 
-      // 오른쪽 눈에 반짝이는 신사 황금 모노클
       ctx.save();
       ctx.translate(re.x - eyeDist * 0.12, re.y);
       ctx.rotate(roll);
@@ -10525,7 +10154,6 @@ Quy tắc:
       ctx.strokeStyle = "#ffd54f";
       ctx.lineWidth = Math.max(2.2, eyeDist * 0.030);
       ctx.stroke();
-      // 아래로 내려오는 황금 체인
       ctx.strokeStyle = "rgba(255, 213, 79, 0.85)";
       ctx.lineWidth = Math.max(1.4, eyeDist * 0.018);
       ctx.setLineDash([3, 3]);
@@ -10537,7 +10165,6 @@ Quy tắc:
       drawArSparkleStar(ctx, -mr * 0.55, -mr * 0.55, eyeDist * 0.08, "#ffffff");
       ctx.restore();
     } else if (stickerType === "santa") {
-      // 1) 산타 모자 (스프링 탄성 적용)
       drawForeheadShadow(0, -faceH * 0.04, eyeDist * 1.05, eyeDist * 0.16);
       const hatPart = getGlamSantaHatPart();
       ctx.save();
@@ -10548,7 +10175,6 @@ Quy tắc:
       ctx.drawImage(hatPart, -hw * 0.48 + yaw * eyeDist * 0.10, -hh * 0.80 - faceH * 0.04, hw, hh);
       ctx.restore();
 
-      // 2) 풍성한 몽실 흰 산타 턱수염 (턱선·입 움직임 연동)
       const jawDrop = (expr ? expr.jawOpen : 0) * eyeDist * 0.16;
       ctx.save();
       ctx.translate(chin.x, chin.y - faceH * 0.04 + jawDrop);
@@ -10579,7 +10205,6 @@ Quy tắc:
       });
       ctx.restore();
 
-      // 3) 산타 흰 콧수염 + 반짝이는 루돌프 빨간 코
       const lipTop = pt(0);
       const smX = (nose.x + lipTop.x) * 0.5;
       const smY = (nose.y * 0.45 + lipTop.y * 0.55);
@@ -10614,7 +10239,7 @@ Quy tắc:
     }
   }
 
-  function renderFilteredVideoFrame(ctxName, outCanvas, srcVideo, lm, expr, segMaskCanvas, beautyOn, stickerType, bgMode) {
+  function renderFilteredVideoFrame(ctxName, outCanvas, srcVideo, lm, expr, beautyOn, stickerType) {
     const vw = srcVideo.videoWidth || 0;
     const vh = srcVideo.videoHeight || 0;
     if (vw < 2 || vh < 2) return;
@@ -10623,11 +10248,8 @@ Quy tắc:
       outCanvas.height = vh;
     }
     const ctx = outCanvas.getContext("2d");
+    ctx.drawImage(srcVideo, 0, 0, vw, vh);
 
-    // 1) 배경 처리 (원본 또는 배경 흐림 / 가상 배경 4종)
-    applyBackgroundReplacement(ctx, srcVideo, segMaskCanvas, bgMode, vw, vh);
-
-    // 2) 앞머리 보호 얼굴 전용 피부보정 + 메이크업
     if (lm && lm.length >= 468) {
       const le = lm[33];
       const re = lm[263];
@@ -10640,11 +10262,8 @@ Quy tắc:
       }
     }
 
-    // 3) 표정 반응(미소·뽀뽀) 및 테마 반짝이 파티클 렌더링
     updateArParticlesAndExpressions(ctx, ctxName, lm, expr, stickerType, vw, vh);
   }
-
-  /* ================= 통합 필터 패널 UI & 제어 (피부보정 슬라이더 / 15종 AR / 5종 배경) ================= */
 
   function setFilterPanelTab(ctxName, tabName) {
     const st = faceFilterStates[ctxName];
@@ -10663,7 +10282,6 @@ Quy tắc:
     document.querySelectorAll(".fp-beauty-pct").forEach(el => {
       el.textContent = `${num}%`;
     });
-    // 슬라이더를 드래그했는데 피부보정이 꺼져 있었다면 자동으로 켜서 바로 효과 확인 가능하게!
     if (faceFilterStates[ctxName] && !faceFilterStates[ctxName].beauty) {
       if (!(ctxName === "cam" && videoRecActive)) {
         faceFilterStates[ctxName].beauty = true;
@@ -10678,12 +10296,11 @@ Quy tắc:
     const text = t();
     const active = isFaceFilterActive(ctxName);
     const arOn = Boolean(st.sticker && st.sticker !== "none");
-    const bgOn = Boolean(st.bg && st.bg !== "none");
 
     document.querySelectorAll(`.fp-tab-btn[data-fp-ctx="${ctxName}"]`).forEach(el => {
       const tab = el.getAttribute("data-fp-tab");
       el.classList.toggle("active", tab === st.tab);
-      el.classList.toggle("has-on", (tab === "beauty" && st.beauty) || (tab === "ar" && arOn) || (tab === "bg" && bgOn));
+      el.classList.toggle("has-on", (tab === "beauty" && st.beauty) || (tab === "ar" && arOn));
     });
     document.querySelectorAll(`.fp-pane[data-fp-ctx="${ctxName}"]`).forEach(el => {
       el.classList.toggle("hidden", el.getAttribute("data-fp-pane") !== st.tab);
@@ -10703,9 +10320,6 @@ Quy tắc:
     });
     document.querySelectorAll(`.ar-filter-chip[data-filter-ctx="${ctxName}"][data-sticker]`).forEach(el => {
       el.classList.toggle("active", el.getAttribute("data-sticker") === st.sticker);
-    });
-    document.querySelectorAll(`.ar-filter-chip[data-filter-ctx="${ctxName}"][data-bg]`).forEach(el => {
-      el.classList.toggle("active", el.getAttribute("data-bg") === st.bg);
     });
 
     if (ctxName === "cam") {
@@ -10736,8 +10350,10 @@ Quy tắc:
     if (ctxName === "cam" && videoRecActive) return;
     faceFilterStates[ctxName].beauty = false;
     faceFilterStates[ctxName].sticker = "none";
-    faceFilterStates[ctxName].bg = "none";
-    if (arAnimStates[ctxName]) arAnimStates[ctxName].particles = [];
+    if (arAnimStates[ctxName]) {
+      arAnimStates[ctxName].particles = [];
+      arAnimStates[ctxName].snowPile = 0.22;
+    }
     await applyFaceFilterStateChange(ctxName);
   }
 
@@ -10752,15 +10368,7 @@ Quy tắc:
     }
 
     try {
-      const needFace = needsFaceLandmarker(ctxName);
-      const needSeg = needsSelfieSegmenter(ctxName);
-      if (needFace && needSeg) {
-        await Promise.all([ensureFaceLandmarkerReady(ctxName), ensureSelfieSegmenterReady(ctxName)]);
-      } else if (needFace) {
-        await ensureFaceLandmarkerReady(ctxName);
-      } else if (needSeg) {
-        await ensureSelfieSegmenterReady(ctxName);
-      }
+      await ensureFaceLandmarkerReady(ctxName);
       if (!isFaceFilterActive(ctxName)) return;
       if (ctxName === "cam") {
         startCamFilterLoop();
@@ -10770,7 +10378,6 @@ Quy tắc:
     } catch {
       faceFilterStates[ctxName].beauty = false;
       faceFilterStates[ctxName].sticker = "none";
-      faceFilterStates[ctxName].bg = "none";
       updateFaceFilterButtonsUI(ctxName);
       alert(t().arLoadFail);
     }
@@ -10785,13 +10392,10 @@ Quy tắc:
   async function setFaceArSticker(ctxName, stickerType) {
     if (ctxName === "cam" && videoRecActive) return;
     faceFilterStates[ctxName].sticker = stickerType || "none";
-    if (arAnimStates[ctxName]) arAnimStates[ctxName].particles = [];
-    await applyFaceFilterStateChange(ctxName);
-  }
-
-  async function setFaceBgMode(ctxName, bgMode) {
-    if (ctxName === "cam" && videoRecActive) return;
-    faceFilterStates[ctxName].bg = bgMode || "none";
+    if (arAnimStates[ctxName]) {
+      arAnimStates[ctxName].particles = [];
+      arAnimStates[ctxName].snowPile = 0.22;
+    }
     await applyFaceFilterStateChange(ctxName);
   }
 
@@ -10805,7 +10409,6 @@ Quy tắc:
     camFilterBlend = null;
     camFilterLastFaceAt = 0;
     camFilterLastInferAt = 0;
-    camSegLastInferAt = 0;
     arAnimStates.cam = createArAnimState();
 
     const tick = () => {
@@ -10814,7 +10417,7 @@ Quy tắc:
         return;
       }
       const now = performance.now();
-      if (needsFaceLandmarker("cam") && now - camFilterLastInferAt >= 42) {
+      if (now - camFilterLastInferAt >= 42) {
         camFilterLastInferAt = now;
         const detected = detectFaceAndExpressionSafe(videoRecPreview);
         if (detected && detected.landmarks) {
@@ -10826,20 +10429,14 @@ Quy tắc:
           camFilterBlend = null;
         }
       }
-      if (needsSelfieSegmenter("cam") && now - camSegLastInferAt >= 48) {
-        camSegLastInferAt = now;
-        camSegMaskCanvas = updateSelfieSegMaskSafe(videoRecPreview, camSegMaskCanvas);
-      }
       renderFilteredVideoFrame(
         "cam",
         camFilterCanvas,
         videoRecPreview,
         camFilterSmoothLm,
         camFilterBlend,
-        needsSelfieSegmenter("cam") ? camSegMaskCanvas : null,
         faceFilterStates.cam.beauty,
-        faceFilterStates.cam.sticker,
-        faceFilterStates.cam.bg
+        faceFilterStates.cam.sticker
       );
       camFilterRaf = requestAnimationFrame(tick);
     };
@@ -10912,7 +10509,6 @@ Quy tắc:
       callFilterBlend = null;
       callFilterLastFaceAt = 0;
       callFilterLastInferAt = 0;
-      callSegLastInferAt = 0;
       arAnimStates.call = createArAnimState();
 
       renderFilteredVideoFrame(
@@ -10921,10 +10517,8 @@ Quy tắc:
         callFilterSrcVideo,
         null,
         null,
-        null,
         faceFilterStates.call.beauty,
-        faceFilterStates.call.sticker,
-        "none"
+        faceFilterStates.call.sticker
       );
 
       if (callFilteredStream) {
@@ -10943,7 +10537,7 @@ Quy tắc:
         }
         if (!callFilterPausedForBg && !isCamOff && callFilterSrcVideo && callFilterSrcVideo.readyState >= 2) {
           const now = performance.now();
-          if (needsFaceLandmarker("call") && now - callFilterLastInferAt >= 48) {
+          if (now - callFilterLastInferAt >= 48) {
             callFilterLastInferAt = now;
             const detected = detectFaceAndExpressionSafe(callFilterSrcVideo);
             if (detected && detected.landmarks) {
@@ -10955,20 +10549,14 @@ Quy tắc:
               callFilterBlend = null;
             }
           }
-          if (needsSelfieSegmenter("call") && now - callSegLastInferAt >= 58) {
-            callSegLastInferAt = now;
-            callSegMaskCanvas = updateSelfieSegMaskSafe(callFilterSrcVideo, callSegMaskCanvas);
-          }
           renderFilteredVideoFrame(
             "call",
             callFilterCanvas,
             callFilterSrcVideo,
             callFilterSmoothLm,
             callFilterBlend,
-            needsSelfieSegmenter("call") ? callSegMaskCanvas : null,
             faceFilterStates.call.beauty,
-            faceFilterStates.call.sticker,
-            faceFilterStates.call.bg
+            faceFilterStates.call.sticker
           );
         }
         callFilterRaf = requestAnimationFrame(tick);
@@ -11156,7 +10744,6 @@ Quy tắc:
     videoRecBusy = false;
     faceFilterStates.cam.beauty = false;
     faceFilterStates.cam.sticker = "none";
-    faceFilterStates.cam.bg = "none";
     faceFilterStates.cam.trayOpen = false;
     stopCamFilterLoop();
     updateFaceFilterButtonsUI("cam");
@@ -11368,7 +10955,6 @@ Quy tắc:
     }
     faceFilterStates.cam.beauty = false;
     faceFilterStates.cam.sticker = "none";
-    faceFilterStates.cam.bg = "none";
     faceFilterStates.cam.trayOpen = false;
     updateFaceFilterButtonsUI("cam");
     updateUnifiedCameraControlsLock(false);
@@ -14990,7 +14576,6 @@ ${getHonorificRule(myRole)}
     stopCallFaceFilter(false);
     faceFilterStates.call.beauty = false;
     faceFilterStates.call.sticker = "none";
-    faceFilterStates.call.bg = "none";
     faceFilterStates.call.trayOpen = false;
     updateFaceFilterButtonsUI("call");
     stopLiveTranslateEngine(true);
