@@ -2255,7 +2255,7 @@
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
   <button id="mediaGalleryBtn" class="setting-full-btn" onclick="openMediaGalleryModal()">🖼️ 사진/영상 모아보기</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v123</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v124</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2449,7 +2449,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 123;
+  const APP_VERSION = 124;
   const MAX_BATCH_MEDIA_FILES = 20;
   const DEFAULT_PUSH_RELAY_URL = "https://push-relay.chura8484.workers.dev";
   const R2_MEDIA_AUTH = "anhem_r2_v110";
@@ -8477,7 +8477,11 @@ Quy tắc:
       prevShakeX: null,
       prevShakeYaw: null,
       prevShakeRoll: null,
+      prevShakeAt: 0,
       lastShakeDir: 0,
+      lastShakeDirAt: 0,
+      snowShakeReversals: 0,
+      snowShakeEnergy: 0,
       lastShakeBurstAt: 0,
       envLight: { lum: 165, r: 210, g: 185, b: 170 }
     };
@@ -9311,34 +9315,56 @@ Quy tắc:
       const upX = Math.sin(roll);
       const upY = -Math.cos(roll);
 
-      // 정교하고 즉각 반응하는 고개 흔들기(도리도리 / 갸우뚱 / 좌우 흔듦) 감지기
-      const safeDt = Math.max(0.016, dt);
-      let shakeSpeed = 0;
-      let motionSign = 0;
-      if (anim.prevShakeX !== null) {
-        const dxNorm = (noseTip.x - anim.prevShakeX) / faceW;
-        const dyaw = yaw - anim.prevShakeYaw;
-        const droll = roll - anim.prevShakeRoll;
-        const vx = Math.abs(dxNorm) / safeDt;
-        const vyaw = Math.abs(dyaw) / safeDt;
-        const vroll = Math.abs(droll) / safeDt;
-        shakeSpeed = vx * 1.15 + vyaw * 0.90 + vroll * 1.15;
-        const signedMotion = dxNorm + dyaw * 0.55 + droll * 0.45;
-        motionSign = signedMotion > 0.012 ? 1 : (signedMotion < -0.012 ? -1 : 0);
-        if (motionSign !== 0 && anim.lastShakeDir !== 0 && motionSign !== anim.lastShakeDir && shakeSpeed > 0.72) {
-          shakeSpeed *= 1.55;
-        }
-        if (motionSign !== 0) anim.lastShakeDir = motionSign;
-      }
-      anim.prevShakeX = noseTip.x;
-      anim.prevShakeYaw = yaw;
-      anim.prevShakeRoll = roll;
+      // 현실적인 강한 머리 흔들기 감지기: 단순 고개 돌림·끄덕임은 무시, 빠른 좌우 왕복(2회 이상 반전) 시에만 털림
+      const lmChanged =
+        anim.prevShakeX === null ||
+        Math.abs(faceMidX - anim.prevShakeX) > 0.05 ||
+        Math.abs(yaw - anim.prevShakeYaw) > 0.0005 ||
+        Math.abs(roll - anim.prevShakeRoll) > 0.0005;
 
-      if (shakeSpeed > 1.20 && anim.snowPile > 0.015) {
-        const shed = Math.min(anim.snowPile, (shakeSpeed - 0.85) * safeDt * 1.05 + 0.085);
+      if (lmChanged) {
+        const lmDt = anim.prevShakeAt ? (now - anim.prevShakeAt) / 1000 : 0;
+        if (anim.prevShakeX !== null && lmDt >= 0.028 && lmDt <= 0.25) {
+          const vx = ((faceMidX - anim.prevShakeX) / faceW) / lmDt;
+          const vyaw = (yaw - anim.prevShakeYaw) / lmDt;
+          const vroll = (roll - anim.prevShakeRoll) / lmDt;
+          const signedVel = vyaw * 0.85 + vx * 0.90 + vroll * 1.15;
+          const absVel =
+            Math.max(Math.abs(vyaw) * 0.92, Math.abs(vx) * 1.0, Math.abs(vroll) * 1.20) +
+            0.20 * (Math.abs(vyaw) + Math.abs(vx) + Math.abs(vroll));
+
+          // 충분히 빠른 속도로 머리를 꺾었을 때만 방향 전환(왕복)으로 인정
+          if (absVel >= 2.25 && Math.abs(signedVel) >= 1.85) {
+            const fastDir = signedVel > 0 ? 1 : -1;
+            if (anim.lastShakeDir !== 0 && fastDir !== anim.lastShakeDir && (now - anim.lastShakeDirAt) < 420) {
+              anim.snowShakeReversals = Math.min(8, (anim.snowShakeReversals || 0) + 1);
+              anim.snowShakeEnergy = Math.min(3.2, (anim.snowShakeEnergy || 0) + 0.68 + Math.min(0.95, (absVel - 2.25) * 0.22));
+            }
+            anim.lastShakeDir = fastDir;
+            anim.lastShakeDirAt = now;
+          }
+        }
+        anim.prevShakeX = faceMidX;
+        anim.prevShakeYaw = yaw;
+        anim.prevShakeRoll = roll;
+        anim.prevShakeAt = now;
+      }
+
+      if (now - (anim.lastShakeDirAt || 0) > 460) {
+        anim.snowShakeReversals = 0;
+      }
+      anim.snowShakeEnergy = Math.max(0, (anim.snowShakeEnergy || 0) - dt * 1.85);
+
+      const isShakingHard =
+        (anim.snowShakeReversals || 0) >= 2 &&
+        (anim.snowShakeEnergy || 0) >= 0.95 &&
+        (now - (anim.lastShakeDirAt || 0)) < 280;
+
+      if (isShakingHard && anim.snowPile > 0.015) {
+        const shed = Math.min(anim.snowPile, (0.42 + anim.snowShakeEnergy * 0.44) * dt);
         anim.snowPile = Math.max(0, anim.snowPile - shed);
         anim.snowBakeDirty = true;
-        anim.snowShakeCooldownUntil = now + 2200;
+        anim.snowShakeCooldownUntil = now + 2000;
 
         // 완전히 털어내면 다음 사이클의 최대 적설량과 모양을 새로 랜덤 추첨!
         if (anim.snowPile <= 0.015) {
@@ -9347,20 +9373,20 @@ Quy tắc:
         }
 
         // 털려 날아가는 실사 눈덩이 파티클 분사
-        if (now - anim.lastShakeBurstAt > 75) {
+        if (now - anim.lastShakeBurstAt > 80) {
           anim.lastShakeBurstAt = now;
-          const burstCnt = Math.min(10, Math.max(4, Math.round(shed * 32)));
+          const burstCnt = Math.min(10, Math.max(4, Math.round(anim.snowShakeEnergy * 4.5)));
           const crownX = topHead.x + upX * (faceH * 0.11);
           const crownY = topHead.y + upY * (faceH * 0.11);
-          const throwDir = motionSign || (Math.random() < 0.5 ? -1 : 1);
+          const throwDir = anim.lastShakeDir || (Math.random() < 0.5 ? -1 : 1);
           for (let b = 0; b < burstCnt; b++) {
             if (anim.particles.length >= 44) anim.particles.shift();
             const offset = (Math.random() - 0.5) * faceW * 0.92;
             anim.particles.push({
               x: crownX + Math.cos(roll) * offset,
               y: crownY + Math.sin(roll) * offset + (Math.random() - 0.5) * faceH * 0.06,
-              vx: throwDir * (75 + Math.random() * 145) + (Math.random() - 0.5) * 70,
-              vy: -35 - Math.random() * 85,
+              vx: throwDir * (85 + Math.random() * 155) + (Math.random() - 0.5) * 75,
+              vy: -38 - Math.random() * 90,
               gravity: 340,
               kind: "snowcrumb",
               spriteIdx: Math.floor(Math.random() * 3),
@@ -9372,10 +9398,10 @@ Quy tắc:
             });
           }
         }
-      } else if (now >= anim.snowShakeCooldownUntil && shakeSpeed < 0.85) {
-        // 천천히 랜덤 속도로 랜덤 최대 적설량(snowMaxPile)까지 자연스럽게 쌓임 (약 20초 전후부터 눈에 띄게 소복)
+      } else if (now >= anim.snowShakeCooldownUntil && (anim.snowShakeReversals || 0) < 2) {
+        // 기존 대비 2배 빠르게 랜덤 속도로 랜덤 최대 적설량(snowMaxPile)까지 자연스럽게 쌓임 (약 10초부터 변화 체감, ~30초 완적)
         const maxP = anim.snowMaxPile || 0.85;
-        const rate = (dt / 60.0) * (anim.snowBuildSpeed || 1.0) * (anim.snowGustRate || 1.0);
+        const rate = (dt / 30.0) * (anim.snowBuildSpeed || 1.0) * (anim.snowGustRate || 1.0);
         anim.snowPile = Math.min(maxP, anim.snowPile + rate);
       }
 
@@ -10073,7 +10099,11 @@ Quy tắc:
       arAnimStates[ctxName].prevShakeX = null;
       arAnimStates[ctxName].prevShakeYaw = null;
       arAnimStates[ctxName].prevShakeRoll = null;
+      arAnimStates[ctxName].prevShakeAt = 0;
       arAnimStates[ctxName].lastShakeDir = 0;
+      arAnimStates[ctxName].lastShakeDirAt = 0;
+      arAnimStates[ctxName].snowShakeReversals = 0;
+      arAnimStates[ctxName].snowShakeEnergy = 0;
       rollRandomSnowCycle(arAnimStates[ctxName]);
     }
     await applyFaceFilterStateChange(ctxName);
@@ -10121,7 +10151,11 @@ Quy tắc:
       arAnimStates[ctxName].prevShakeX = null;
       arAnimStates[ctxName].prevShakeYaw = null;
       arAnimStates[ctxName].prevShakeRoll = null;
+      arAnimStates[ctxName].prevShakeAt = 0;
       arAnimStates[ctxName].lastShakeDir = 0;
+      arAnimStates[ctxName].lastShakeDirAt = 0;
+      arAnimStates[ctxName].snowShakeReversals = 0;
+      arAnimStates[ctxName].snowShakeEnergy = 0;
       rollRandomSnowCycle(arAnimStates[ctxName]);
     }
     await applyFaceFilterStateChange(ctxName);
