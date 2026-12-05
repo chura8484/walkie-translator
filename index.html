@@ -2255,7 +2255,7 @@
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
   <button id="mediaGalleryBtn" class="setting-full-btn" onclick="openMediaGalleryModal()">🖼️ 사진/영상 모아보기</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v122</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v123</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2449,7 +2449,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 122;
+  const APP_VERSION = 123;
   const MAX_BATCH_MEDIA_FILES = 20;
   const DEFAULT_PUSH_RELAY_URL = "https://push-relay.chura8484.workers.dev";
   const R2_MEDIA_AUTH = "anhem_r2_v110";
@@ -8377,15 +8377,71 @@ Quy tắc:
 
   function rollRandomSnowCycle(anim) {
     if (!anim) return;
-    // 매 적설 사이클마다 최대 적설량·모양·속도를 랜덤 추첨 (얇은 가루눈 ~ 도톰한 소복눈)
-    anim.snowMaxPile = 0.48 + Math.random() * 0.70;
-    anim.snowWidthMul = 0.94 + Math.random() * 0.20;
-    anim.snowHeightMul = 0.76 + Math.random() * 0.44;
-    anim.snowOffsetX = (Math.random() - 0.5) * 0.11;
-    anim.snowBuildSpeed = 0.78 + Math.random() * 0.48;
-    anim.snowGustRate = 0.70 + Math.random() * 0.65;
+    // 매 적설 사이클마다 최대 적설량·모양·군집 위치·속도를 랜덤 추첨 (가벼운 가루눈 ~ 소복한 눈)
+    anim.snowMaxPile = 0.46 + Math.random() * 0.68;
+    anim.snowWidthMul = 0.94 + Math.random() * 0.18;
+    anim.snowHeightMul = 0.78 + Math.random() * 0.38;
+    anim.snowOffsetX = (Math.random() - 0.5) * 0.09;
+    anim.snowBuildSpeed = 0.80 + Math.random() * 0.42;
+    anim.snowGustRate = 0.72 + Math.random() * 0.62;
     anim.snowGustNextAt = performance.now() + 4000 + Math.random() * 4500;
     anim.snowWindTarget = (Math.random() - 0.5) * 44;
+
+    // 눈송이가 하나씩 머리에 내려앉아 뭉치며 면적과 높이가 자라나는 랜덤 적설 블롭 맵 생성
+    const hotspots = [
+      (Math.random() - 0.5) * 0.54,
+      (Math.random() - 0.5) * 0.54,
+      (Math.random() - 0.5) * 0.54
+    ];
+    const randNormal = () => ((Math.random() + Math.random() + Math.random()) / 3 - 0.5) * 2.4;
+    const blobs = [];
+    for (let i = 0; i < 64; i++) {
+      let appear, u, ny, rStart, rEnd, growSpan;
+      if (i < 18) {
+        // 1단계(초반): 선명한 흰 눈송이가 머리카락 위 랜덤 위치에 한 알씩 착지
+        const t = i / 17;
+        appear = 0.03 + t * 0.27 + (Math.random() - 0.5) * 0.025;
+        u = Math.max(-0.39, Math.min(0.39, hotspots[i % 3] * 0.55 + randNormal() * 0.24));
+        const archY = 0.24 + 2.15 * u * u;
+        ny = Math.max(0.08, Math.min(0.84, archY + (Math.random() - 0.35) * 0.14));
+        rStart = 0.015 + Math.random() * 0.011;
+        rEnd = 0.052 + Math.random() * 0.030;
+        growSpan = 0.34;
+      } else if (i < 46) {
+        // 2단계(약 20초 전후~): 눈송이들이 뭉쳐 울퉁불퉁한 눈 덩어리 패치로 확산
+        const t = (i - 18) / 27;
+        appear = 0.22 + t * 0.44 + (Math.random() - 0.5) * 0.04;
+        u = Math.max(-0.45, Math.min(0.45, hotspots[i % 3] + randNormal() * 0.19));
+        const archY = 0.22 + 2.20 * u * u;
+        ny = Math.max(0.05, Math.min(0.86, archY + (Math.random() - 0.45) * 0.16));
+        rStart = 0.026 + Math.random() * 0.016;
+        rEnd = 0.105 + Math.random() * 0.052;
+        growSpan = 0.32;
+      } else {
+        // 3단계(후반): 양옆과 정수리 윗면까지 두툼하게 이어지며 입체 적설 완성
+        const t = (i - 46) / 17;
+        appear = 0.44 + t * 0.46 + (Math.random() - 0.5) * 0.04;
+        u = -0.46 + Math.random() * 0.92;
+        const archY = 0.17 + 2.30 * u * u;
+        ny = Math.max(0.02, Math.min(0.84, archY + (Math.random() - 0.55) * 0.15));
+        rStart = 0.040 + Math.random() * 0.022;
+        rEnd = 0.138 + Math.random() * 0.060;
+        growSpan = 0.30;
+      }
+      blobs.push({
+        nx: 0.5 + u,
+        ny,
+        appear: Math.max(0.02, appear),
+        rStart,
+        rEnd,
+        growSpan,
+        rot: Math.random() * Math.PI * 2,
+        spriteIdx: Math.floor(Math.random() * 3)
+      });
+    }
+    anim.snowBlobs = blobs;
+    anim.snowBakeDirty = true;
+    anim.snowBakedPile = -1;
   }
 
   function createArAnimState() {
@@ -8411,6 +8467,12 @@ Quy tắc:
       snowGustNextAt: 0,
       snowWindX: 10,
       snowWindTarget: 14,
+      snowBlobs: [],
+      snowBakeCanvas: null,
+      snowBakeDirty: true,
+      snowBakedPile: -1,
+      snowBakedLightKey: "",
+      snowBakedAt: 0,
       snowShakeCooldownUntil: 0,
       prevShakeX: null,
       prevShakeYaw: null,
@@ -9122,6 +9184,106 @@ Quy tắc:
     anim.snowFlakes = flakes;
   }
 
+  function getBakedHeadSnowCanvas(anim, snowImg, pile, now) {
+    const tw = snowImg.naturalWidth;
+    const th = snowImg.naturalHeight;
+    if (tw < 2 || th < 2) return null;
+
+    const env = anim.envLight;
+    const lum = env ? env.lum : 165;
+    const lightKey = env
+      ? `${Math.round(lum / 8)}_${Math.round(env.r / 16)}_${Math.round(env.g / 16)}_${Math.round(env.b / 16)}`
+      : "def";
+
+    const needRebuild =
+      !anim.snowBakeCanvas ||
+      anim.snowBakeDirty ||
+      Math.abs(pile - anim.snowBakedPile) >= 0.013 ||
+      (lightKey !== anim.snowBakedLightKey && now - anim.snowBakedAt > 400);
+
+    if (!needRebuild) return anim.snowBakeCanvas;
+
+    if (!anim.snowBakeCanvas) {
+      anim.snowBakeCanvas = document.createElement("canvas");
+    }
+    const c = anim.snowBakeCanvas;
+    if (c.width !== tw || c.height !== th) {
+      c.width = tw;
+      c.height = th;
+    }
+
+    const bctx = c.getContext("2d");
+    bctx.clearRect(0, 0, tw, th);
+    bctx.globalCompositeOperation = "source-over";
+
+    // 1단계: 랜덤 위치에 내려앉아 뭉치며 커지는 불규칙 눈 덩어리 마스크 스탬핑 (투명 회색 막 대신 선명한 흰 눈!)
+    const blobs = anim.snowBlobs || [];
+    for (let i = 0; i < blobs.length; i++) {
+      const b = blobs[i];
+      if (pile < b.appear) continue;
+      const dtP = pile - b.appear;
+      // 착지 직후 빠르게 선명해지고(회색 막 느낌 제거), 물리적 반경이 점차 커지며 옆 눈송이와 합쳐짐
+      const localA = Math.min(1.0, 0.42 + (dtP / 0.032) * 0.58);
+      const growT = Math.min(1.0, dtP / b.growSpan);
+      const rNorm = b.rStart + (b.rEnd - b.rStart) * Math.pow(growT, 0.78);
+      const sz = Math.max(6, tw * rNorm * 2.0);
+      const sp = getReadyStickerImg(`snow_flake_${b.spriteIdx}`);
+      const cx = b.nx * tw;
+      const cy = b.ny * th;
+
+      bctx.save();
+      bctx.translate(cx, cy);
+      bctx.rotate(b.rot);
+      if (sp) {
+        bctx.globalAlpha = localA;
+        bctx.drawImage(sp, -sz * 0.5, -sz * 0.5, sz, sz);
+        // 한 번 더 가볍게 겹쳐 선명한 불투명 눈 알갱이 밀도 확보
+        bctx.globalAlpha = localA * 0.65;
+        bctx.drawImage(sp, -sz * 0.46, -sz * 0.46, sz * 0.92, sz * 0.92);
+      } else {
+        bctx.globalAlpha = localA;
+        bctx.fillStyle = "#ffffff";
+        bctx.beginPath();
+        bctx.arc(0, 0, sz * 0.36, 0, Math.PI * 2);
+        bctx.fill();
+      }
+      bctx.restore();
+    }
+
+    // 후반 충분히 쌓였을 때(pile > 0.56) 빈틈을 자연스럽게 메워 완성된 소복한 눈더미로 연결
+    if (pile > 0.56) {
+      const fillA = Math.min(0.92, ((pile - 0.56) / 0.40) * 0.92);
+      bctx.save();
+      bctx.globalAlpha = fillA;
+      bctx.drawImage(snowImg, 0, 0, tw, th);
+      bctx.restore();
+    }
+
+    // 2단계: 마스킹된 영역에만 3D 실사 눈 결정 텍스처(head_snow) 합성
+    bctx.globalCompositeOperation = "source-in";
+    bctx.globalAlpha = 1.0;
+    bctx.drawImage(snowImg, 0, 0, tw, th);
+
+    // 3단계: 실내 밝기 및 색온도 동기화
+    if (env) {
+      bctx.globalCompositeOperation = "source-atop";
+      bctx.fillStyle = `rgba(${Math.round(env.r)}, ${Math.round(env.g)}, ${Math.round(env.b)}, 0.14)`;
+      bctx.fillRect(0, 0, tw, th);
+      if (lum < 155) {
+        const darkAlpha = Math.min(0.42, ((155 - lum) / 145) * 0.45);
+        bctx.fillStyle = `rgba(12, 12, 18, ${darkAlpha.toFixed(3)})`;
+        bctx.fillRect(0, 0, tw, th);
+      }
+    }
+    bctx.globalCompositeOperation = "source-over";
+
+    anim.snowBakeDirty = false;
+    anim.snowBakedPile = pile;
+    anim.snowBakedLightKey = lightKey;
+    anim.snowBakedAt = now;
+    return c;
+  }
+
   function drawHeavySnowfallAndHeadPile(ctx, anim, lm, w, h, dt, now, nowSec) {
     // 0. 주기적으로 변하는 바람결 & 눈발 강도 (적설 속도·바람 방향 자연 랜덤화)
     if (now >= anim.snowGustNextAt) {
@@ -9175,6 +9337,7 @@ Quy tắc:
       if (shakeSpeed > 1.20 && anim.snowPile > 0.015) {
         const shed = Math.min(anim.snowPile, (shakeSpeed - 0.85) * safeDt * 1.05 + 0.085);
         anim.snowPile = Math.max(0, anim.snowPile - shed);
+        anim.snowBakeDirty = true;
         anim.snowShakeCooldownUntil = now + 2200;
 
         // 완전히 털어내면 다음 사이클의 최대 적설량과 모양을 새로 랜덤 추첨!
@@ -9217,25 +9380,28 @@ Quy tắc:
       }
 
       const pile = anim.snowPile;
-      if (pile > 0.04) {
+      if (pile > 0.025) {
         const snowImg = getReadyStickerImg("head_snow");
         if (snowImg) {
-          const clampedP = Math.min(1.22, pile);
-          const smoothP = Math.pow(clampedP, 0.92);
-          const snowAlpha = Math.min(0.95, Math.max(0, (smoothP - 0.04) / 0.88) * 0.96);
-          const aspect = snowImg.naturalHeight / snowImg.naturalWidth;
-          const sw = faceW * (0.98 + 0.15 * smoothP) * (anim.snowWidthMul || 1.0);
-          const sh = sw * aspect * (0.44 + 0.54 * smoothP) * (anim.snowHeightMul || 1.0);
-          const crownX = topHead.x + upX * (faceH * (0.09 + 0.02 * smoothP));
-          const crownY = topHead.y + upY * (faceH * (0.09 + 0.02 * smoothP));
-          const biasX = (anim.snowOffsetX || 0) * faceW;
+          const bakedSnow = getBakedHeadSnowCanvas(anim, snowImg, pile, now);
+          if (bakedSnow) {
+            const clampedP = Math.min(1.18, pile);
+            const aspect = snowImg.naturalHeight / snowImg.naturalWidth;
+            const sw = faceW * 1.10 * (anim.snowWidthMul || 1.0);
+            // 눈이 쌓일수록 아랫선(헤어라인)은 고정된 채 위로 물리적인 두께가 점점 높아짐
+            const hScale = 0.66 + 0.42 * Math.pow(clampedP, 0.9);
+            const sh = sw * aspect * hScale * (anim.snowHeightMul || 1.0);
+            const crownX = topHead.x + upX * (faceH * 0.085);
+            const crownY = topHead.y + upY * (faceH * 0.085);
+            const biasX = (anim.snowOffsetX || 0) * faceW;
 
-          ctx.save();
-          ctx.globalAlpha = snowAlpha;
-          ctx.translate(crownX + yaw * faceW * 0.05 + Math.cos(roll) * biasX, crownY + Math.sin(roll) * biasX);
-          ctx.rotate(roll);
-          drawLitSticker(ctx, snowImg, -sw * 0.50, -sh * 0.56, sw, sh, anim.envLight, 0.18);
-          ctx.restore();
+            ctx.save();
+            ctx.globalAlpha = 0.96;
+            ctx.translate(crownX + yaw * faceW * 0.05 + Math.cos(roll) * biasX, crownY + Math.sin(roll) * biasX);
+            ctx.rotate(roll);
+            ctx.drawImage(bakedSnow, -sw * 0.50, -sh * 0.58, sw, sh);
+            ctx.restore();
+          }
         }
       }
     }
