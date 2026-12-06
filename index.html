@@ -1487,16 +1487,16 @@
       touch-action: none;
     }
     .cam-zoom-pill {
-      width: 38px;
-      height: 38px;
+      width: 40px;
+      height: 40px;
       padding: 0;
       border: none;
       border-radius: 50%;
       background: transparent;
       color: rgba(255, 255, 255, 0.90);
-      font-size: 13.5px;
+      font-size: 13px;
       font-weight: 700;
-      letter-spacing: -0.2px;
+      letter-spacing: -0.3px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -1508,31 +1508,10 @@
     .cam-zoom-pill.active {
       background: rgba(12, 12, 14, 0.56);
       color: #ffffff;
-      font-size: 13.5px;
+      font-size: 12.5px;
       font-weight: 800;
     }
     .cam-zoom-pill:disabled {
-      opacity: 0.38;
-      cursor: not-allowed;
-    }
-    .cam-lens-mini-btn {
-      height: 36px;
-      padding: 0 11px;
-      border: 1px solid rgba(255, 255, 255, 0.24);
-      border-radius: 999px;
-      background: rgba(24, 24, 28, 0.56);
-      backdrop-filter: blur(8px);
-      color: #fff;
-      font-size: 12px;
-      font-weight: 700;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    .cam-lens-mini-btn.active {
-      background: rgba(0, 120, 255, 0.72);
-      border-color: rgba(144, 202, 249, 0.7);
-    }
-    .cam-lens-mini-btn:disabled {
       opacity: 0.38;
       cursor: not-allowed;
     }
@@ -2350,13 +2329,12 @@
     <div id="camZoomControls" onclick="event.stopPropagation()">
       <div id="camZoomPillRow">
         <div id="camZoomPillWrap">
-          <button id="camZoomBtn06" class="cam-zoom-pill hidden" data-zoom-preset="0.6" type="button">.6</button>
           <button id="camZoomBtn1" class="cam-zoom-pill active" data-zoom-preset="1" type="button">1x</button>
           <button id="camZoomBtn2" class="cam-zoom-pill" data-zoom-preset="2" type="button">2</button>
           <button id="camZoomBtn3" class="cam-zoom-pill" data-zoom-preset="3" type="button">3</button>
           <button id="camZoomBtn5" class="cam-zoom-pill" data-zoom-preset="5" type="button">5</button>
+          <button id="camZoomBtn10" class="cam-zoom-pill" data-zoom-preset="10" type="button">10</button>
         </div>
-        <button id="camLensSwitchBtn" class="cam-lens-mini-btn hidden" type="button" onclick="cycleBackCameraLens()">🔭 1/2</button>
       </div>
       <div id="camZoomDialWrap">
         <div id="camZoomDialVal">1.0x</div>
@@ -2444,7 +2422,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v130</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v131</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2639,7 +2617,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 130;
+  const APP_VERSION = 131;
   const MAX_BATCH_MEDIA_FILES = 20;
   const DEFAULT_PUSH_RELAY_URL = "https://push-relay.chura8484.workers.dev";
   const R2_MEDIA_AUTH = "anhem_r2_v110";
@@ -2819,8 +2797,6 @@
       camModePhoto: "사진",
       camModeVideo: "동영상",
       photoRecHint: "셔터를 눌러 사진을 찍으세요",
-      camLensBtn: "🔭 렌즈",
-      camUltraWideTag: "광각",
       mediaBatchSending: "📤 전송 중",
       mediaBatchLimitWarn: "한 번에 최대 20개까지 선택할 수 있어 앞 20개만 전송합니다.",
       mediaBatchSkippedLarge: "300MB를 초과한 동영상 {n}개는 제외되었습니다.",
@@ -2995,8 +2971,6 @@
       camModePhoto: "Ảnh",
       camModeVideo: "Video",
       photoRecHint: "Chạm nút để chụp ảnh",
-      camLensBtn: "🔭 Ống kính",
-      camUltraWideTag: "Góc rộng",
       mediaBatchSending: "📤 Đang gửi",
       mediaBatchLimitWarn: "Tối đa 20 tệp mỗi lần, chỉ gửi 20 tệp đầu tiên.",
       mediaBatchSkippedLarge: "Đã bỏ qua {n} video vượt quá 300MB.",
@@ -11121,19 +11095,18 @@ Quy tắc:
   const camZoomToast = document.getElementById("camZoomToast");
   const camZoomControls = document.getElementById("camZoomControls");
   const camZoomPillWrap = document.getElementById("camZoomPillWrap");
-  const camZoomBtn06 = document.getElementById("camZoomBtn06");
   const camZoomBtn1 = document.getElementById("camZoomBtn1");
   const camZoomBtn2 = document.getElementById("camZoomBtn2");
   const camZoomBtn3 = document.getElementById("camZoomBtn3");
   const camZoomBtn5 = document.getElementById("camZoomBtn5");
-  const camLensSwitchBtn = document.getElementById("camLensSwitchBtn");
+  const camZoomBtn10 = document.getElementById("camZoomBtn10");
   const camZoomDialWrap = document.getElementById("camZoomDialWrap");
   const camZoomDialVal = document.getElementById("camZoomDialVal");
   const camZoomDialTrack = document.getElementById("camZoomDialTrack");
   const camZoomDialCanvas = document.getElementById("camZoomDialCanvas");
 
-  const CAM_MAX_ZOOM = 5;
-  const CAM_DIAL_SPAN_PX = 230;
+  const CAM_MAX_ZOOM = 10;
+  const CAM_DIAL_SPAN_PX = 280;
 
   let videoRecStream = null;
   let videoRecRecorder = null;
@@ -11166,13 +11139,6 @@ Quy tắc:
   let camDialOriginNorm = 0;
   let camDialTapBtn = null;
 
-  let camBackLensList = [];
-  let camActiveBackLensIdx = -1;
-  let camMainBackDeviceId = "";
-  let camUltraWideDeviceId = "";
-  let camUsingUltraWideLens = false;
-  let camFailedDeviceIds = new Set();
-
   let camZoomRecCanvas = null;
   let camZoomRecRaf = null;
   let camZoomRecRunning = false;
@@ -11193,22 +11159,10 @@ Quy tắc:
 
   function formatZoomShortNumber(val, withX = false) {
     const rounded = Math.round(Number(val || 1) * 10) / 10;
-    let base = "";
-    if (rounded < 0.99) {
-      base = `.${Math.round(rounded * 10)}`;
-    } else if (Math.abs(rounded - Math.round(rounded)) < 0.04) {
-      base = String(Math.round(rounded));
-    } else {
-      base = rounded.toFixed(1);
-    }
+    const base = Math.abs(rounded - Math.round(rounded)) < 0.04
+      ? String(Math.round(rounded))
+      : rounded.toFixed(1);
     return withX ? `${base}x` : base;
-  }
-
-  function getCamEffectiveZoomForDisplay() {
-    if (camUsingUltraWideLens) {
-      return Math.round(0.6 * camZoomLevel * 10) / 10;
-    }
-    return Math.round(camZoomLevel * 10) / 10;
   }
 
   function applyUnifiedCameraPreviewTransform() {
@@ -11221,8 +11175,7 @@ Quy tắc:
   }
 
   function getCamZoomSliderBounds() {
-    const nativeUltra = camHwZoomSupported && camHwZoomMin < 0.95;
-    const minVal = nativeUltra ? Math.max(0.5, Number(camHwZoomMin.toFixed(2))) : 1;
+    const minVal = 1;
     let maxVal = CAM_MAX_ZOOM;
     if (videoRecActive && !camFilterRunning && !camZoomRecRunning) {
       maxVal = camHwZoomSupported ? Math.max(1, Math.min(CAM_MAX_ZOOM, camHwZoomMax)) : 1;
@@ -11264,23 +11217,20 @@ Quy tắc:
     const curNorm = camZoomToDialNorm(camZoomLevel, minVal, maxVal);
     const cx = cssW * 0.5;
 
-    // 눈금 리스트 생성 (.6~1: 0.1 간격, 1~2: 0.1 간격, 2~5: 0.2 간격)
+    // 1x ~ 10x 로그 눈금 (1~2: 0.1 간격, 2~3: 0.2 간격, 3~10: 0.5 간격)
     const ticks = [];
-    if (minVal < 0.95) {
-      ticks.push({ z: minVal, major: true, label: formatZoomShortNumber(minVal, false) });
-      for (let v = Math.ceil(minVal * 10 + 0.01); v < 10; v++) {
-        ticks.push({ z: v / 10, major: false, label: "" });
-      }
-    }
-    for (let v = 10; v <= Math.min(20, Math.round(maxVal * 10)); v++) {
-      const z = v / 10;
+    const maxTenths = Math.round(maxVal * 10);
+    for (let v = 10; v <= Math.min(20, maxTenths); v++) {
       const major = (v === 10 || v === 20);
-      ticks.push({ z, major, label: major ? String(v / 10) : "" });
+      ticks.push({ z: v / 10, major, label: major ? String(v / 10) : "" });
     }
-    for (let v = 22; v <= Math.round(maxVal * 10); v += 2) {
-      const z = v / 10;
-      const major = (v === 30 || v === 40 || v === 50);
-      ticks.push({ z, major, label: major ? String(v / 10) : "" });
+    for (let v = 22; v <= Math.min(30, maxTenths); v += 2) {
+      const major = (v === 30);
+      ticks.push({ z: v / 10, major, label: major ? "3" : "" });
+    }
+    for (let v = 35; v <= maxTenths; v += 5) {
+      const major = (v === 50 || v === 100);
+      ticks.push({ z: v / 10, major, label: major ? String(v / 10) : "" });
     }
 
     ctx.textAlign = "center";
@@ -11308,18 +11258,14 @@ Quy tắc:
       ctx.stroke();
 
       if (tk.major && tk.label) {
-        const dispLbl = camUsingUltraWideLens
-          ? formatZoomShortNumber(0.6 * tk.z, false)
-          : tk.label;
         ctx.fillStyle = `rgba(255, 255, 255, ${(0.88 * alpha).toFixed(2)})`;
-        ctx.fillText(dispLbl, x, yBottom - tickH - 2);
+        ctx.fillText(tk.label, x, yBottom - tickH - 2);
       }
     }
 
     ctx.restore();
     if (camZoomDialVal) {
-      const disp = getCamEffectiveZoomForDisplay();
-      camZoomDialVal.textContent = disp < 0.99 ? `${disp.toFixed(1)}x` : `${disp.toFixed(1)}x`;
+      camZoomDialVal.textContent = `${camZoomLevel.toFixed(1)}x`;
     }
   }
 
@@ -11382,7 +11328,7 @@ Quy tắc:
     const trayOpen = Boolean(faceFilterStates.cam && faceFilterStates.cam.trayOpen);
 
     if (camZoomControls) {
-      // 전면 카메라에서는 줌 UI 완전 숨김 (필터 트레이가 열렸을 때도 다이얼 닫고 겹침 방지)
+      // 전면 카메라에서는 줌 UI 완전 숨김
       camZoomControls.classList.toggle("hidden", !isBack);
     }
     if (!isBack || trayOpen) {
@@ -11390,65 +11336,40 @@ Quy tắc:
       if (!isBack) return;
     }
 
-    const nativeUltra = camHwZoomSupported && camHwZoomMin < 0.95;
-    const hasUltraBtn = nativeUltra || Boolean(camUltraWideDeviceId);
-    const showLensCycle = !nativeUltra && !camUltraWideDeviceId && camBackLensList.length >= 2;
-    const { minVal, maxVal } = getCamZoomSliderBounds();
-
-    const wideVal = nativeUltra ? Number(camHwZoomMin.toFixed(1)) : 0.6;
-    const isWideActive = camUsingUltraWideLens || (nativeUltra && camZoomLevel < 0.95);
-
+    const { maxVal } = getCamZoomSliderBounds();
     const presets = [
       { el: camZoomBtn1, val: 1 },
       { el: camZoomBtn2, val: 2 },
       { el: camZoomBtn3, val: 3 },
-      { el: camZoomBtn5, val: 5 }
+      { el: camZoomBtn5, val: 5 },
+      { el: camZoomBtn10, val: 10 }
     ];
     const visiblePresets = presets.filter(p => p.val <= maxVal + 0.05);
 
-    let activePresetVal = -1;
-    if (!isWideActive && visiblePresets.length > 0) {
+    let activePresetVal = 1;
+    if (visiblePresets.length > 0) {
       if (camZoomLevel < 1.95) activePresetVal = 1;
       else if (camZoomLevel < 2.95) activePresetVal = 2;
-      else if (camZoomLevel < 4.45 || !visiblePresets.some(p => p.val === 5)) activePresetVal = 3;
-      else activePresetVal = 5;
+      else if (camZoomLevel < 4.95) activePresetVal = 3;
+      else if (camZoomLevel < 9.45 || !visiblePresets.some(p => p.val === 10)) activePresetVal = 5;
+      else activePresetVal = 10;
 
       if (!visiblePresets.some(p => p.val === activePresetVal)) {
         activePresetVal = visiblePresets[visiblePresets.length - 1].val;
       }
     }
 
-    if (camZoomBtn06) {
-      camZoomBtn06.classList.toggle("hidden", !hasUltraBtn);
-      camZoomBtn06.classList.toggle("active", isWideActive);
-      const wideDisp = camUsingUltraWideLens ? getCamEffectiveZoomForDisplay() : (isWideActive ? camZoomLevel : wideVal);
-      camZoomBtn06.textContent = isWideActive
-        ? formatZoomShortNumber(wideDisp, true)
-        : formatZoomShortNumber(wideVal, false);
-      camZoomBtn06.disabled = videoRecBusy || (videoRecActive && !nativeUltra);
-    }
-
     presets.forEach((p) => {
       if (!p.el) return;
       const hidden = p.val > maxVal + 0.05;
       p.el.classList.toggle("hidden", hidden);
-      const isAct = !isWideActive && p.val === activePresetVal;
+      const isAct = p.val === activePresetVal;
       p.el.classList.toggle("active", isAct);
       p.el.textContent = isAct
         ? formatZoomShortNumber(camZoomLevel, true)
         : String(p.val);
-      p.el.disabled = videoRecBusy || (videoRecActive && camUsingUltraWideLens);
+      p.el.disabled = videoRecBusy;
     });
-
-    if (camLensSwitchBtn) {
-      camLensSwitchBtn.classList.toggle("hidden", !showLensCycle);
-      if (showLensCycle) {
-        const idxDisp = camActiveBackLensIdx >= 0 ? (camActiveBackLensIdx + 1) : 1;
-        camLensSwitchBtn.textContent = `🔭 ${idxDisp}/${camBackLensList.length}`;
-        camLensSwitchBtn.classList.toggle("active", camActiveBackLensIdx > 0);
-        camLensSwitchBtn.disabled = videoRecActive || videoRecBusy;
-      }
-    }
 
     if (camDialOpen) {
       renderCamZoomDialCanvas();
@@ -11474,11 +11395,7 @@ Quy tắc:
     updateCamZoomControlsUI();
 
     if (showToast && !camDialOpen) {
-      const disp = getCamEffectiveZoomForDisplay();
-      const lbl = (camUsingUltraWideLens || camZoomLevel < 0.95)
-        ? (disp < 0.99 ? `${disp.toFixed(1)}x ${t().camUltraWideTag}` : `${disp.toFixed(1)}x`)
-        : `${disp.toFixed(1)}x`;
-      showCamZoomToast(lbl);
+      showCamZoomToast(`${camZoomLevel.toFixed(1)}x`);
     }
   }
 
@@ -11486,7 +11403,6 @@ Quy tắc:
   if (camZoomControls) {
     camZoomControls.addEventListener("pointerdown", (e) => {
       if (videoRecFacing !== "environment" || videoRecBusy || !videoRecStream) return;
-      if (e.target && e.target.closest && e.target.closest("#camLensSwitchBtn")) return;
       if (camDialPointerId !== null) return;
 
       const inPill = Boolean(e.target && e.target.closest && e.target.closest("#camZoomPillWrap"));
@@ -11579,120 +11495,39 @@ Quy tắc:
     camZoomQueuedHwVal = null;
 
     const track = videoRecStream ? videoRecStream.getVideoTracks()[0] : null;
-    let activeDeviceId = "";
     if (track) {
       try {
-        const settings = typeof track.getSettings === "function" ? track.getSettings() : {};
-        activeDeviceId = settings && settings.deviceId ? String(settings.deviceId) : "";
-        if (videoRecFacing === "environment" && activeDeviceId && !camMainBackDeviceId && !camUsingUltraWideLens) {
-          camMainBackDeviceId = activeDeviceId;
-        }
-      } catch {}
-
-      try {
         const caps = typeof track.getCapabilities === "function" ? track.getCapabilities() : null;
-        if (caps && caps.zoom && Number.isFinite(caps.zoom.min) && Number.isFinite(caps.zoom.max) && caps.zoom.max > caps.zoom.min) {
-          camHwZoomSupported = true;
-          camHwZoomMin = Math.max(0.4, Number(caps.zoom.min));
-          camHwZoomMax = Math.max(camHwZoomMin, Number(caps.zoom.max));
-          camHwZoomStep = Number(caps.zoom.step) > 0 ? Number(caps.zoom.step) : 0.1;
-          const settings = typeof track.getSettings === "function" ? track.getSettings() : {};
-          if (settings && Number.isFinite(settings.zoom)) {
-            camZoomLevel = Math.max(camHwZoomMin, Math.min(camHwZoomMax, Number(settings.zoom)));
-          } else {
-            camZoomLevel = camHwZoomMin <= 1 && camHwZoomMax >= 1 ? 1 : camHwZoomMin;
-          }
-          // 기본 시작 배율이 0.5x 광각으로 열렸다면 1x가 기본이 되도록 맞춤
-          if (!camUsingUltraWideLens && camHwZoomMin < 0.95 && camHwZoomMax >= 1 && camZoomLevel < 0.95) {
+        if (caps && caps.zoom && Number.isFinite(caps.zoom.min) && Number.isFinite(caps.zoom.max)) {
+          const rawMin = Number(caps.zoom.min);
+          const rawMax = Number(caps.zoom.max);
+          const safeMin = Math.max(1, rawMin);
+          if (rawMax > safeMin) {
+            camHwZoomSupported = true;
+            camHwZoomMin = safeMin;
+            camHwZoomMax = rawMax;
+            camHwZoomStep = Number(caps.zoom.step) > 0 ? Number(caps.zoom.step) : 0.1;
+            const settings = typeof track.getSettings === "function" ? track.getSettings() : {};
+            const curHw = settings && Number.isFinite(settings.zoom) ? Number(settings.zoom) : 1;
             camZoomLevel = 1;
-            queueHardwareZoomConstraint(1);
+            if (Math.abs(curHw - 1) > 0.05 && rawMin <= 1 && rawMax >= 1) {
+              queueHardwareZoomConstraint(1);
+            }
           }
         }
       } catch {}
-    }
-
-    // 후면 카메라일 때 기기의 멀티 렌즈(초광각 포함) 목록 탐색
-    if (videoRecFacing === "environment" && navigator.mediaDevices && typeof navigator.mediaDevices.enumerateDevices === "function") {
-      try {
-        const devices = await navigator.mediaDevices.enumerateDevices();
-        const vids = devices.filter(d => d && d.kind === "videoinput" && d.deviceId && !camFailedDeviceIds.has(d.deviceId));
-        const isFrontLabel = (lbl) => /front|user|selfie|전면|trước/i.test(lbl || "");
-        const isBackLabel = (lbl) => /back|rear|environment|후면|sau|world/i.test(lbl || "");
-        const isUltraLabel = (lbl) => /ultra[\s-]?wide|0\.5|0\.6|wide[\s-]?angle|초광각|góc rộng/i.test(lbl || "");
-
-        let backs = vids.filter(d => isBackLabel(d.label) && !isFrontLabel(d.label));
-        if (backs.length === 0 && vids.length >= 2) {
-          backs = vids.filter(d => !isFrontLabel(d.label));
-        }
-
-        // 중복 deviceId 제거 및 현재 메인 후면 카메라를 0번 인덱스로 우선 정렬
-        const seen = new Set();
-        const dedup = [];
-        backs.forEach(d => {
-          if (!seen.has(d.deviceId)) {
-            seen.add(d.deviceId);
-            dedup.push({
-              deviceId: d.deviceId,
-              label: d.label || "",
-              isUltraWide: isUltraLabel(d.label)
-            });
-          }
-        });
-
-        if (camMainBackDeviceId) {
-          const mainIdx = dedup.findIndex(x => x.deviceId === camMainBackDeviceId);
-          if (mainIdx > 0) {
-            const [mainItem] = dedup.splice(mainIdx, 1);
-            dedup.unshift(mainItem);
-          }
-        } else if (dedup.length > 0 && activeDeviceId) {
-          const curIdx = dedup.findIndex(x => x.deviceId === activeDeviceId);
-          if (curIdx > 0) {
-            const [curItem] = dedup.splice(curIdx, 1);
-            dedup.unshift(curItem);
-          }
-          camMainBackDeviceId = dedup[0].deviceId;
-        }
-
-        camBackLensList = dedup;
-        const ultraItem = dedup.find(x => x.isUltraWide && x.deviceId !== camMainBackDeviceId) || dedup.find(x => x.isUltraWide);
-        camUltraWideDeviceId = ultraItem ? ultraItem.deviceId : "";
-        camActiveBackLensIdx = activeDeviceId ? dedup.findIndex(x => x.deviceId === activeDeviceId) : 0;
-        if (camActiveBackLensIdx < 0) camActiveBackLensIdx = 0;
-      } catch {}
-    } else if (videoRecFacing === "user") {
-      camUsingUltraWideLens = false;
     }
 
     applyUnifiedCameraPreviewTransform();
     updateCamZoomControlsUI();
   }
 
-  async function acquireUnifiedCameraStream(facingMode, exactDeviceId = "") {
+  async function acquireUnifiedCameraStream(facingMode) {
     const audioOpts = {
       echoCancellation: true,
       noiseSuppression: true,
       autoGainControl: true
     };
-    if (exactDeviceId) {
-      const tryDev = async (videoConstraint, withAudio) => {
-        return await navigator.mediaDevices.getUserMedia({
-          video: videoConstraint,
-          audio: withAudio ? audioOpts : false
-        });
-      };
-      try {
-        return await tryDev({ deviceId: { exact: exactDeviceId }, width: { ideal: 1280, max: 1280 }, height: { ideal: 720, max: 720 }, frameRate: { ideal: 30, max: 30 } }, true);
-      } catch {}
-      try {
-        return await tryDev({ deviceId: { exact: exactDeviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }, true);
-      } catch {}
-      try {
-        return await tryDev({ deviceId: { exact: exactDeviceId } }, true);
-      } catch {}
-      return await tryDev({ deviceId: { exact: exactDeviceId } }, false);
-    }
-
     const tryGet = async (facingConstraint, withAudio) => {
       return await navigator.mediaDevices.getUserMedia({
         video: {
@@ -11710,102 +11545,9 @@ Quy tắc:
     return await tryGet({ ideal: facingMode }, false);
   }
 
-  async function switchUnifiedCameraDevice(targetDeviceId, markUltraWide = false, postZoom = 1, isLensCycle = false) {
-    if (videoRecActive || videoRecBusy) return false;
-    videoRecBusy = true;
-    const prevUltra = camUsingUltraWideLens;
-    const prevIdx = camActiveBackLensIdx;
-    camFilterCanvasHasFrame = false;
-    camFilterSmoothLm = null;
-    camFilterBlend = null;
-    camFilterLastFaceAt = 0;
-    if (arAnimStates.cam) {
-      arAnimStates.cam.prevHeadX = null;
-      arAnimStates.cam.prevHeadY = null;
-      arAnimStates.cam.prevShakeX = null;
-      arAnimStates.cam.prevShakeAt = 0;
-    }
-    if (videoRecStream) {
-      videoRecStream.getTracks().forEach(tr => tr.stop());
-      videoRecStream = null;
-    }
-    try { videoRecPreview.pause(); } catch {}
-    videoRecPreview.srcObject = null;
-    updateCamZoomControlsUI();
-
-    let switchedOk = false;
-    try {
-      videoRecStream = await acquireUnifiedCameraStream(videoRecFacing, targetDeviceId);
-      camUsingUltraWideLens = Boolean(markUltraWide);
-      videoRecPreview.srcObject = videoRecStream;
-      try { await videoRecPreview.play(); } catch {}
-      switchedOk = true;
-    } catch {
-      if (targetDeviceId) camFailedDeviceIds.add(targetDeviceId);
-      camUsingUltraWideLens = prevUltra;
-      camActiveBackLensIdx = prevIdx;
-      try {
-        videoRecStream = await acquireUnifiedCameraStream(videoRecFacing, camMainBackDeviceId || "");
-        camUsingUltraWideLens = false;
-        videoRecPreview.srcObject = videoRecStream;
-        try { await videoRecPreview.play(); } catch {}
-      } catch {}
-    } finally {
-      videoRecBusy = false;
-      await refreshUnifiedCameraCapabilities();
-      if (switchedOk && !camUsingUltraWideLens && postZoom > 1.01) {
-        applyCamZoomLevel(postZoom, true);
-      } else if (switchedOk) {
-        const toastMsg = camUsingUltraWideLens
-          ? `.6x ${t().camUltraWideTag}`
-          : (isLensCycle && camBackLensList.length >= 2 ? `${t().camLensBtn} ${(camActiveBackLensIdx >= 0 ? camActiveBackLensIdx : 0) + 1}/${camBackLensList.length}` : `${camZoomLevel.toFixed(1)}x`);
-        showCamZoomToast(toastMsg);
-      }
-      if (videoRecStream && isFaceFilterActive("cam") && (!camFilterRunning || !camFilterRaf)) {
-        startCamFilterLoop();
-      }
-    }
-    return switchedOk;
-  }
-
-  async function selectCamZoomPreset(presetVal) {
+  function selectCamZoomPreset(presetVal) {
     if (!videoRecStream || videoRecBusy) return;
-    const nativeUltra = camHwZoomSupported && camHwZoomMin < 0.95;
-
-    if (presetVal < 0.95) {
-      if (nativeUltra) {
-        applyCamZoomLevel(camHwZoomMin, true);
-      } else if (camUltraWideDeviceId && videoRecFacing === "environment" && !videoRecActive) {
-        if (!camUsingUltraWideLens) {
-          await switchUnifiedCameraDevice(camUltraWideDeviceId, true, 1);
-        } else {
-          applyCamZoomLevel(1, true);
-        }
-      }
-      return;
-    }
-
-    if (camUsingUltraWideLens && !videoRecActive) {
-      await switchUnifiedCameraDevice(camMainBackDeviceId || "", false, presetVal);
-      return;
-    }
     applyCamZoomLevel(presetVal, true);
-  }
-
-  async function cycleBackCameraLens() {
-    if (videoRecActive || videoRecBusy || videoRecFacing !== "environment") return;
-    const snapshot = camBackLensList.slice();
-    if (snapshot.length < 2) return;
-    const total = snapshot.length;
-    const startIdx = (camActiveBackLensIdx >= 0 && camActiveBackLensIdx < total) ? camActiveBackLensIdx : 0;
-    const currentId = snapshot[startIdx] ? snapshot[startIdx].deviceId : "";
-    for (let step = 1; step < total; step++) {
-      const nextIdx = (startIdx + step) % total;
-      const cand = snapshot[nextIdx];
-      if (!cand || !cand.deviceId || cand.deviceId === currentId || camFailedDeviceIds.has(cand.deviceId)) continue;
-      const ok = await switchUnifiedCameraDevice(cand.deviceId, Boolean(cand.isUltraWide), 1, true);
-      if (ok) return;
-    }
   }
 
   function startCamZoomRecLoop() {
@@ -11960,12 +11702,6 @@ Quy tắc:
     videoRecBusy = true;
     camZoomLevel = 1;
     camDigitalZoom = 1;
-    camUsingUltraWideLens = false;
-    camActiveBackLensIdx = -1;
-    camMainBackDeviceId = "";
-    camUltraWideDeviceId = "";
-    camBackLensList = [];
-    camFailedDeviceIds = new Set();
     faceFilterStates.cam.beauty = false;
     faceFilterStates.cam.sticker = "none";
     faceFilterStates.cam.trayOpen = false;
@@ -11997,7 +11733,6 @@ Quy tắc:
     videoRecBusy = true;
     const prevFacing = videoRecFacing;
     videoRecFacing = videoRecFacing === "environment" ? "user" : "environment";
-    camUsingUltraWideLens = false;
     camZoomLevel = 1;
     camDigitalZoom = 1;
     camFilterCanvasHasFrame = false;
@@ -12236,7 +11971,6 @@ Quy tắc:
     }
     camZoomLevel = 1;
     camDigitalZoom = 1;
-    camUsingUltraWideLens = false;
     camPinchStartDist = 0;
     if (camZoomToast) camZoomToast.classList.remove("visible");
     if (camZoomToastTimer) { clearTimeout(camZoomToastTimer); camZoomToastTimer = null; }
@@ -12925,8 +12659,8 @@ Quy tắc:
     doodleRaf = requestAnimationFrame(step);
   }
 
-  // 영상통화 후면 카메라 무음 두 손가락 핀치 줌 (최대 5x, UI 없음)
-  const CALL_MAX_ZOOM = 5;
+  // 영상통화 후면 카메라 무음 두 손가락 핀치 줌 (1x~10x, UI 없음)
+  const CALL_MAX_ZOOM = 10;
   let callHwZoomSupported = false;
   let callHwZoomMin = 1;
   let callHwZoomMax = 1;
@@ -12985,19 +12719,21 @@ Quy tắc:
     if (!track || track.readyState !== "live") return;
     try {
       const caps = typeof track.getCapabilities === "function" ? track.getCapabilities() : null;
-      if (caps && caps.zoom && Number.isFinite(caps.zoom.min) && Number.isFinite(caps.zoom.max) && caps.zoom.max > caps.zoom.min) {
-        callHwZoomSupported = true;
-        callHwZoomMin = Math.max(0.4, Number(caps.zoom.min));
-        callHwZoomMax = Math.max(callHwZoomMin, Math.min(CALL_MAX_ZOOM, Number(caps.zoom.max)));
-        const settings = typeof track.getSettings === "function" ? track.getSettings() : {};
-        if (settings && Number.isFinite(settings.zoom)) {
-          callZoomLevel = Math.max(callHwZoomMin, Math.min(callHwZoomMax, Number(settings.zoom)));
-        } else {
-          callZoomLevel = (callHwZoomMin <= 1 && callHwZoomMax >= 1) ? 1 : callHwZoomMin;
-        }
-        if (callHwZoomMin < 0.95 && callHwZoomMax >= 1 && callZoomLevel < 0.95) {
+      if (caps && caps.zoom && Number.isFinite(caps.zoom.min) && Number.isFinite(caps.zoom.max)) {
+        const rawMin = Number(caps.zoom.min);
+        const rawMax = Number(caps.zoom.max);
+        const safeMin = Math.max(1, rawMin);
+        const safeMax = Math.min(CALL_MAX_ZOOM, rawMax);
+        if (safeMax > safeMin) {
+          callHwZoomSupported = true;
+          callHwZoomMin = safeMin;
+          callHwZoomMax = safeMax;
+          const settings = typeof track.getSettings === "function" ? track.getSettings() : {};
+          const curHw = settings && Number.isFinite(settings.zoom) ? Number(settings.zoom) : 1;
           callZoomLevel = 1;
-          queueCallHardwareZoom(1);
+          if (Math.abs(curHw - 1) > 0.05 && rawMin <= 1 && rawMax >= 1) {
+            queueCallHardwareZoom(1);
+          }
         }
       }
     } catch {}
