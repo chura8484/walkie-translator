@@ -2422,7 +2422,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v132</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v133</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2617,7 +2617,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 132;
+  const APP_VERSION = 133;
   const MAX_BATCH_MEDIA_FILES = 20;
   const DEFAULT_PUSH_RELAY_URL = "https://push-relay.chura8484.workers.dev";
   const R2_MEDIA_AUTH = "anhem_r2_v110";
@@ -9354,13 +9354,14 @@ Quy tắc:
       const lCheek = pt(205);
       const rCheek = pt(425);
       const cheekAlpha = Math.min(0.28, vtVal * 0.22);
+      const cheekR = Math.max(4, eyeDist * 0.34);
       [lCheek, rCheek].forEach((ck) => {
-        const cg = outCtx.createRadialGradient(ck.x, ck.y, 1, ck.x, ck.y, eyeDist * 0.34);
+        const cg = outCtx.createRadialGradient(ck.x, ck.y, 1, ck.x, ck.y, cheekR);
         cg.addColorStop(0, `rgba(255, 130, 155, ${cheekAlpha.toFixed(3)})`);
         cg.addColorStop(1, "rgba(255, 130, 155, 0)");
         outCtx.fillStyle = cg;
         outCtx.beginPath();
-        outCtx.arc(ck.x, ck.y, eyeDist * 0.34, 0, Math.PI * 2);
+        outCtx.arc(ck.x, ck.y, cheekR, 0, Math.PI * 2);
         outCtx.fill();
       });
 
@@ -9611,18 +9612,18 @@ Quy tắc:
       const pose = resolveKissTargetPose(lm, w, h, k.part, k.jitterX, k.jitterY);
       if (!k.burstDone) {
         k.burstDone = true;
-        for (let b = 0; b < 9; b++) {
-          const ang = (Math.PI * 2 * b) / 9 + (Math.random() - 0.5) * 0.45;
-          const spd = Math.max(55, pose.eyeDist * (0.75 + Math.random() * 0.95));
+        for (let b = 0; b < 5; b++) {
+          const ang = (Math.PI * 2 * b) / 5 + (Math.random() - 0.5) * 0.45;
+          const spd = Math.max(50, pose.eyeDist * (0.68 + Math.random() * 0.78));
           spawnP(
-            pose.x + (Math.random() - 0.5) * pose.eyeDist * 0.28,
-            pose.y + (Math.random() - 0.5) * pose.eyeDist * 0.22,
+            pose.x + (Math.random() - 0.5) * pose.eyeDist * 0.24,
+            pose.y + (Math.random() - 0.5) * pose.eyeDist * 0.18,
             Math.cos(ang) * spd,
-            Math.sin(ang) * spd - Math.max(45, pose.eyeDist * 0.55),
+            Math.sin(ang) * spd - Math.max(42, pose.eyeDist * 0.48),
             "heart",
-            pose.eyeDist * (0.20 + Math.random() * 0.18),
+            pose.eyeDist * (0.18 + Math.random() * 0.14),
             kissColors[b % kissColors.length],
-            1.35 + Math.random() * 0.40
+            1.05 + Math.random() * 0.30
           );
         }
       }
@@ -9961,7 +9962,7 @@ Quy tắc:
     try {
       if (!arHairProbeCanvas) arHairProbeCanvas = document.createElement("canvas");
       const pw = 96;
-      const ph = Math.max(54, Math.min(128, Math.round(pw * (h / w))));
+      const ph = Math.max(54, Math.min(192, Math.round(pw * (h / w))));
       if (arHairProbeCanvas.width !== pw || arHairProbeCanvas.height !== ph) {
         arHairProbeCanvas.width = pw;
         arHairProbeCanvas.height = ph;
@@ -10247,7 +10248,7 @@ Quy tắc:
     }
 
     const spawnP = (x, y, vx, vy, kind, size, color, life = 1.2) => {
-      if (anim.particles.length >= 84) anim.particles.shift();
+      if (anim.particles.length >= 48) anim.particles.shift();
       anim.particles.push({ x, y, vx, vy, kind, size, color, age: 0, life, rot: (Math.random() - 0.5) * 0.8 });
     };
 
@@ -10267,35 +10268,36 @@ Quy tắc:
       const eyeDist = Math.hypot((lm[263].x - lm[33].x) * w, (lm[263].y - lm[33].y) * h);
 
       const kissColors = ["#ff2a6d", "#ff4081", "#ff6fa5", "#ff80ab", "#ff1744"];
-      if (kissHeartsActive && expr && expr.pucker > 0.40 && expr.jawOpen < 0.30 && now - (anim.lastKissBurstAt || 0) > 190) {
+      if (kissHeartsActive && expr && expr.pucker > 0.42 && expr.jawOpen < 0.30 && now - (anim.lastKissBurstAt || 0) > 370) {
         anim.lastKissBurstAt = now;
         if (ctxName === "call") sendBidirectionalKissFx();
-        for (let i = 0; i < 6; i++) {
+        const burstCnt = Math.random() < 0.55 ? 2 : 1;
+        for (let i = 0; i < burstCnt; i++) {
           spawnP(
-            mouthX + (Math.random() - 0.5) * eyeDist * 0.65,
-            mouthY - eyeDist * (0.04 + Math.random() * 0.14),
-            (Math.random() - 0.5) * Math.max(95, eyeDist * 1.45),
-            -Math.max(85, eyeDist * 1.15) - Math.random() * Math.max(80, eyeDist * 0.95),
+            mouthX + (Math.random() - 0.5) * eyeDist * 0.42,
+            mouthY - eyeDist * (0.04 + Math.random() * 0.12),
+            (Math.random() - 0.5) * Math.max(70, eyeDist * 1.05),
+            -Math.max(78, eyeDist * 1.02) - Math.random() * Math.max(55, eyeDist * 0.65),
             "heart",
-            eyeDist * (0.24 + Math.random() * 0.22),
+            eyeDist * (0.20 + Math.random() * 0.16),
             kissColors[Math.floor(Math.random() * kissColors.length)],
-            1.5 + Math.random() * 0.45
+            1.15 + Math.random() * 0.35
           );
         }
       }
 
-      if (expr && expr.smile > 0.50 && stickerType === "hearts" && now - anim.lastBurstAt > 380) {
+      if (expr && expr.smile > 0.50 && stickerType === "hearts" && now - anim.lastBurstAt > 520) {
         anim.lastBurstAt = now;
-        for (let i = 0; i < 3; i++) {
+        for (let i = 0; i < 2; i++) {
           spawnP(
-            topX + (Math.random() - 0.5) * eyeDist * 2.2,
-            topY + (Math.random() - 0.2) * eyeDist * 1.2,
-            (Math.random() - 0.5) * 52,
-            -55 - Math.random() * 58,
+            topX + (Math.random() - 0.5) * eyeDist * 2.0,
+            topY + (Math.random() - 0.2) * eyeDist * 1.1,
+            (Math.random() - 0.5) * 44,
+            -52 - Math.random() * 50,
             "heart",
-            eyeDist * (0.18 + Math.random() * 0.14),
-            kissColors[i % kissColors.length],
-            1.35
+            eyeDist * (0.16 + Math.random() * 0.12),
+            kissColors[Math.floor(Math.random() * kissColors.length)],
+            1.15
           );
         }
       } else if (stickerType === "santa" && now - anim.lastBurstAt > 360) {
@@ -10938,6 +10940,9 @@ Quy tắc:
       arAnimStates[ctxName].lastShakeDirAt = 0;
       arAnimStates[ctxName].snowShakeReversals = 0;
       arAnimStates[ctxName].snowShakeEnergy = 0;
+      arAnimStates[ctxName].skinRefY = null;
+      arAnimStates[ctxName].skinRefCb = null;
+      arAnimStates[ctxName].skinRefCr = null;
       rollRandomSnowCycle(arAnimStates[ctxName]);
     }
     await applyFaceFilterStateChange(ctxName);
@@ -10972,6 +10977,11 @@ Quy tắc:
   async function toggleFaceBeauty(ctxName) {
     if (ctxName === "cam" && videoRecActive) return;
     faceFilterStates[ctxName].beauty = !faceFilterStates[ctxName].beauty;
+    if (!faceFilterStates[ctxName].beauty && arAnimStates[ctxName]) {
+      arAnimStates[ctxName].skinRefY = null;
+      arAnimStates[ctxName].skinRefCb = null;
+      arAnimStates[ctxName].skinRefCr = null;
+    }
     await applyFaceFilterStateChange(ctxName);
   }
 
@@ -11571,14 +11581,14 @@ Quy tắc:
   }
 
   function queueHardwareZoomConstraint(hwVal) {
-    if (!videoRecStream || !camHwZoomSupported) return;
+    if (videoRecFacing !== "environment" || !videoRecStream || !camHwZoomSupported) return;
     const clamped = Math.max(camHwZoomMin, Math.min(camHwZoomMax, hwVal));
     if (camZoomApplying) {
       camZoomQueuedHwVal = clamped;
       return;
     }
     const track = videoRecStream.getVideoTracks()[0];
-    if (!track || typeof track.applyConstraints !== "function") return;
+    if (!track || track.readyState !== "live" || typeof track.applyConstraints !== "function") return;
     camZoomApplying = true;
     track.applyConstraints({ advanced: [{ zoom: clamped }] })
       .catch(() => {})
@@ -11716,7 +11726,7 @@ Quy tắc:
 
     camZoomControls.addEventListener("pointermove", (e) => {
       if (camDialPointerId === null || e.pointerId !== camDialPointerId) return;
-      if (!videoRecStream || videoRecBusy) return;
+      if (videoRecFacing !== "environment" || !videoRecStream || videoRecBusy) return;
 
       const { minVal, maxVal } = getCamZoomSliderBounds();
       if (!camDialScrubbing) {
@@ -12009,10 +12019,19 @@ Quy tắc:
     videoRecBusy = true;
     const prevFacing = videoRecFacing;
     videoRecFacing = videoRecFacing === "environment" ? "user" : "environment";
+    camHwZoomSupported = false;
+    camZoomQueuedHwVal = null;
     camZoomLevel = 1;
     camDigitalZoom = 1;
     camPinchStartDist = 0;
+    if (camZoomToast) camZoomToast.classList.remove("visible");
+    if (camZoomToastTimer) { clearTimeout(camZoomToastTimer); camZoomToastTimer = null; }
+    updateCamZoomControlsUI();
     camFilterCanvasHasFrame = false;
+    if (camFilterCanvas && camFilterRunning) {
+      const c = camFilterCanvas.getContext("2d");
+      if (c) c.clearRect(0, 0, camFilterCanvas.width, camFilterCanvas.height);
+    }
     camFilterSmoothLm = null;
     camFilterBlend = null;
     camFilterLastFaceAt = 0;
