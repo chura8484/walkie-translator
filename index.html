@@ -2030,8 +2030,8 @@
     #replyPreviewText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
     #replyCancelBtn { border: none; background: transparent; color: var(--text-muted); font-size: 14px; font-weight: bold; cursor: pointer; padding: 0 4px; }
 
-    #emojiBar { display: flex; justify-content: space-between; gap: 6px; }
-    .emoji-quick-btn { flex: 1; padding: 5px 0; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); font-size: 19px; cursor: pointer; line-height: 1.2; }
+    #emojiBar { display: flex; justify-content: space-between; gap: 4px; }
+    .emoji-quick-btn { flex: 1; min-width: 0; padding: 5px 0; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); font-size: 17px; cursor: pointer; line-height: 1.2; }
     .emoji-quick-btn:active { transform: scale(0.9); }
 
     #photoMenu {
@@ -2422,7 +2422,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v133</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v134</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2578,6 +2578,8 @@
     <button class="emoji-quick-btn" onmousedown="if(isComposingTextForEmoji())event.preventDefault()" ontouchstart="" onclick="sendQuickEmoji('🥺')">🥺</button>
     <button class="emoji-quick-btn" onmousedown="if(isComposingTextForEmoji())event.preventDefault()" ontouchstart="" onclick="sendQuickEmoji('👍')">👍</button>
     <button class="emoji-quick-btn" onmousedown="if(isComposingTextForEmoji())event.preventDefault()" ontouchstart="" onclick="sendQuickEmoji('🥰')">🥰</button>
+    <button class="emoji-quick-btn" onmousedown="if(isComposingTextForEmoji())event.preventDefault()" ontouchstart="" onclick="sendQuickEmoji('😍')">😍</button>
+    <button class="emoji-quick-btn" onmousedown="if(isComposingTextForEmoji())event.preventDefault()" ontouchstart="" onclick="sendQuickEmoji('😭')">😭</button>
   </div>
 
   <div id="photoMenu" class="hidden">
@@ -2617,7 +2619,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 133;
+  const APP_VERSION = 134;
   const MAX_BATCH_MEDIA_FILES = 20;
   const DEFAULT_PUSH_RELAY_URL = "https://push-relay.chura8484.workers.dev";
   const R2_MEDIA_AUTH = "anhem_r2_v110";
@@ -4311,8 +4313,14 @@
   let seenEmojiIds = new Set();
   let emojiInitialized = false;
   let emojiClearTimer = null;
-  const DEFAULT_QUICK_EMOJIS = ["😘", "😂", "🥺", "👍", "🥰"];
+  const DEFAULT_QUICK_EMOJIS = ["😘", "😂", "🥺", "👍", "🥰", "😍", "😭"];
+  const EMOJI_BAR_MAX_ITEMS = 8;
+  const EMOJI_STATS_STORAGE_KEY = "wt_emoji_stats_v2";
+  const EMOJI_QUICK_COOLDOWN_MS = 8000;
   let lastEmojiBarSig = "";
+  let emojiUsageState = null;
+  let emojiSeenMsgTsSet = new Set();
+  const emojiQuickCooldownMap = new Map();
 
   let activeDoodles = [];
   let currentDoodleStroke = null;
@@ -8578,10 +8586,11 @@ Quy tắc:
   let beautySmoothPct = readSavedBeautyPct("wt_beauty_smooth", 60, "wt_beauty_strength");
   let beautyTonePct = readSavedBeautyPct("wt_beauty_tone", 50);
   let beautyVitalityPct = readSavedBeautyPct("wt_beauty_vitality", 45);
+  let beautyEnabledPref = localStorage.getItem("wt_beauty_on") === "1";
 
   const faceFilterStates = {
-    cam: { beauty: false, sticker: "none", tab: "ar", trayOpen: false },
-    call: { beauty: false, sticker: "none", kissHearts: true, tab: "ar", trayOpen: false }
+    cam: { beauty: beautyEnabledPref, sticker: "none", tab: "ar", trayOpen: false },
+    call: { beauty: beautyEnabledPref, sticker: "none", kissHearts: true, tab: "ar", trayOpen: false }
   };
 
   function rollRandomSnowCycle(anim) {
@@ -8667,6 +8676,8 @@ Quy tắc:
       lastFrameAt: 0,
       lastBurstAt: 0,
       lastKissBurstAt: 0,
+      puckerHoldMs: 0,
+      puckerActive: false,
       particles: [],
       incomingKisses: [],
       snowFlakes: [],
@@ -10268,7 +10279,28 @@ Quy tắc:
       const eyeDist = Math.hypot((lm[263].x - lm[33].x) * w, (lm[263].y - lm[33].y) * h);
 
       const kissColors = ["#ff2a6d", "#ff4081", "#ff6fa5", "#ff80ab", "#ff1744"];
-      if (kissHeartsActive && expr && expr.pucker > 0.42 && expr.jawOpen < 0.30 && now - (anim.lastKissBurstAt || 0) > 370) {
+      if (kissHeartsActive && expr) {
+        const isStrongPucker = expr.pucker > 0.65 && expr.jawOpen < 0.22 && expr.smile < 0.35;
+        const isKeepPucker = expr.pucker > 0.50 && expr.jawOpen < 0.25 && expr.smile < 0.42;
+        if (anim.puckerActive) {
+          if (!isKeepPucker) {
+            anim.puckerActive = false;
+            anim.puckerHoldMs = 0;
+          }
+        } else if (isStrongPucker) {
+          anim.puckerHoldMs = (anim.puckerHoldMs || 0) + dt * 1000;
+          if (anim.puckerHoldMs >= 220) {
+            anim.puckerActive = true;
+          }
+        } else {
+          anim.puckerHoldMs = 0;
+        }
+      } else {
+        anim.puckerActive = false;
+        anim.puckerHoldMs = 0;
+      }
+
+      if (kissHeartsActive && anim.puckerActive && now - (anim.lastKissBurstAt || 0) > 370) {
         anim.lastKissBurstAt = now;
         if (ctxName === "call") sendBidirectionalKissFx();
         const burstCnt = Math.random() < 0.55 ? 2 : 1;
@@ -10313,6 +10345,9 @@ Quy tắc:
           1.9
         );
       }
+    } else {
+      anim.puckerActive = false;
+      anim.puckerHoldMs = 0;
     }
 
     const alive = [];
@@ -10847,6 +10882,23 @@ Quy tắc:
     }
   }
 
+  function setSharedBeautyEnabled(enabled) {
+    const next = Boolean(enabled);
+    beautyEnabledPref = next;
+    try { localStorage.setItem("wt_beauty_on", next ? "1" : "0"); } catch {}
+    faceFilterStates.cam.beauty = next;
+    faceFilterStates.call.beauty = next;
+    if (!next) {
+      ["cam", "call"].forEach(k => {
+        if (arAnimStates[k]) {
+          arAnimStates[k].skinRefY = null;
+          arAnimStates[k].skinRefCb = null;
+          arAnimStates[k].skinRefCr = null;
+        }
+      });
+    }
+  }
+
   function onBeautyPartInput(ctxName, part, val) {
     const num = Math.min(100, Math.max(0, Math.round(Number(val) || 0)));
     setBeautyPartVal(part, num);
@@ -10858,7 +10910,8 @@ Quy tắc:
     });
     if (faceFilterStates[ctxName] && !faceFilterStates[ctxName].beauty) {
       if (!(ctxName === "cam" && videoRecActive)) {
-        faceFilterStates[ctxName].beauty = true;
+        setSharedBeautyEnabled(true);
+        updateFaceFilterButtonsUI(ctxName === "cam" ? "call" : "cam");
         applyFaceFilterStateChange(ctxName);
       }
     }
@@ -10926,8 +10979,9 @@ Quy tắc:
 
   async function resetAllFaceFilters(ctxName) {
     if (ctxName === "cam" && videoRecActive) return;
-    faceFilterStates[ctxName].beauty = false;
+    setSharedBeautyEnabled(false);
     faceFilterStates[ctxName].sticker = "none";
+    updateFaceFilterButtonsUI(ctxName === "cam" ? "call" : "cam");
     if (arAnimStates[ctxName]) {
       arAnimStates[ctxName].particles = [];
       arAnimStates[ctxName].snowPile = 0;
@@ -10940,6 +10994,8 @@ Quy tắc:
       arAnimStates[ctxName].lastShakeDirAt = 0;
       arAnimStates[ctxName].snowShakeReversals = 0;
       arAnimStates[ctxName].snowShakeEnergy = 0;
+      arAnimStates[ctxName].puckerHoldMs = 0;
+      arAnimStates[ctxName].puckerActive = false;
       arAnimStates[ctxName].skinRefY = null;
       arAnimStates[ctxName].skinRefCb = null;
       arAnimStates[ctxName].skinRefCr = null;
@@ -10962,6 +11018,7 @@ Quy tắc:
       await ensureFaceLandmarkerReady(ctxName);
       if (!isFaceFilterActive(ctxName)) return;
       if (ctxName === "cam") {
+        if (!videoRecStream || videoRecModal.classList.contains("hidden")) return;
         startCamFilterLoop();
       } else {
         await startCallFaceFilter();
@@ -10976,12 +11033,8 @@ Quy tắc:
 
   async function toggleFaceBeauty(ctxName) {
     if (ctxName === "cam" && videoRecActive) return;
-    faceFilterStates[ctxName].beauty = !faceFilterStates[ctxName].beauty;
-    if (!faceFilterStates[ctxName].beauty && arAnimStates[ctxName]) {
-      arAnimStates[ctxName].skinRefY = null;
-      arAnimStates[ctxName].skinRefCb = null;
-      arAnimStates[ctxName].skinRefCr = null;
-    }
+    setSharedBeautyEnabled(!faceFilterStates[ctxName].beauty);
+    updateFaceFilterButtonsUI(ctxName === "cam" ? "call" : "cam");
     await applyFaceFilterStateChange(ctxName);
   }
 
@@ -11245,7 +11298,10 @@ Quy tắc:
 
   function startDefaultCallKissHearts() {
     if (!localStream || (callState !== "active" && callState !== "test" && callState !== "outgoing")) return;
-    if (!faceFilterStates.call || !faceFilterStates.call.kissHearts) return;
+    if (!faceFilterStates.call) return;
+    faceFilterStates.call.beauty = beautyEnabledPref;
+    updateFaceFilterButtonsUI("call");
+    if (!isFaceFilterActive("call")) return;
     const expectedStream = localStream;
     ensureFaceLandmarkerReady("call", { silent: true })
       .then(async () => {
@@ -11314,6 +11370,8 @@ Quy tắc:
       arAnimStates.call.prevShakeAt = 0;
       arAnimStates.call.snowCrownRatio = 0.26;
       arAnimStates.call.snowCrownProbeAt = 0;
+      arAnimStates.call.puckerHoldMs = 0;
+      arAnimStates.call.puckerActive = false;
       arAnimStates.call.skinRefY = null;
       arAnimStates.call.skinRefCb = null;
       arAnimStates.call.skinRefCr = null;
@@ -11988,7 +12046,7 @@ Quy tắc:
     videoRecBusy = true;
     camZoomLevel = 1;
     camDigitalZoom = 1;
-    faceFilterStates.cam.beauty = false;
+    faceFilterStates.cam.beauty = beautyEnabledPref;
     faceFilterStates.cam.sticker = "none";
     faceFilterStates.cam.trayOpen = false;
     stopCamFilterLoop();
@@ -12005,6 +12063,9 @@ Quy tắc:
       ensureModalHistory();
       videoRecBusy = false;
       await refreshUnifiedCameraCapabilities();
+      if (faceFilterStates.cam.beauty && videoRecStream && !videoRecModal.classList.contains("hidden")) {
+        applyFaceFilterStateChange("cam");
+      }
     } catch {
       videoRecBusy = false;
       releaseModalHistoryIfNoneOpen();
@@ -12042,6 +12103,8 @@ Quy tắc:
       arAnimStates.cam.prevShakeAt = 0;
       arAnimStates.cam.snowCrownRatio = 0.26;
       arAnimStates.cam.snowCrownProbeAt = 0;
+      arAnimStates.cam.puckerHoldMs = 0;
+      arAnimStates.cam.puckerActive = false;
       arAnimStates.cam.skinRefY = null;
       arAnimStates.cam.skinRefCb = null;
       arAnimStates.cam.skinRefCr = null;
@@ -12275,7 +12338,7 @@ Quy tắc:
     camPinchStartDist = 0;
     if (camZoomToast) camZoomToast.classList.remove("visible");
     if (camZoomToastTimer) { clearTimeout(camZoomToastTimer); camZoomToastTimer = null; }
-    faceFilterStates.cam.beauty = false;
+    faceFilterStates.cam.beauty = beautyEnabledPref;
     faceFilterStates.cam.sticker = "none";
     faceFilterStates.cam.trayOpen = false;
     updateFaceFilterButtonsUI("cam");
@@ -12848,6 +12911,7 @@ Quy tắc:
     const now = Date.now();
     const id = `${now}_${Math.random().toString(36).slice(2, 6)}`;
     triggerEmojiEffect(emoji);
+    recordQuickEmojiUse(emoji, "me", now);
 
     if (!isPartnerOnline()) return;
     myEmojiEvents = myEmojiEvents.filter(e => now - e.ts < 8000);
@@ -12876,6 +12940,7 @@ Quy tắc:
     const fresh = otherList.filter(ev => ev && ev.id && !seenEmojiIds.has(ev.id) && (now - ev.ts < 8000));
     fresh.forEach((ev, idx) => {
       seenEmojiIds.add(ev.id);
+      recordQuickEmojiUse(ev.emoji, "partner", ev.ts || now);
       setTimeout(() => triggerEmojiEffect(ev.emoji), idx * 120);
     });
 
@@ -14396,43 +14461,168 @@ ${getHonorificRule(myRole)}
     updateDynamicEmojiBar();
   }
 
-  function updateDynamicEmojiBar() {
-    if (!emojiBar) return;
-    const counts = new Map();
+  function normalizeEmojiForStats(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return null;
+    const key = s.replace(/\uFE0F/g, "");
+    if (!key || key === "❤") return null;
+    return { key, display: s };
+  }
+
+  function ensureEmojiUsageStateLoaded() {
+    if (emojiUsageState) return emojiUsageState;
+    let parsed = null;
+    try {
+      const raw = localStorage.getItem(EMOJI_STATS_STORAGE_KEY);
+      if (raw) parsed = JSON.parse(raw);
+    } catch {}
+    const items = {};
+    if (parsed && parsed.items && typeof parsed.items === "object") {
+      Object.keys(parsed.items).forEach(k => {
+        const v = parsed.items[k];
+        if (!v || !Number.isFinite(Number(v.c)) || Number(v.c) <= 0) return;
+        const norm = normalizeEmojiForStats(v.d || k);
+        if (!norm) return;
+        items[norm.key] = {
+          d: norm.display,
+          c: Math.max(1, Math.round(Number(v.c))),
+          t: Number(v.t) || 0
+        };
+      });
+    }
+    const seenArr = Array.isArray(parsed && parsed.seenMsgTs)
+      ? parsed.seenMsgTs.map(Number).filter(n => Number.isFinite(n) && n > 0).slice(-600)
+      : [];
+    emojiSeenMsgTsSet = new Set(seenArr);
+    emojiUsageState = { items, seenMsgTs: seenArr };
+    return emojiUsageState;
+  }
+
+  function saveEmojiUsageState() {
+    if (!emojiUsageState) return;
+    try {
+      if (emojiUsageState.seenMsgTs.length > 600) {
+        emojiUsageState.seenMsgTs = emojiUsageState.seenMsgTs.slice(-600);
+        emojiSeenMsgTsSet = new Set(emojiUsageState.seenMsgTs);
+      }
+      const keys = Object.keys(emojiUsageState.items);
+      if (keys.length > 120) {
+        keys.sort((a, b) => {
+          const ia = emojiUsageState.items[a];
+          const ib = emojiUsageState.items[b];
+          return (ib.c - ia.c) || (ib.t - ia.t);
+        });
+        const pruned = {};
+        keys.slice(0, 120).forEach(k => { pruned[k] = emojiUsageState.items[k]; });
+        emojiUsageState.items = pruned;
+      }
+      localStorage.setItem(EMOJI_STATS_STORAGE_KEY, JSON.stringify(emojiUsageState));
+    } catch {}
+  }
+
+  function bumpEmojiStatEntry(norm, ts) {
+    const st = ensureEmojiUsageStateLoaded();
+    const cur = st.items[norm.key];
+    if (cur) {
+      cur.c += 1;
+      cur.t = Math.max(cur.t || 0, Number(ts) || Date.now());
+      if (norm.display.includes("\uFE0F") && !cur.d.includes("\uFE0F")) {
+        cur.d = norm.display;
+      }
+    } else {
+      st.items[norm.key] = {
+        d: norm.display,
+        c: 1,
+        t: Number(ts) || Date.now()
+      };
+    }
+  }
+
+  function recordQuickEmojiUse(emoji, actor = "me", ts = Date.now()) {
+    const norm = normalizeEmojiForStats(emoji);
+    if (!norm) return;
+    const now = Date.now();
+    const cdKey = `${actor}:${norm.key}`;
+    const prevTapAt = emojiQuickCooldownMap.get(cdKey) || 0;
+    // 연타 중에는 슬라이딩 쿨다운(8초)을 갱신하며 1회만 누적
+    emojiQuickCooldownMap.set(cdKey, now);
+    if (now - prevTapAt < EMOJI_QUICK_COOLDOWN_MS) return;
+
+    bumpEmojiStatEntry(norm, ts || now);
+    saveEmojiUsageState();
+    updateDynamicEmojiBar();
+  }
+
+  function syncEmojiStatsFromMessages() {
+    const st = ensureEmojiUsageStateLoaded();
     const msgs = roomState.messages || [];
+    if (msgs.length === 0) return;
+
     let emojiRegex = null;
     try {
-      emojiRegex = new RegExp("\\p{Extended_Pictographic}(?:\\uFE0F|\\u200D\\p{Extended_Pictographic})*", "gu");
+      emojiRegex = new RegExp("\\p{Extended_Pictographic}(?:\\p{Emoji_Modifier}|\\uFE0F|\\u200D\\p{Extended_Pictographic})*", "gu");
     } catch {
       emojiRegex = null;
     }
-    if (emojiRegex) {
-      for (let i = 0; i < msgs.length; i++) {
-        const m = msgs[i];
-        if (!m || m.hasPhoto || m.hasVideo || m.type === "call_log") continue;
-        const txt = String(m.original || "");
-        if (!txt) continue;
-        const matches = txt.match(emojiRegex);
-        if (!matches) continue;
-        for (let j = 0; j < matches.length; j++) {
-          const em = matches[j];
-          if (!em || em === "❤️" || em === "❤") continue;
-          counts.set(em, (counts.get(em) || 0) + 1);
+    if (!emojiRegex) return;
+
+    let changed = false;
+    for (let i = 0; i < msgs.length; i++) {
+      const m = msgs[i];
+      if (!m || !m.ts || emojiSeenMsgTsSet.has(m.ts)) continue;
+      emojiSeenMsgTsSet.add(m.ts);
+      st.seenMsgTs.push(m.ts);
+      changed = true;
+
+      if (m.hasPhoto || m.hasVideo || m.type === "call_log") continue;
+      const txt = String(m.original || "");
+      if (!txt) continue;
+      const matches = txt.match(emojiRegex);
+      if (!matches) continue;
+
+      // 한 메시지 안의 동일 이모티콘 중복(예: 😂😂😂)은 1회로 집계
+      const perMsg = new Map();
+      for (let j = 0; j < matches.length; j++) {
+        const norm = normalizeEmojiForStats(matches[j]);
+        if (!norm) continue;
+        if (!perMsg.has(norm.key) || (norm.display.includes("\uFE0F") && !perMsg.get(norm.key).display.includes("\uFE0F"))) {
+          perMsg.set(norm.key, norm);
         }
       }
+      perMsg.forEach(norm => bumpEmojiStatEntry(norm, m.ts));
     }
-    const sorted = Array.from(counts.entries())
-      .sort((a, b) => b[1] - a[1])
-      .map(x => x[0]);
+
+    if (changed) {
+      saveEmojiUsageState();
+    }
+  }
+
+  function updateDynamicEmojiBar() {
+    if (!emojiBar) return;
+    syncEmojiStatsFromMessages();
+    const st = ensureEmojiUsageStateLoaded();
+
+    const sorted = Object.values(st.items || {})
+      .sort((a, b) => (b.c - a.c) || (b.t - a.t))
+      .map(x => x.d);
+
     const finalList = ["❤️"];
+    const usedKeys = new Set(["❤"]);
     for (const em of sorted) {
-      if (finalList.length >= 6) break;
-      if (!finalList.includes(em)) finalList.push(em);
+      if (finalList.length >= EMOJI_BAR_MAX_ITEMS) break;
+      const norm = normalizeEmojiForStats(em);
+      if (!norm || usedKeys.has(norm.key)) continue;
+      usedKeys.add(norm.key);
+      finalList.push(norm.display);
     }
     for (const defEm of DEFAULT_QUICK_EMOJIS) {
-      if (finalList.length >= 6) break;
-      if (!finalList.includes(defEm)) finalList.push(defEm);
+      if (finalList.length >= EMOJI_BAR_MAX_ITEMS) break;
+      const norm = normalizeEmojiForStats(defEm);
+      if (!norm || usedKeys.has(norm.key)) continue;
+      usedKeys.add(norm.key);
+      finalList.push(norm.display);
     }
+
     const sig = finalList.join("|");
     if (sig === lastEmojiBarSig) return;
     lastEmojiBarSig = sig;
@@ -16058,7 +16248,7 @@ ${getHonorificRule(myRole)}
     if (dCtx) dCtx.clearRect(0, 0, doodleCanvas.width, doodleCanvas.height);
 
     stopCallFaceFilter(false);
-    faceFilterStates.call.beauty = false;
+    faceFilterStates.call.beauty = beautyEnabledPref;
     faceFilterStates.call.sticker = "none";
     faceFilterStates.call.trayOpen = false;
     updateFaceFilterButtonsUI("call");
@@ -18908,6 +19098,9 @@ ${getHonorificRule(myRole)}
   }
 
   updatePushSettingsUI();
+  updateFaceFilterButtonsUI("cam");
+  updateFaceFilterButtonsUI("call");
+  updateDynamicEmojiBar();
 </script>
 </body>
 </html>
