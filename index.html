@@ -1706,7 +1706,13 @@
       background: rgba(211, 47, 47, 0.92);
     }
 
-    #photoPreviewModal { position: fixed; inset: 0; background: rgba(0,0,0,0.94); display: flex; flex-direction: column; align-items: center; justify-content: space-between; z-index: 95; padding: 14px; gap: 10px; }
+    #photoPreviewModal { position: fixed; inset: 0; background: rgba(0,0,0,0.94); display: flex; flex-direction: column; align-items: center; justify-content: space-between; z-index: 97; padding: 14px; gap: 10px; }
+    #videoPreviewModal { position: fixed; inset: 0; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: space-between; z-index: 97; padding: calc(14px + env(safe-area-inset-top, 0px)) 14px calc(18px + env(safe-area-inset-bottom, 0px)); gap: 12px; }
+    .video-preview-stage { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    #videoPreviewPlayer { width: 100%; height: 100%; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 10px; background: #000; }
+    #videoPreviewModal .photo-modal-actions { flex-shrink: 0; }
+    #videoConfirmSendBtn { background: #0078ff; }
+    #videoConfirmCancelBtn { background: #555; }
     .photo-preview-stage { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; }
     #photoPreviewCanvas { max-width: 100%; max-height: 100%; width: auto; height: auto; border-radius: 10px; touch-action: none; background: #000; display: block; }
     .photo-preview-controls { flex-shrink: 0; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px; padding-bottom: env(safe-area-inset-bottom, 0px); }
@@ -2387,6 +2393,16 @@
   </div>
 </div>
 
+<div id="videoPreviewModal" class="hidden">
+  <div class="video-preview-stage">
+    <video id="videoPreviewPlayer" playsinline webkit-playsinline controls></video>
+  </div>
+  <div class="photo-modal-actions">
+    <button id="videoConfirmCancelBtn" onclick="cancelPendingVideo()">❌ 취소</button>
+    <button id="videoConfirmSendBtn" onclick="confirmSendPendingVideo()">📤 보내기</button>
+  </div>
+</div>
+
 <div id="inAppBanner" class="hidden"></div>
 <div id="diagBanner" class="hidden"></div>
 
@@ -2422,7 +2438,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v134</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v135</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2619,7 +2635,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 134;
+  const APP_VERSION = 135;
   const MAX_BATCH_MEDIA_FILES = 20;
   const DEFAULT_PUSH_RELAY_URL = "https://push-relay.chura8484.workers.dev";
   const R2_MEDIA_AUTH = "anhem_r2_v110";
@@ -3095,10 +3111,12 @@
     const analysisModal = document.getElementById("mediaAnalysisModal");
     const retransModal = document.getElementById("retranslateModal");
     const vModal = document.getElementById("videoModal");
+    const vPrevModal = document.getElementById("videoPreviewModal");
     const vRecModal = document.getElementById("videoRecordModal");
     let cnt = 0;
     if (!photoModal.classList.contains("hidden")) cnt++;
     if (!photoPreviewModal.classList.contains("hidden")) cnt++;
+    if (vPrevModal && !vPrevModal.classList.contains("hidden")) cnt++;
     if (retransModal && !retransModal.classList.contains("hidden")) cnt++;
     if (analysisModal && !analysisModal.classList.contains("hidden")) cnt++;
     if (vModal && !vModal.classList.contains("hidden")) cnt++;
@@ -3151,19 +3169,22 @@
     const analysisModal = document.getElementById("mediaAnalysisModal");
     const retransModal = document.getElementById("retranslateModal");
     const vModal = document.getElementById("videoModal");
+    const vPrevModal = document.getElementById("videoPreviewModal");
     const vRecModal = document.getElementById("videoRecordModal");
     if (retransModal && !retransModal.classList.contains("hidden")) {
       closeRetranslateModal(true);
     } else if (analysisModal && !analysisModal.classList.contains("hidden")) {
       closeMediaAnalysisModal(true);
-    } else if (vModal && !vModal.classList.contains("hidden")) {
-      closeVideoModal(true);
-    } else if (vRecModal && !vRecModal.classList.contains("hidden")) {
-      closeVideoRecordModal(true);
-    } else if (!photoModal.classList.contains("hidden")) {
-      closePhotoModal(true);
+    } else if (vPrevModal && !vPrevModal.classList.contains("hidden")) {
+      cancelPendingVideo(true);
     } else if (!photoPreviewModal.classList.contains("hidden")) {
       cancelPendingPhoto(true);
+    } else if (vModal && !vModal.classList.contains("hidden")) {
+      closeVideoModal(true);
+    } else if (!photoModal.classList.contains("hidden")) {
+      closePhotoModal(true);
+    } else if (vRecModal && !vRecModal.classList.contains("hidden")) {
+      closeVideoRecordModal(true);
     } else if (galleryModal && !galleryModal.classList.contains("hidden")) {
       closeMediaGalleryModal(true);
     } else if (statsModal && !statsModal.classList.contains("hidden")) {
@@ -4732,6 +4753,10 @@
     photoCloseBtn.textContent = text.photoClose;
     photoConfirmSendBtn.textContent = text.photoConfirmSend;
     photoConfirmCancelBtn.textContent = text.photoConfirmCancel;
+    const vConfSend = document.getElementById("videoConfirmSendBtn");
+    if (vConfSend) vConfSend.textContent = text.photoConfirmSend;
+    const vConfCancel = document.getElementById("videoConfirmCancelBtn");
+    if (vConfCancel) vConfCancel.textContent = text.photoConfirmCancel;
     menuCameraBtn.textContent = text.menuCamera;
     menuGalleryBtn.textContent = text.menuGallery;
     const cmPhoto = document.getElementById("camModePhotoBtn");
@@ -7526,7 +7551,19 @@ ${getHonorificRule(msgLang)}
   photoPreviewCanvas.addEventListener("pointerup", () => { draggingSticker = null; });
   photoPreviewCanvas.addEventListener("pointercancel", () => { draggingSticker = null; });
 
-  function cancelPendingPhoto(fromPopState = false) {
+  function resumeUnifiedCameraAfterPreview() {
+    if (!videoRecModal || videoRecModal.classList.contains("hidden") || !videoRecStream) return;
+    try {
+      if (videoRecPreview && videoRecPreview.paused) {
+        videoRecPreview.play().catch(() => {});
+      }
+    } catch {}
+    if (isFaceFilterActive("cam") && (!camFilterRunning || !camFilterRaf)) {
+      startCamFilterLoop();
+    }
+  }
+
+  function cancelPendingPhoto(fromPopState = false, closeCameraToo = false) {
     pendingPhotoImg = null;
     pendingPhotoBaseW = 0;
     pendingPhotoBaseH = 0;
@@ -7535,14 +7572,19 @@ ${getHonorificRule(msgLang)}
     selectedStickerId = null;
     draggingSticker = null;
     photoPreviewModal.classList.add("hidden");
+    if (closeCameraToo && videoRecModal && !videoRecModal.classList.contains("hidden")) {
+      closeVideoRecordModal(fromPopState);
+      return;
+    }
     if (!fromPopState) releaseModalHistoryIfNoneOpen();
+    resumeUnifiedCameraAfterPreview();
   }
 
   async function confirmSendPendingPhoto() {
     if (!pendingPhotoImg || isProcessing) return;
     renderPhotoPreviewCanvas(false);
     const finalDataUrl = photoPreviewCanvas.toDataURL("image/jpeg", 0.78);
-    cancelPendingPhoto(false);
+    cancelPendingPhoto(false, true);
     await sendCompressedPhoto(finalDataUrl);
   }
 
@@ -7726,7 +7768,17 @@ ${getHonorificRule(msgLang)}
   }
 
   function getNavigableMediaList() {
-    return getAllMergedMediaItems();
+    const all = getAllMergedMediaItems();
+    const galleryModal = document.getElementById("mediaGalleryModal");
+    if (galleryModal && !galleryModal.classList.contains("hidden")) {
+      if (mediaGalleryTab === "photo") {
+        return all.filter(m => m && m.hasPhoto);
+      }
+      if (mediaGalleryTab === "video") {
+        return all.filter(m => m && m.hasVideo && !isVideoExpiredMsg(m) && m.videoReady);
+      }
+    }
+    return all;
   }
 
   function updateMediaModalCounter(ts, isVideo = false) {
@@ -11450,11 +11502,15 @@ Quy tắc:
   let videoRecChunks = [];
   let videoRecTimer = null;
   let videoRecStartAt = 0;
-  let videoRecFacing = "environment";
+  const savedCamFacing = localStorage.getItem("wt_cam_facing");
+  let videoRecFacing = (savedCamFacing === "user" || savedCamFacing === "environment") ? savedCamFacing : "environment";
+  let savedBackZoomPref = Math.max(1, Math.min(CAM_MAX_ZOOM, Number(localStorage.getItem("wt_cam_back_zoom")) || 1));
   let videoRecActive = false;
   let videoRecDiscard = false;
   let videoRecBusy = false;
   let cameraModalMode = "photo"; // "photo" | "video"
+  let pendingRecordedVideo = null;
+  let pendingRecordedVideoUrl = "";
 
   let camHwZoomSupported = false;
   let camHwZoomMin = 1;
@@ -11724,6 +11780,8 @@ Quy tắc:
     const { minVal, maxVal } = getCamZoomSliderBounds();
     const clamped = Math.max(minVal, Math.min(maxVal, Math.round(Number(targetZoom || 1) * 10) / 10));
     camZoomLevel = clamped;
+    savedBackZoomPref = clamped;
+    try { localStorage.setItem("wt_cam_back_zoom", String(clamped)); } catch {}
 
     if (camHwZoomSupported) {
       const hwTarget = Math.max(camHwZoomMin, Math.min(camHwZoomMax, clamped));
@@ -11860,6 +11918,11 @@ Quy tắc:
           }
         }
       } catch {}
+    }
+
+    if (videoRecFacing === "environment" && savedBackZoomPref > 1.01) {
+      applyCamZoomLevel(savedBackZoomPref, false);
+      return;
     }
 
     applyUnifiedCameraPreviewTransform();
@@ -12117,6 +12180,7 @@ Quy tắc:
     videoRecPreview.srcObject = null;
     try {
       videoRecStream = await acquireUnifiedCameraStream(videoRecFacing);
+      try { localStorage.setItem("wt_cam_facing", videoRecFacing); } catch {}
       videoRecPreview.srcObject = videoRecStream;
       try { await videoRecPreview.play(); } catch {}
       applyUnifiedCameraPreviewTransform();
@@ -12193,9 +12257,9 @@ Quy tắc:
       renderPhotoPreviewCanvas(true);
       updateStickerToolButtons();
 
-      // photoPreviewModal을 먼저 열어 overlay 수를 유지한 채 카메라 모달을 닫아 뒤로가기 히스토리 경쟁 방지
+      // 카메라 화면은 뒤에 유지한 채 미리보기만 위에 띄움 (취소 시 즉시 카메라로 복귀)
+      stopCamFilterLoop();
       photoPreviewModal.classList.remove("hidden");
-      closeVideoRecordModal(true);
       ensureModalHistory();
     } catch (err) {
       alert("Photo Error: " + (err && err.message ? err.message : ""));
@@ -12280,11 +12344,24 @@ Quy tắc:
         const elapsedSec = Math.max(1, Math.min(VIDEO_RECORD_MAX_SEC, Math.round((Date.now() - videoRecStartAt) / 1000)));
         const chunksCopy = videoRecChunks.slice();
         const wasDiscarded = videoRecDiscard;
-        closeVideoRecordModal(false);
-        if (!wasDiscarded && chunksCopy.length > 0) {
+        videoRecActive = false;
+        if (videoRecTimer) { clearInterval(videoRecTimer); videoRecTimer = null; }
+        stopCamZoomRecLoop();
+        if (camRecCanvasStream) {
+          camRecCanvasStream.getTracks().forEach(tr => { try { tr.stop(); } catch {} });
+          camRecCanvasStream = null;
+        }
+        updateUnifiedCameraControlsLock(false);
+        if (videoRecShutterBtn) videoRecShutterBtn.classList.remove("recording");
+        if (videoRecTimerBadge) {
+          videoRecTimerBadge.classList.remove("recording");
+          videoRecTimerBadge.textContent = "00:00 / 01:00";
+        }
+        if (videoRecHintText) videoRecHintText.textContent = t().videoRecHint;
+
+        if (!wasDiscarded && chunksCopy.length > 0 && videoRecModal && !videoRecModal.classList.contains("hidden")) {
           const blob = new Blob(chunksCopy, { type: actualMime });
-          const metaRec = await inspectVideoFileMeta(blob);
-          await enqueueVideoForSending(blob, actualMime, elapsedSec, metaRec.thumbDataUrl, "");
+          openPendingVideoPreview(blob, actualMime, elapsedSec);
         }
       };
 
@@ -12297,7 +12374,7 @@ Quy tắc:
       videoRecTimerBadge.classList.add("recording");
       videoRecHintText.textContent = t().videoRecRecording;
 
-      videoRecRecorder.start(300);
+      videoRecRecorder.start();
       videoRecTimer = setInterval(() => {
         const sec = Math.floor((Date.now() - videoRecStartAt) / 1000);
         videoRecTimerBadge.textContent = `${formatDuration(Math.min(sec, VIDEO_RECORD_MAX_SEC), true)} / 01:00`;
@@ -12352,6 +12429,98 @@ Quy tắc:
       videoRecModal.classList.add("hidden");
       if (!fromPopState) releaseModalHistoryIfNoneOpen();
     }
+  }
+
+  function fixInfiniteVideoDuration(videoEl, onFixed) {
+    if (!videoEl) return;
+    const isInf = () => videoEl.duration === Infinity || (Number.isNaN(videoEl.duration) && videoEl.readyState >= 1);
+    if (!isInf()) {
+      if (onFixed) onFixed();
+      return;
+    }
+    const prevMuted = videoEl.muted;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      videoEl.removeEventListener("timeupdate", onSeekedUpdate);
+      videoEl.removeEventListener("seeked", onSeekedUpdate);
+      try { videoEl.currentTime = 0; } catch {}
+      videoEl.muted = prevMuted;
+      if (onFixed) onFixed();
+    };
+    const onSeekedUpdate = () => finish();
+    videoEl.muted = true;
+    videoEl.addEventListener("timeupdate", onSeekedUpdate, { once: true });
+    videoEl.addEventListener("seeked", onSeekedUpdate, { once: true });
+    try {
+      videoEl.currentTime = 1e101;
+    } catch {
+      finish();
+    }
+    setTimeout(finish, 900);
+  }
+
+  function openPendingVideoPreview(blob, mime, durationSec) {
+    const vPrevModal = document.getElementById("videoPreviewModal");
+    const vPrevPlayer = document.getElementById("videoPreviewPlayer");
+    if (!vPrevModal || !vPrevPlayer || !blob) return;
+
+    if (pendingRecordedVideoUrl) {
+      try { URL.revokeObjectURL(pendingRecordedVideoUrl); } catch {}
+      pendingRecordedVideoUrl = "";
+    }
+    stopCamFilterLoop();
+    pendingRecordedVideo = { blob, mime, durationSec };
+    pendingRecordedVideoUrl = URL.createObjectURL(blob);
+
+    vPrevPlayer.onloadedmetadata = () => {
+      fixInfiniteVideoDuration(vPrevPlayer, () => {
+        if (!vPrevModal.classList.contains("hidden")) {
+          vPrevPlayer.play().catch(() => {});
+        }
+      });
+    };
+    vPrevPlayer.src = pendingRecordedVideoUrl;
+    vPrevModal.classList.remove("hidden");
+    ensureModalHistory();
+    vPrevPlayer.play().catch(() => {});
+  }
+
+  function cancelPendingVideo(fromPopState = false, closeCameraToo = false) {
+    const vPrevModal = document.getElementById("videoPreviewModal");
+    const vPrevPlayer = document.getElementById("videoPreviewPlayer");
+    if (vPrevPlayer) {
+      try {
+        vPrevPlayer.onloadedmetadata = null;
+        vPrevPlayer.pause();
+        vPrevPlayer.removeAttribute("src");
+        vPrevPlayer.load();
+      } catch {}
+    }
+    if (pendingRecordedVideoUrl) {
+      try { URL.revokeObjectURL(pendingRecordedVideoUrl); } catch {}
+      pendingRecordedVideoUrl = "";
+    }
+    pendingRecordedVideo = null;
+    if (vPrevModal) vPrevModal.classList.add("hidden");
+
+    if (closeCameraToo && videoRecModal && !videoRecModal.classList.contains("hidden")) {
+      closeVideoRecordModal(fromPopState);
+      return;
+    }
+    if (!fromPopState) releaseModalHistoryIfNoneOpen();
+    resumeUnifiedCameraAfterPreview();
+  }
+
+  async function confirmSendPendingVideo() {
+    if (!pendingRecordedVideo) return;
+    const { blob, mime, durationSec } = pendingRecordedVideo;
+    cancelPendingVideo(false, true);
+    try {
+      const metaRec = await inspectVideoFileMeta(blob);
+      await enqueueVideoForSending(blob, mime, durationSec, metaRec.thumbDataUrl, "");
+    } catch {}
   }
 
   function captureThumbFromVideoEl(vid) {
@@ -12645,6 +12814,7 @@ Quy tắc:
     if (!msg || !msg.ts || isVideoExpiredMsg(msg)) return;
     stopCurrentAudio();
     try {
+      videoModalPlayer.onloadedmetadata = null;
       videoModalPlayer.onloadeddata = null;
       videoModalPlayer.oncanplay = null;
       videoModalPlayer.ontimeupdate = null;
@@ -12692,6 +12862,16 @@ Quy tắc:
         if (currentModalVideoTs !== msg.ts || videoModal.classList.contains("hidden")) return;
         videoModalLoading.classList.add("hidden");
         tryRecoverThumb();
+      };
+      videoModalPlayer.onloadedmetadata = () => {
+        if (currentModalVideoTs !== msg.ts || videoModal.classList.contains("hidden")) return;
+        if (videoModalPlayer.duration === Infinity) {
+          fixInfiniteVideoDuration(videoModalPlayer, () => {
+            if (currentModalVideoTs === msg.ts && !videoModal.classList.contains("hidden")) {
+              videoModalPlayer.play().catch(() => {});
+            }
+          });
+        }
       };
       videoModalPlayer.onloadeddata = onReady;
       videoModalPlayer.oncanplay = onReady;
@@ -12753,6 +12933,16 @@ Quy tắc:
       }
       currentVideoObjectUrl = blobUrl;
 
+      videoModalPlayer.onloadedmetadata = () => {
+        if (currentModalVideoTs !== msg.ts || videoModal.classList.contains("hidden")) return;
+        if (videoModalPlayer.duration === Infinity) {
+          fixInfiniteVideoDuration(videoModalPlayer, () => {
+            if (currentModalVideoTs === msg.ts && !videoModal.classList.contains("hidden")) {
+              videoModalPlayer.play().catch(() => {});
+            }
+          });
+        }
+      };
       videoModalPlayer.onloadeddata = tryRecoverThumb;
       videoModalPlayer.ontimeupdate = tryRecoverThumb;
       videoModalPlayer.src = blobUrl;
@@ -12838,6 +13028,7 @@ Quy tắc:
   function closeVideoModal(fromPopState = false) {
     if (videoModal.classList.contains("hidden")) return;
     try {
+      videoModalPlayer.onloadedmetadata = null;
       videoModalPlayer.onloadeddata = null;
       videoModalPlayer.oncanplay = null;
       videoModalPlayer.ontimeupdate = null;
@@ -12907,13 +13098,11 @@ Quy tắc:
       insertEmojiIntoTextInput(emoji);
       return;
     }
-    if (!roomPass) return;
+    if (!roomPass || !isPartnerOnline()) return;
     const now = Date.now();
     const id = `${now}_${Math.random().toString(36).slice(2, 6)}`;
     triggerEmojiEffect(emoji);
     recordQuickEmojiUse(emoji, "me", now);
-
-    if (!isPartnerOnline()) return;
     myEmojiEvents = myEmojiEvents.filter(e => now - e.ts < 8000);
     myEmojiEvents.push({ id, emoji, ts: now });
     if (myEmojiEvents.length > 15) myEmojiEvents = myEmojiEvents.slice(-15);
@@ -17564,7 +17753,7 @@ ${getHonorificRule(myRole)}
     if (!gridEl) return;
     const text = t();
 
-    const allMedia = getAllMergedMediaItems().reverse();
+    const allMedia = getAllMergedMediaItems();
     const allPhotos = allMedia.filter(m => m && m.hasPhoto);
     const allVideos = allMedia.filter(m => m && m.hasVideo && !isVideoExpiredMsg(m) && m.videoReady);
 
@@ -17647,6 +17836,9 @@ ${getHonorificRule(myRole)}
       }
 
       gridEl.appendChild(cell);
+    });
+    requestAnimationFrame(() => {
+      try { gridEl.scrollTop = gridEl.scrollHeight; } catch {}
     });
   }
 
