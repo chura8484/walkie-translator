@@ -1429,6 +1429,106 @@
       padding: 16px 16px calc(24px + env(safe-area-inset-bottom, 0px));
       background: linear-gradient(to top, rgba(0,0,0,0.82), transparent);
     }
+    #camZoomToast {
+      position: absolute;
+      top: calc(70px + env(safe-area-inset-top, 0px));
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 5px 14px;
+      border-radius: 16px;
+      background: rgba(0, 0, 0, 0.68);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #fff;
+      font-size: 13.5px;
+      font-weight: bold;
+      letter-spacing: 0.4px;
+      z-index: 4;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.18s ease;
+    }
+    #camZoomToast.visible {
+      opacity: 1;
+    }
+    #camZoomControls {
+      width: 100%;
+      max-width: 340px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .cam-zoom-pills {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 6px;
+      border-radius: 22px;
+      background: rgba(0, 0, 0, 0.56);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      backdrop-filter: blur(8px);
+    }
+    .cam-zoom-pill {
+      min-width: 38px;
+      height: 29px;
+      padding: 0 9px;
+      border: none;
+      border-radius: 15px;
+      background: rgba(255, 255, 255, 0.10);
+      color: rgba(255, 255, 255, 0.88);
+      font-size: 12px;
+      font-weight: bold;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, color 0.15s ease, transform 0.1s ease;
+    }
+    .cam-zoom-pill:active {
+      transform: scale(0.93);
+    }
+    .cam-zoom-pill.active {
+      background: #ffd54f;
+      color: #141414;
+    }
+    .cam-zoom-pill.lens-btn {
+      background: rgba(0, 120, 255, 0.34);
+      color: #e3f2fd;
+      border: 1px solid rgba(100, 181, 246, 0.45);
+    }
+    .cam-zoom-pill.lens-btn.active {
+      background: #0078ff;
+      color: #fff;
+      border-color: #90caf9;
+    }
+    .cam-zoom-pill:disabled {
+      opacity: 0.38;
+      cursor: not-allowed;
+    }
+    .cam-zoom-slider-row {
+      width: 100%;
+      max-width: 260px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 12px;
+      border-radius: 16px;
+      background: rgba(0, 0, 0, 0.50);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(6px);
+    }
+    #camZoomSlider {
+      flex: 1;
+      min-width: 0;
+      accent-color: #ffd54f;
+      height: 4px;
+      cursor: pointer;
+    }
+    #camZoomBadgeVal {
+      min-width: 34px;
+      text-align: right;
+      font-size: 11.5px;
+      font-weight: bold;
+      color: #ffe082;
+    }
     .camera-mode-switch {
       display: inline-flex;
       align-items: center;
@@ -1890,7 +1990,7 @@
     #photoMenu {
       position: absolute;
       left: 12px;
-      bottom: 112px;
+      bottom: calc(114px + env(safe-area-inset-bottom, 0px));
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 12px;
@@ -1899,20 +1999,22 @@
       flex-direction: column;
       overflow: hidden;
       z-index: 40;
-      min-width: 155px;
+      min-width: 175px;
     }
     #photoMenu button {
-      padding: 12px 14px;
+      padding: 12px 15px;
       border: none;
       background: transparent;
       color: var(--text);
       font-size: 14px;
       font-weight: bold;
       text-align: left;
+      white-space: nowrap;
       cursor: pointer;
     }
+    #photoMenu button:disabled { opacity: 0.45; cursor: not-allowed; }
     #photoMenu button + button { border-top: 1px solid var(--border); }
-    #photoMenu button:active { background: var(--surface-2); }
+    #photoMenu button:active:not(:disabled) { background: var(--surface-2); }
 
     #noTranslateBar {
       display: flex;
@@ -2117,6 +2219,7 @@
   <canvas id="camFilterCanvas" class="hidden"></canvas>
   <div id="videoRecFlash"></div>
   <div id="camFilterLoading" class="ar-loading-pill hidden">⏳ 얼굴 인식 AI 준비 중...</div>
+  <div id="camZoomToast">1.0x</div>
   <div class="video-rec-top">
     <button class="video-rec-top-btn" onclick="closeVideoRecordModal()">✕</button>
     <div id="videoRecTimerBadge" class="video-rec-timer hidden-placeholder">00:00 / 01:00</div>
@@ -2174,6 +2277,19 @@
           <button class="ar-filter-chip" data-filter-ctx="cam" data-sticker="santa" onclick="setFaceArSticker('cam','santa')">🎅 산타세트</button>
           <button class="ar-filter-chip" data-filter-ctx="cam" data-sticker="snowfall" onclick="setFaceArSticker('cam','snowfall')">❄️ 폭설</button>
         </div>
+      </div>
+    </div>
+    <div id="camZoomControls" onclick="event.stopPropagation()">
+      <div class="cam-zoom-pills">
+        <button id="camZoomBtn05" class="cam-zoom-pill hidden" onclick="selectCamZoomPreset(0.5)">0.5x</button>
+        <button id="camZoomBtn1" class="cam-zoom-pill active" onclick="selectCamZoomPreset(1)">1x</button>
+        <button id="camZoomBtn2" class="cam-zoom-pill" onclick="selectCamZoomPreset(2)">2x</button>
+        <button id="camZoomBtn3" class="cam-zoom-pill" onclick="selectCamZoomPreset(3)">3x</button>
+        <button id="camLensSwitchBtn" class="cam-zoom-pill lens-btn hidden" onclick="cycleBackCameraLens()">🔭 렌즈</button>
+      </div>
+      <div id="camZoomSliderRow" class="cam-zoom-slider-row">
+        <input id="camZoomSlider" type="range" min="1" max="4" step="0.1" value="1" oninput="onCamZoomSliderInput(this.value)" />
+        <span id="camZoomBadgeVal">1.0x</span>
       </div>
     </div>
     <div id="camModeSwitch" class="camera-mode-switch">
@@ -2254,8 +2370,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="mediaGalleryBtn" class="setting-full-btn" onclick="openMediaGalleryModal()">🖼️ 사진/영상 모아보기</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v127</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v129</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2416,6 +2531,7 @@
   <div id="photoMenu" class="hidden">
     <button id="menuCameraBtn" onclick="openUnifiedCameraModal()">📸 사진 / 동영상 찍기</button>
     <button id="menuGalleryBtn" onclick="openUnifiedMediaInput()">🖼️ 사진 / 동영상 선택</button>
+    <button id="mediaGalleryBtn" onclick="openMediaGalleryModal()">🖼️ 사진/영상 모아보기</button>
   </div>
 
   <label id="noTranslateBar" class="hidden">
@@ -2449,7 +2565,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 127;
+  const APP_VERSION = 129;
   const MAX_BATCH_MEDIA_FILES = 20;
   const DEFAULT_PUSH_RELAY_URL = "https://push-relay.chura8484.workers.dev";
   const R2_MEDIA_AUTH = "anhem_r2_v110";
@@ -2629,6 +2745,8 @@
       camModePhoto: "사진",
       camModeVideo: "동영상",
       photoRecHint: "셔터를 눌러 사진을 찍으세요",
+      camLensBtn: "🔭 렌즈",
+      camUltraWideTag: "광각",
       mediaBatchSending: "📤 전송 중",
       mediaBatchLimitWarn: "한 번에 최대 20개까지 선택할 수 있어 앞 20개만 전송합니다.",
       mediaBatchSkippedLarge: "300MB를 초과한 동영상 {n}개는 제외되었습니다.",
@@ -2803,6 +2921,8 @@
       camModePhoto: "Ảnh",
       camModeVideo: "Video",
       photoRecHint: "Chạm nút để chụp ảnh",
+      camLensBtn: "🔭 Ống kính",
+      camUltraWideTag: "Góc rộng",
       mediaBatchSending: "📤 Đang gửi",
       mediaBatchLimitWarn: "Tối đa 20 tệp mỗi lần, chỉ gửi 20 tệp đầu tiên.",
       mediaBatchSkippedLarge: "Đã bỏ qua {n} video vượt quá 300MB.",
@@ -6987,8 +7107,20 @@ ${getHonorificRule(msgLang)}
 
   function togglePhotoMenu(e) {
     if (e) e.stopPropagation();
-    if (isProcessing || !roomPass) return;
+    if (!roomPass) return;
     if (photoMenu.classList.contains("hidden")) {
+      menuCameraBtn.disabled = Boolean(isProcessing);
+      menuGalleryBtn.disabled = Boolean(isProcessing);
+      try {
+        const footerEl = photoMenu.parentElement;
+        const photoBtnEl = document.getElementById("photoBtn");
+        if (footerEl && photoBtnEl) {
+          const fRect = footerEl.getBoundingClientRect();
+          const bRect = photoBtnEl.getBoundingClientRect();
+          const dynamicBottom = Math.max(60, Math.round(fRect.bottom - bRect.top + 8));
+          photoMenu.style.bottom = `${dynamicBottom}px`;
+        }
+      } catch {}
       photoMenu.classList.remove("hidden");
       ensureModalHistory();
     } else {
@@ -10339,7 +10471,7 @@ Quy tắc:
     }
   }
 
-  function renderFilteredVideoFrame(ctxName, outCanvas, srcVideo, lm, expr, beautyOn, stickerType) {
+  function renderFilteredVideoFrame(ctxName, outCanvas, srcVideo, lm, expr, beautyOn, stickerType, digitalZoom = 1) {
     if (!srcVideo || srcVideo.readyState < 2 || srcVideo.ended) return false;
     const vw = srcVideo.videoWidth || 0;
     const vh = srcVideo.videoHeight || 0;
@@ -10348,7 +10480,14 @@ Quy tắc:
       outCanvas.width = vw;
       outCanvas.height = vh;
     }
+    const dz = Math.max(1, Number(digitalZoom) || 1);
     const ctx = outCanvas.getContext("2d");
+    ctx.save();
+    if (dz > 1.001) {
+      ctx.translate(vw * 0.5, vh * 0.5);
+      ctx.scale(dz, dz);
+      ctx.translate(-vw * 0.5, -vh * 0.5);
+    }
     ctx.drawImage(srcVideo, 0, 0, vw, vh);
 
     if (lm && lm.length >= 468) {
@@ -10365,6 +10504,7 @@ Quy tắc:
     }
 
     updateArParticlesAndExpressions(ctx, ctxName, lm, expr, stickerType, vw, vh);
+    ctx.restore();
     return true;
   }
   function setFilterPanelTab(ctxName, tabName) {
@@ -10450,6 +10590,7 @@ Quy tắc:
       if (btn) btn.classList.toggle("filter-on", active);
       const tray = document.getElementById("camFilterTray");
       if (tray) tray.classList.toggle("hidden", !st.trayOpen);
+      if (typeof updateCamZoomControlsUI === "function") updateCamZoomControlsUI();
     } else if (ctxName === "call") {
       const btn = document.getElementById("vcFilterBtn");
       if (btn) btn.classList.toggle("filter-on", active);
@@ -10592,7 +10733,8 @@ Quy tắc:
           camFilterSmoothLm,
           camFilterBlend,
           faceFilterStates.cam.beauty,
-          faceFilterStates.cam.sticker
+          faceFilterStates.cam.sticker,
+          camDigitalZoom
         )) {
           camFilterCanvasHasFrame = true;
         }
@@ -10902,6 +11044,15 @@ Quy tắc:
   const camModeVideoBtn = document.getElementById("camModeVideoBtn");
   const videoRecHintText = document.getElementById("videoRecHintText");
   const videoRecShutterBtn = document.getElementById("videoRecShutterBtn");
+  const camZoomToast = document.getElementById("camZoomToast");
+  const camZoomBtn05 = document.getElementById("camZoomBtn05");
+  const camZoomBtn1 = document.getElementById("camZoomBtn1");
+  const camZoomBtn2 = document.getElementById("camZoomBtn2");
+  const camZoomBtn3 = document.getElementById("camZoomBtn3");
+  const camLensSwitchBtn = document.getElementById("camLensSwitchBtn");
+  const camZoomSliderRow = document.getElementById("camZoomSliderRow");
+  const camZoomSlider = document.getElementById("camZoomSlider");
+  const camZoomBadgeVal = document.getElementById("camZoomBadgeVal");
 
   let videoRecStream = null;
   let videoRecRecorder = null;
@@ -10914,7 +11065,293 @@ Quy tắc:
   let videoRecBusy = false;
   let cameraModalMode = "photo"; // "photo" | "video"
 
-  async function acquireUnifiedCameraStream(facingMode) {
+  let camHwZoomSupported = false;
+  let camHwZoomMin = 1;
+  let camHwZoomMax = 1;
+  let camHwZoomStep = 0.1;
+  let camZoomLevel = 1;
+  let camDigitalZoom = 1;
+  let camZoomApplying = false;
+  let camZoomQueuedHwVal = null;
+  let camZoomToastTimer = null;
+
+  let camBackLensList = [];
+  let camActiveBackLensIdx = -1;
+  let camMainBackDeviceId = "";
+  let camUltraWideDeviceId = "";
+  let camUsingUltraWideLens = false;
+  let camFailedDeviceIds = new Set();
+
+  let camZoomRecCanvas = null;
+  let camZoomRecRaf = null;
+  let camZoomRecRunning = false;
+  let camZoomRecStream = null;
+
+  let camPinchStartDist = 0;
+  let camPinchStartZoom = 1;
+
+  function showCamZoomToast(labelText) {
+    if (!camZoomToast) return;
+    camZoomToast.textContent = labelText;
+    camZoomToast.classList.add("visible");
+    if (camZoomToastTimer) clearTimeout(camZoomToastTimer);
+    camZoomToastTimer = setTimeout(() => {
+      if (camZoomToast) camZoomToast.classList.remove("visible");
+    }, 900);
+  }
+
+  function applyUnifiedCameraPreviewTransform() {
+    const mirror = videoRecFacing === "user" ? "scaleX(-1)" : "";
+    const scale = camDigitalZoom > 1.001 ? `scale(${camDigitalZoom.toFixed(3)})` : "";
+    const combined = [mirror, scale].filter(Boolean).join(" ") || "none";
+    if (videoRecPreview) videoRecPreview.style.transform = combined;
+    // camFilterCanvas는 renderFilteredVideoFrame 내부에서 디지털 줌을 이미 반영하므로 좌우반전만 적용
+    if (camFilterCanvas) camFilterCanvas.style.transform = mirror || "none";
+  }
+
+  function getCamZoomSliderBounds() {
+    const nativeUltra = camHwZoomSupported && camHwZoomMin < 0.95;
+    const minVal = nativeUltra ? Math.max(0.5, Number(camHwZoomMin.toFixed(2))) : 1;
+    let maxVal = camHwZoomSupported ? Math.max(4, Math.min(8, camHwZoomMax)) : 4;
+    if (videoRecActive && !camFilterRunning && !camZoomRecRunning) {
+      maxVal = camHwZoomSupported ? Math.max(1, Math.min(8, camHwZoomMax)) : 1;
+    }
+    return { minVal, maxVal };
+  }
+
+  function queueHardwareZoomConstraint(hwVal) {
+    if (!videoRecStream || !camHwZoomSupported) return;
+    const clamped = Math.max(camHwZoomMin, Math.min(camHwZoomMax, hwVal));
+    if (camZoomApplying) {
+      camZoomQueuedHwVal = clamped;
+      return;
+    }
+    const track = videoRecStream.getVideoTracks()[0];
+    if (!track || typeof track.applyConstraints !== "function") return;
+    camZoomApplying = true;
+    track.applyConstraints({ advanced: [{ zoom: clamped }] })
+      .catch(() => {})
+      .finally(() => {
+        camZoomApplying = false;
+        if (camZoomQueuedHwVal !== null) {
+          const nextVal = camZoomQueuedHwVal;
+          camZoomQueuedHwVal = null;
+          queueHardwareZoomConstraint(nextVal);
+        }
+      });
+  }
+
+  function updateCamZoomControlsUI() {
+    const nativeUltra = camHwZoomSupported && camHwZoomMin < 0.95;
+    const hasUltraBtn = nativeUltra || (videoRecFacing === "environment" && Boolean(camUltraWideDeviceId));
+    const showLensCycle = videoRecFacing === "environment" && !nativeUltra && camBackLensList.length >= 2;
+    const { minVal, maxVal } = getCamZoomSliderBounds();
+
+    if (camZoomBtn05) {
+      camZoomBtn05.classList.toggle("hidden", !hasUltraBtn);
+      const wideNum = nativeUltra ? Number(camHwZoomMin.toFixed(1)) : 0.5;
+      camZoomBtn05.textContent = `${wideNum}x`;
+      const isWideActive = camUsingUltraWideLens || (nativeUltra && camZoomLevel < 0.95);
+      camZoomBtn05.classList.toggle("active", isWideActive);
+      camZoomBtn05.disabled = videoRecBusy || (videoRecActive && !nativeUltra);
+    }
+
+    const displayZoom = camUsingUltraWideLens ? 0.5 : camZoomLevel;
+    const presetButtons = [
+      { el: camZoomBtn1, val: 1 },
+      { el: camZoomBtn2, val: 2 },
+      { el: camZoomBtn3, val: 3 }
+    ];
+    presetButtons.forEach((p) => {
+      if (!p.el) return;
+      p.el.classList.toggle("hidden", p.val > maxVal + 0.05);
+      const isAct = !camUsingUltraWideLens && Math.abs(camZoomLevel - p.val) < 0.16;
+      p.el.classList.toggle("active", isAct);
+      p.el.disabled = videoRecBusy || (videoRecActive && camUsingUltraWideLens);
+    });
+
+    if (camLensSwitchBtn) {
+      camLensSwitchBtn.classList.toggle("hidden", !showLensCycle);
+      if (showLensCycle) {
+        const idxDisp = camActiveBackLensIdx >= 0 ? (camActiveBackLensIdx + 1) : 1;
+        camLensSwitchBtn.textContent = `${t().camLensBtn} ${idxDisp}/${camBackLensList.length}`;
+        camLensSwitchBtn.classList.toggle("active", camUsingUltraWideLens || camActiveBackLensIdx > 0);
+        camLensSwitchBtn.disabled = videoRecActive || videoRecBusy;
+      }
+    }
+
+    if (camZoomSliderRow && camZoomSlider && camZoomBadgeVal) {
+      const trayOpen = Boolean(faceFilterStates.cam && faceFilterStates.cam.trayOpen);
+      const hideSlider = trayOpen || (maxVal <= minVal + 0.05);
+      camZoomSliderRow.classList.toggle("hidden", hideSlider);
+      camZoomSlider.min = String(minVal);
+      camZoomSlider.max = String(maxVal);
+      camZoomSlider.step = "0.1";
+      const sliderVal = Math.max(minVal, Math.min(maxVal, camZoomLevel));
+      if (Math.abs(Number(camZoomSlider.value) - sliderVal) > 0.02) {
+        camZoomSlider.value = sliderVal.toFixed(1);
+      }
+      camZoomBadgeVal.textContent = camUsingUltraWideLens
+        ? (camZoomLevel > 1.05 ? `${(0.5 * camZoomLevel).toFixed(1)}x` : "0.5x")
+        : `${displayZoom.toFixed(1)}x`;
+    }
+  }
+
+  function applyCamZoomLevel(targetZoom, showToast = false) {
+    const { minVal, maxVal } = getCamZoomSliderBounds();
+    const clamped = Math.max(minVal, Math.min(maxVal, Math.round(Number(targetZoom || 1) * 10) / 10));
+    camZoomLevel = clamped;
+
+    if (camHwZoomSupported) {
+      const hwTarget = Math.max(camHwZoomMin, Math.min(camHwZoomMax, clamped));
+      queueHardwareZoomConstraint(hwTarget);
+      camDigitalZoom = clamped > camHwZoomMax + 0.02
+        ? Math.min(4, clamped / Math.max(1, camHwZoomMax))
+        : 1;
+    } else {
+      camDigitalZoom = Math.max(1, Math.min(4, clamped));
+    }
+
+    applyUnifiedCameraPreviewTransform();
+    updateCamZoomControlsUI();
+
+    if (showToast) {
+      const lbl = camUsingUltraWideLens
+        ? (camZoomLevel > 1.05 ? `${(0.5 * camZoomLevel).toFixed(1)}x` : `0.5x ${t().camUltraWideTag}`)
+        : (camZoomLevel < 0.95 ? `${camZoomLevel.toFixed(1)}x ${t().camUltraWideTag}` : `${camZoomLevel.toFixed(1)}x`);
+      showCamZoomToast(lbl);
+    }
+  }
+
+  function onCamZoomSliderInput(val) {
+    if (!videoRecStream || videoRecBusy) return;
+    applyCamZoomLevel(Number(val), true);
+  }
+
+  async function refreshUnifiedCameraCapabilities() {
+    camHwZoomSupported = false;
+    camHwZoomMin = 1;
+    camHwZoomMax = 1;
+    camHwZoomStep = 0.1;
+    camZoomLevel = 1;
+    camDigitalZoom = 1;
+    camZoomQueuedHwVal = null;
+
+    const track = videoRecStream ? videoRecStream.getVideoTracks()[0] : null;
+    let activeDeviceId = "";
+    if (track) {
+      try {
+        const settings = typeof track.getSettings === "function" ? track.getSettings() : {};
+        activeDeviceId = settings && settings.deviceId ? String(settings.deviceId) : "";
+        if (videoRecFacing === "environment" && activeDeviceId && !camMainBackDeviceId && !camUsingUltraWideLens) {
+          camMainBackDeviceId = activeDeviceId;
+        }
+      } catch {}
+
+      try {
+        const caps = typeof track.getCapabilities === "function" ? track.getCapabilities() : null;
+        if (caps && caps.zoom && Number.isFinite(caps.zoom.min) && Number.isFinite(caps.zoom.max) && caps.zoom.max > caps.zoom.min) {
+          camHwZoomSupported = true;
+          camHwZoomMin = Math.max(0.4, Number(caps.zoom.min));
+          camHwZoomMax = Math.max(camHwZoomMin, Number(caps.zoom.max));
+          camHwZoomStep = Number(caps.zoom.step) > 0 ? Number(caps.zoom.step) : 0.1;
+          const settings = typeof track.getSettings === "function" ? track.getSettings() : {};
+          if (settings && Number.isFinite(settings.zoom)) {
+            camZoomLevel = Math.max(camHwZoomMin, Math.min(camHwZoomMax, Number(settings.zoom)));
+          } else {
+            camZoomLevel = camHwZoomMin <= 1 && camHwZoomMax >= 1 ? 1 : camHwZoomMin;
+          }
+          // 기본 시작 배율이 0.5x 광각으로 열렸다면 1x가 기본이 되도록 맞춤
+          if (!camUsingUltraWideLens && camHwZoomMin < 0.95 && camHwZoomMax >= 1 && camZoomLevel < 0.95) {
+            camZoomLevel = 1;
+            queueHardwareZoomConstraint(1);
+          }
+        }
+      } catch {}
+    }
+
+    // 후면 카메라일 때 기기의 멀티 렌즈(초광각 포함) 목록 탐색
+    if (videoRecFacing === "environment" && navigator.mediaDevices && typeof navigator.mediaDevices.enumerateDevices === "function") {
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const vids = devices.filter(d => d && d.kind === "videoinput" && d.deviceId && !camFailedDeviceIds.has(d.deviceId));
+        const isFrontLabel = (lbl) => /front|user|selfie|전면|trước/i.test(lbl || "");
+        const isBackLabel = (lbl) => /back|rear|environment|후면|sau|world/i.test(lbl || "");
+        const isUltraLabel = (lbl) => /ultra[\s-]?wide|0\.5|0\.6|wide[\s-]?angle|초광각|góc rộng/i.test(lbl || "");
+
+        let backs = vids.filter(d => isBackLabel(d.label) && !isFrontLabel(d.label));
+        if (backs.length === 0 && vids.length >= 2) {
+          backs = vids.filter(d => !isFrontLabel(d.label));
+        }
+
+        // 중복 deviceId 제거 및 현재 메인 후면 카메라를 0번 인덱스로 우선 정렬
+        const seen = new Set();
+        const dedup = [];
+        backs.forEach(d => {
+          if (!seen.has(d.deviceId)) {
+            seen.add(d.deviceId);
+            dedup.push({
+              deviceId: d.deviceId,
+              label: d.label || "",
+              isUltraWide: isUltraLabel(d.label)
+            });
+          }
+        });
+
+        if (camMainBackDeviceId) {
+          const mainIdx = dedup.findIndex(x => x.deviceId === camMainBackDeviceId);
+          if (mainIdx > 0) {
+            const [mainItem] = dedup.splice(mainIdx, 1);
+            dedup.unshift(mainItem);
+          }
+        } else if (dedup.length > 0 && activeDeviceId) {
+          const curIdx = dedup.findIndex(x => x.deviceId === activeDeviceId);
+          if (curIdx > 0) {
+            const [curItem] = dedup.splice(curIdx, 1);
+            dedup.unshift(curItem);
+          }
+          camMainBackDeviceId = dedup[0].deviceId;
+        }
+
+        camBackLensList = dedup;
+        const ultraItem = dedup.find(x => x.isUltraWide && x.deviceId !== camMainBackDeviceId) || dedup.find(x => x.isUltraWide);
+        camUltraWideDeviceId = ultraItem ? ultraItem.deviceId : "";
+        camActiveBackLensIdx = activeDeviceId ? dedup.findIndex(x => x.deviceId === activeDeviceId) : 0;
+        if (camActiveBackLensIdx < 0) camActiveBackLensIdx = 0;
+      } catch {}
+    } else if (videoRecFacing === "user") {
+      camUsingUltraWideLens = false;
+    }
+
+    applyUnifiedCameraPreviewTransform();
+    updateCamZoomControlsUI();
+  }
+
+  async function acquireUnifiedCameraStream(facingMode, exactDeviceId = "") {
+    const audioOpts = {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true
+    };
+    if (exactDeviceId) {
+      const tryDev = async (videoConstraint, withAudio) => {
+        return await navigator.mediaDevices.getUserMedia({
+          video: videoConstraint,
+          audio: withAudio ? audioOpts : false
+        });
+      };
+      try {
+        return await tryDev({ deviceId: { exact: exactDeviceId }, width: { ideal: 1280, max: 1280 }, height: { ideal: 720, max: 720 }, frameRate: { ideal: 30, max: 30 } }, true);
+      } catch {}
+      try {
+        return await tryDev({ deviceId: { exact: exactDeviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }, true);
+      } catch {}
+      try {
+        return await tryDev({ deviceId: { exact: exactDeviceId } }, true);
+      } catch {}
+      return await tryDev({ deviceId: { exact: exactDeviceId } }, false);
+    }
+
     const tryGet = async (facingConstraint, withAudio) => {
       return await navigator.mediaDevices.getUserMedia({
         video: {
@@ -10923,11 +11360,7 @@ Quy tắc:
           height: { ideal: 720, max: 720 },
           frameRate: { ideal: 30, max: 30 }
         },
-        audio: withAudio ? {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true
-        } : false
+        audio: withAudio ? audioOpts : false
       });
     };
     try { return await tryGet({ exact: facingMode }, true); } catch {}
@@ -10936,12 +11369,206 @@ Quy tắc:
     return await tryGet({ ideal: facingMode }, false);
   }
 
+  async function switchUnifiedCameraDevice(targetDeviceId, markUltraWide = false, postZoom = 1, isLensCycle = false) {
+    if (videoRecActive || videoRecBusy) return false;
+    videoRecBusy = true;
+    const prevUltra = camUsingUltraWideLens;
+    const prevIdx = camActiveBackLensIdx;
+    camFilterCanvasHasFrame = false;
+    camFilterSmoothLm = null;
+    camFilterBlend = null;
+    camFilterLastFaceAt = 0;
+    if (arAnimStates.cam) {
+      arAnimStates.cam.prevHeadX = null;
+      arAnimStates.cam.prevHeadY = null;
+      arAnimStates.cam.prevShakeX = null;
+      arAnimStates.cam.prevShakeAt = 0;
+    }
+    if (videoRecStream) {
+      videoRecStream.getTracks().forEach(tr => tr.stop());
+      videoRecStream = null;
+    }
+    try { videoRecPreview.pause(); } catch {}
+    videoRecPreview.srcObject = null;
+    updateCamZoomControlsUI();
+
+    let switchedOk = false;
+    try {
+      videoRecStream = await acquireUnifiedCameraStream(videoRecFacing, targetDeviceId);
+      camUsingUltraWideLens = Boolean(markUltraWide);
+      videoRecPreview.srcObject = videoRecStream;
+      try { await videoRecPreview.play(); } catch {}
+      switchedOk = true;
+    } catch {
+      if (targetDeviceId) camFailedDeviceIds.add(targetDeviceId);
+      camUsingUltraWideLens = prevUltra;
+      camActiveBackLensIdx = prevIdx;
+      try {
+        videoRecStream = await acquireUnifiedCameraStream(videoRecFacing, camMainBackDeviceId || "");
+        camUsingUltraWideLens = false;
+        videoRecPreview.srcObject = videoRecStream;
+        try { await videoRecPreview.play(); } catch {}
+      } catch {}
+    } finally {
+      videoRecBusy = false;
+      await refreshUnifiedCameraCapabilities();
+      if (switchedOk && !camUsingUltraWideLens && postZoom > 1.01) {
+        applyCamZoomLevel(postZoom, true);
+      } else if (switchedOk) {
+        const toastMsg = camUsingUltraWideLens
+          ? `0.5x ${t().camUltraWideTag}`
+          : (isLensCycle && camBackLensList.length >= 2 ? `${t().camLensBtn} ${(camActiveBackLensIdx >= 0 ? camActiveBackLensIdx : 0) + 1}/${camBackLensList.length}` : `${camZoomLevel.toFixed(1)}x`);
+        showCamZoomToast(toastMsg);
+      }
+      if (videoRecStream && isFaceFilterActive("cam") && (!camFilterRunning || !camFilterRaf)) {
+        startCamFilterLoop();
+      }
+    }
+    return switchedOk;
+  }
+
+  async function selectCamZoomPreset(presetVal) {
+    if (!videoRecStream || videoRecBusy) return;
+    const nativeUltra = camHwZoomSupported && camHwZoomMin < 0.95;
+
+    if (presetVal < 0.95) {
+      if (nativeUltra) {
+        applyCamZoomLevel(camHwZoomMin, true);
+      } else if (camUltraWideDeviceId && videoRecFacing === "environment" && !videoRecActive) {
+        if (!camUsingUltraWideLens) {
+          await switchUnifiedCameraDevice(camUltraWideDeviceId, true, 1);
+        } else {
+          applyCamZoomLevel(1, true);
+        }
+      }
+      return;
+    }
+
+    if (camUsingUltraWideLens && !videoRecActive) {
+      await switchUnifiedCameraDevice(camMainBackDeviceId || "", false, presetVal);
+      return;
+    }
+    applyCamZoomLevel(presetVal, true);
+  }
+
+  async function cycleBackCameraLens() {
+    if (videoRecActive || videoRecBusy || videoRecFacing !== "environment") return;
+    const snapshot = camBackLensList.slice();
+    if (snapshot.length < 2) return;
+    const total = snapshot.length;
+    const startIdx = (camActiveBackLensIdx >= 0 && camActiveBackLensIdx < total) ? camActiveBackLensIdx : 0;
+    const currentId = snapshot[startIdx] ? snapshot[startIdx].deviceId : "";
+    for (let step = 1; step < total; step++) {
+      const nextIdx = (startIdx + step) % total;
+      const cand = snapshot[nextIdx];
+      if (!cand || !cand.deviceId || cand.deviceId === currentId || camFailedDeviceIds.has(cand.deviceId)) continue;
+      const ok = await switchUnifiedCameraDevice(cand.deviceId, Boolean(cand.isUltraWide), 1, true);
+      if (ok) return;
+    }
+  }
+
+  function startCamZoomRecLoop() {
+    stopCamZoomRecLoop();
+    const vw = videoRecPreview ? (videoRecPreview.videoWidth || 0) : 0;
+    const vh = videoRecPreview ? (videoRecPreview.videoHeight || 0) : 0;
+    if (vw < 2 || vh < 2) return null;
+
+    if (!camZoomRecCanvas) camZoomRecCanvas = document.createElement("canvas");
+    camZoomRecCanvas.width = vw;
+    camZoomRecCanvas.height = vh;
+    const zctx = camZoomRecCanvas.getContext("2d");
+
+    const drawCropFrame = () => {
+      if (!videoRecPreview || videoRecPreview.readyState < 2 || videoRecPreview.ended) return;
+      const curW = videoRecPreview.videoWidth || vw;
+      const curH = videoRecPreview.videoHeight || vh;
+      if (camZoomRecCanvas.width !== curW || camZoomRecCanvas.height !== curH) {
+        camZoomRecCanvas.width = curW;
+        camZoomRecCanvas.height = curH;
+      }
+      const dz = Math.max(1, camDigitalZoom || 1);
+      if (dz > 1.001) {
+        const sw = curW / dz;
+        const sh = curH / dz;
+        const sx = (curW - sw) * 0.5;
+        const sy = (curH - sh) * 0.5;
+        zctx.drawImage(videoRecPreview, sx, sy, sw, sh, 0, 0, curW, curH);
+      } else {
+        zctx.drawImage(videoRecPreview, 0, 0, curW, curH);
+      }
+    };
+
+    drawCropFrame();
+    camZoomRecRunning = true;
+    const tick = () => {
+      if (!camZoomRecRunning || !videoRecStream) {
+        camZoomRecRaf = null;
+        return;
+      }
+      drawCropFrame();
+      camZoomRecRaf = requestAnimationFrame(tick);
+    };
+    camZoomRecRaf = requestAnimationFrame(tick);
+
+    try {
+      camZoomRecStream = camZoomRecCanvas.captureStream(24);
+      return camZoomRecStream;
+    } catch {
+      stopCamZoomRecLoop();
+      return null;
+    }
+  }
+
+  function stopCamZoomRecLoop() {
+    camZoomRecRunning = false;
+    if (camZoomRecRaf) {
+      cancelAnimationFrame(camZoomRecRaf);
+      camZoomRecRaf = null;
+    }
+    if (camZoomRecStream) {
+      camZoomRecStream.getTracks().forEach(tr => { try { tr.stop(); } catch {} });
+      camZoomRecStream = null;
+    }
+  }
+
+  // 통합 카메라 뷰파인더 두 손가락 핀치 투 줌
+  if (videoRecModal) {
+    videoRecModal.addEventListener("touchstart", (e) => {
+      if (videoRecModal.classList.contains("hidden") || videoRecBusy || !videoRecStream) return;
+      if (e.target && e.target.closest && e.target.closest(".video-rec-top, .video-rec-bottom")) return;
+      if (e.touches.length === 2) {
+        camPinchStartDist = getTouchDist(e.touches[0], e.touches[1]);
+        camPinchStartZoom = camZoomLevel;
+      }
+    }, { passive: true });
+
+    videoRecModal.addEventListener("touchmove", (e) => {
+      if (camPinchStartDist <= 0 || e.touches.length !== 2) return;
+      if (videoRecModal.classList.contains("hidden") || videoRecBusy || !videoRecStream) return;
+      e.preventDefault();
+      const dist = getTouchDist(e.touches[0], e.touches[1]);
+      if (dist > 0) {
+        const nextZoom = camPinchStartZoom * (dist / camPinchStartDist);
+        applyCamZoomLevel(nextZoom, true);
+      }
+    }, { passive: false });
+
+    const endCamPinch = (e) => {
+      if (!e.touches || e.touches.length < 2) {
+        camPinchStartDist = 0;
+      }
+    };
+    videoRecModal.addEventListener("touchend", endCamPinch, { passive: true });
+    videoRecModal.addEventListener("touchcancel", endCamPinch, { passive: true });
+  }
+
   function updateUnifiedCameraControlsLock(locked) {
     if (videoRecFlipBtn) videoRecFlipBtn.disabled = locked;
     if (camModePhotoBtn) camModePhotoBtn.disabled = locked;
     if (camModeVideoBtn) camModeVideoBtn.disabled = locked;
     const fBtn = document.getElementById("camFilterToggleBtn");
     if (fBtn) fBtn.disabled = locked;
+    updateCamZoomControlsUI();
   }
 
   function setCameraModalMode(mode) {
@@ -10965,21 +11592,36 @@ Quy tắc:
   }
 
   async function openUnifiedCameraModal() {
-    closePhotoMenu(false);
+    photoMenu.classList.add("hidden");
+    if (isProcessing || videoRecBusy) {
+      releaseModalHistoryIfNoneOpen();
+      return;
+    }
     if (callState !== "idle") {
+      releaseModalHistoryIfNoneOpen();
       alert(t().callPartnerOffline);
       return;
     }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      releaseModalHistoryIfNoneOpen();
       photoCameraInput.value = "";
       photoCameraInput.click();
       return;
     }
 
     stopCurrentAudio();
+    stopCamZoomRecLoop();
     videoRecActive = false;
     videoRecDiscard = false;
-    videoRecBusy = false;
+    videoRecBusy = true;
+    camZoomLevel = 1;
+    camDigitalZoom = 1;
+    camUsingUltraWideLens = false;
+    camActiveBackLensIdx = -1;
+    camMainBackDeviceId = "";
+    camUltraWideDeviceId = "";
+    camBackLensList = [];
+    camFailedDeviceIds = new Set();
     faceFilterStates.cam.beauty = false;
     faceFilterStates.cam.sticker = "none";
     faceFilterStates.cam.trayOpen = false;
@@ -10992,11 +11634,14 @@ Quy tắc:
       videoRecStream = await acquireUnifiedCameraStream(videoRecFacing);
       videoRecPreview.srcObject = videoRecStream;
       try { await videoRecPreview.play(); } catch {}
-      videoRecPreview.style.transform = videoRecFacing === "user" ? "scaleX(-1)" : "none";
-      if (camFilterCanvas) camFilterCanvas.style.transform = videoRecFacing === "user" ? "scaleX(-1)" : "none";
+      applyUnifiedCameraPreviewTransform();
       videoRecModal.classList.remove("hidden");
       ensureModalHistory();
+      videoRecBusy = false;
+      await refreshUnifiedCameraCapabilities();
     } catch {
+      videoRecBusy = false;
+      releaseModalHistoryIfNoneOpen();
       photoCameraInput.value = "";
       photoCameraInput.click();
     }
@@ -11007,6 +11652,9 @@ Quy tắc:
     videoRecBusy = true;
     const prevFacing = videoRecFacing;
     videoRecFacing = videoRecFacing === "environment" ? "user" : "environment";
+    camUsingUltraWideLens = false;
+    camZoomLevel = 1;
+    camDigitalZoom = 1;
     camFilterCanvasHasFrame = false;
     camFilterSmoothLm = null;
     camFilterBlend = null;
@@ -11027,19 +11675,18 @@ Quy tắc:
       videoRecStream = await acquireUnifiedCameraStream(videoRecFacing);
       videoRecPreview.srcObject = videoRecStream;
       try { await videoRecPreview.play(); } catch {}
-      videoRecPreview.style.transform = videoRecFacing === "user" ? "scaleX(-1)" : "none";
-      if (camFilterCanvas) camFilterCanvas.style.transform = videoRecFacing === "user" ? "scaleX(-1)" : "none";
+      applyUnifiedCameraPreviewTransform();
     } catch {
       videoRecFacing = prevFacing;
       try {
         videoRecStream = await acquireUnifiedCameraStream(videoRecFacing);
         videoRecPreview.srcObject = videoRecStream;
         try { await videoRecPreview.play(); } catch {}
-        videoRecPreview.style.transform = videoRecFacing === "user" ? "scaleX(-1)" : "none";
-        if (camFilterCanvas) camFilterCanvas.style.transform = videoRecFacing === "user" ? "scaleX(-1)" : "none";
+        applyUnifiedCameraPreviewTransform();
       } catch {}
     } finally {
       videoRecBusy = false;
+      await refreshUnifiedCameraCapabilities();
       if (videoRecStream && isFaceFilterActive("cam") && (!camFilterRunning || !camFilterRaf)) {
         startCamFilterLoop();
       }
@@ -11077,7 +11724,15 @@ Quy tắc:
         ctx.translate(w, 0);
         ctx.scale(-1, 1);
       }
-      ctx.drawImage(srcEl, 0, 0, w, h);
+      if (!useFiltered && camDigitalZoom > 1.001) {
+        const sw = vw / camDigitalZoom;
+        const sh = vh / camDigitalZoom;
+        const sx = (vw - sw) * 0.5;
+        const sy = (vh - sh) * 0.5;
+        ctx.drawImage(srcEl, sx, sy, sw, sh, 0, 0, w, h);
+      } else {
+        ctx.drawImage(srcEl, 0, 0, w, h);
+      }
       const capturedUrl = offCanvas.toDataURL("image/jpeg", 0.90);
       const img = await loadImageElement(capturedUrl);
 
@@ -11130,6 +11785,8 @@ Quy tắc:
         camRecCanvasStream.getTracks().forEach(tr => { try { tr.stop(); } catch {} });
         camRecCanvasStream = null;
       }
+      stopCamZoomRecLoop();
+
       if (camFilterRunning && camFilterCanvas) {
         if (!camFilterCanvasHasFrame) {
           if (renderFilteredVideoFrame(
@@ -11139,7 +11796,8 @@ Quy tắc:
             camFilterSmoothLm,
             camFilterBlend,
             faceFilterStates.cam.beauty,
-            faceFilterStates.cam.sticker
+            faceFilterStates.cam.sticker,
+            camDigitalZoom
           )) {
             camFilterCanvasHasFrame = true;
           }
@@ -11153,6 +11811,12 @@ Quy tắc:
         } catch {
           camRecCanvasStream = null;
           recordTargetStream = videoRecStream;
+        }
+      } else if (!camHwZoomSupported || camDigitalZoom > 1.01) {
+        const zStream = startCamZoomRecLoop();
+        if (zStream) {
+          const combinedTracks = [...zStream.getVideoTracks(), ...videoRecStream.getAudioTracks()];
+          recordTargetStream = new MediaStream(combinedTracks);
         }
       }
 
@@ -11219,10 +11883,17 @@ Quy tắc:
     videoRecActive = false;
     videoRecBusy = false;
     stopCamFilterLoop();
+    stopCamZoomRecLoop();
     if (camRecCanvasStream) {
       camRecCanvasStream.getTracks().forEach(tr => { try { tr.stop(); } catch {} });
       camRecCanvasStream = null;
     }
+    camZoomLevel = 1;
+    camDigitalZoom = 1;
+    camUsingUltraWideLens = false;
+    camPinchStartDist = 0;
+    if (camZoomToast) camZoomToast.classList.remove("visible");
+    if (camZoomToastTimer) { clearTimeout(camZoomToastTimer); camZoomToastTimer = null; }
     faceFilterStates.cam.beauty = false;
     faceFilterStates.cam.sticker = "none";
     faceFilterStates.cam.trayOpen = false;
@@ -16136,9 +16807,13 @@ ${getHonorificRule(myRole)}
   let mediaGalleryTab = "all";
 
   function openMediaGalleryModal() {
+    photoMenu.classList.add("hidden");
     settingsMenu.classList.add("hidden");
     const modal = document.getElementById("mediaGalleryModal");
-    if (!modal) return;
+    if (!modal) {
+      releaseModalHistoryIfNoneOpen();
+      return;
+    }
     mediaGalleryTab = "all";
     renderMediaGallery();
     modal.classList.remove("hidden");
@@ -16219,11 +16894,7 @@ ${getHonorificRule(myRole)}
         cell.appendChild(img);
         cell.appendChild(dateBadge);
 
-        cell.onclick = () => {
-          if (photoCache[m.ts]) {
-            openPhotoModal(m.ts);
-          }
-        };
+        cell.onclick = () => openPhotoModal(m.ts);
         loadPhotoIntoImg(m.ts, img, placeholder, false);
       } else if (m.hasVideo) {
         if (m.videoThumb) {
