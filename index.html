@@ -2422,7 +2422,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v131</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v132</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2617,7 +2617,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 131;
+  const APP_VERSION = 132;
   const MAX_BATCH_MEDIA_FILES = 20;
   const DEFAULT_PUSH_RELAY_URL = "https://push-relay.chura8484.workers.dev";
   const R2_MEDIA_AUTH = "anhem_r2_v110";
@@ -8651,6 +8651,8 @@ Quy tắc:
     anim.snowBlobs = blobs;
     anim.snowBakeDirty = true;
     anim.snowBakedPile = -1;
+    anim.snowCrownRatio = 0.26;
+    anim.snowCrownProbeAt = 0;
   }
 
   function createArAnimState() {
@@ -8694,6 +8696,11 @@ Quy tắc:
       snowShakeReversals: 0,
       snowShakeEnergy: 0,
       lastShakeBurstAt: 0,
+      snowCrownRatio: 0.26,
+      snowCrownProbeAt: 0,
+      skinRefY: null,
+      skinRefCb: null,
+      skinRefCr: null,
       envLight: { lum: 165, r: 210, g: 185, b: 170 }
     };
     rollRandomSnowCycle(st);
@@ -8734,7 +8741,9 @@ Quy tắc:
   let arSmoothStep2Canvas = null;
   let arSkinTempCanvas = null;
   let arEnvSampleCanvas = null;
+  let arHairProbeCanvas = null;
   let arStickerTintCanvas = null;
+  let arCanvasBlurSupported = null;
   const arLitSnowSprites = [];
   let arLitSnowLastKey = "";
   let arLitSnowLastAt = 0;
@@ -8975,7 +8984,114 @@ Quy tắc:
     ctx.fill();
   }
 
-  function applyFaceOnlySkinBeauty(outCtx, srcVideo, lm, w, h, eyeDist, smoothStr, toneStr = 0.5, vitalityStr = 0.45) {
+  function supportsCanvasBlurFilter() {
+    if (arCanvasBlurSupported !== null) return arCanvasBlurSupported;
+    try {
+      const c = document.createElement("canvas");
+      c.width = 16;
+      c.height = 16;
+      const g = c.getContext("2d");
+      if (!g || typeof g.filter !== "string") {
+        arCanvasBlurSupported = false;
+        return false;
+      }
+      g.filter = "blur(2px)";
+      g.fillStyle = "#ffffff";
+      g.fillRect(6, 6, 4, 4);
+      const px = g.getImageData(4, 7, 1, 1).data;
+      arCanvasBlurSupported = px[3] > 0;
+    } catch {
+      arCanvasBlurSupported = false;
+    }
+    return arCanvasBlurSupported;
+  }
+
+  // ctx.filter 미지원 구형 브라우저용 고속 분리형(H+V) 박스 블러 (앨리어싱·지글거림 제거)
+  function separableBoxBlurRgba(data, w, h, radius) {
+    const r = Math.max(1, Math.min(6, Math.round(radius)));
+    const len = w * h;
+    const tmp = new Uint8ClampedArray(len * 4);
+    const inv = 1 / (r * 2 + 1);
+
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      let sr = 0, sg = 0, sb = 0;
+      for (let k = -r; k <= r; k++) {
+        const cx = k < 0 ? 0 : (k >= w ? w - 1 : k);
+        const idx = (row + cx) * 4;
+        sr += data[idx];
+        sg += data[idx + 1];
+        sb += data[idx + 2];
+      }
+      for (let x = 0; x < w; x++) {
+        const outIdx = (row + x) * 4;
+        tmp[outIdx] = (sr * inv) | 0;
+        tmp[outIdx + 1] = (sg * inv) | 0;
+        tmp[outIdx + 2] = (sb * inv) | 0;
+        tmp[outIdx + 3] = 255;
+
+        const addX = x + r + 1 < w ? x + r + 1 : w - 1;
+        const subX = x - r > 0 ? x - r : 0;
+        const aIdx = (row + addX) * 4;
+        const sIdx = (row + subX) * 4;
+        sr += data[aIdx] - data[sIdx];
+        sg += data[aIdx + 1] - data[sIdx + 1];
+        sb += data[aIdx + 2] - data[sIdx + 2];
+      }
+    }
+
+    for (let x = 0; x < w; x++) {
+      let sr = 0, sg = 0, sb = 0;
+      for (let k = -r; k <= r; k++) {
+        const cy = k < 0 ? 0 : (k >= h ? h - 1 : k);
+        const idx = (cy * w + x) * 4;
+        sr += tmp[idx];
+        sg += tmp[idx + 1];
+        sb += tmp[idx + 2];
+      }
+      for (let y = 0; y < h; y++) {
+        const outIdx = (y * w + x) * 4;
+        data[outIdx] = (sr * inv) | 0;
+        data[outIdx + 1] = (sg * inv) | 0;
+        data[outIdx + 2] = (sb * inv) | 0;
+        data[outIdx + 3] = 255;
+
+        const addY = y + r + 1 < h ? y + r + 1 : h - 1;
+        const subY = y - r > 0 ? y - r : 0;
+        const aIdx = (addY * w + x) * 4;
+        const sIdx = (subY * w + x) * 4;
+        sr += tmp[aIdx] - tmp[sIdx];
+        sg += tmp[aIdx + 1] - tmp[sIdx + 1];
+        sb += tmp[aIdx + 2] - tmp[sIdx + 2];
+      }
+    }
+  }
+
+  // 마스크 알파 경계 3x3 스무딩 (저해상도 마스크 확대 시 계단/경계 떨림 제거)
+  function smoothMaskAlpha3x3(mData, mw, mh) {
+    const tmpA = new Uint8Array(mw * mh);
+    for (let y = 0; y < mh; y++) {
+      const y0 = y > 0 ? y - 1 : 0;
+      const y2 = y + 1 < mh ? y + 1 : mh - 1;
+      const r0 = y0 * mw;
+      const r1 = y * mw;
+      const r2 = y2 * mw;
+      for (let x = 0; x < mw; x++) {
+        const x0 = x > 0 ? x - 1 : 0;
+        const x2 = x + 1 < mw ? x + 1 : mw - 1;
+        const sum =
+          mData[(r0 + x0) * 4 + 3] + mData[(r0 + x) * 4 + 3] * 2 + mData[(r0 + x2) * 4 + 3] +
+          mData[(r1 + x0) * 4 + 3] * 2 + mData[(r1 + x) * 4 + 3] * 4 + mData[(r1 + x2) * 4 + 3] * 2 +
+          mData[(r2 + x0) * 4 + 3] + mData[(r2 + x) * 4 + 3] * 2 + mData[(r2 + x2) * 4 + 3];
+        tmpA[r1 + x] = (sum + 8) >> 4;
+      }
+    }
+    for (let i = 0; i < tmpA.length; i++) {
+      mData[i * 4 + 3] = tmpA[i];
+    }
+  }
+
+  function applyFaceOnlySkinBeauty(outCtx, srcVideo, lm, w, h, eyeDist, smoothStr, toneStr = 0.5, vitalityStr = 0.45, anim = null) {
     const smVal = Math.max(0, Math.min(1, Number(smoothStr) || 0));
     const tnVal = Math.max(0, Math.min(1, Number(toneStr) || 0));
     const vtVal = Math.max(0, Math.min(1, Number(vitalityStr) || 0));
@@ -8988,6 +9104,18 @@ Quy tắc:
       if (!arSmoothStep2Canvas) arSmoothStep2Canvas = document.createElement("canvas");
       if (!arSkinTempCanvas) arSkinTempCanvas = document.createElement("canvas");
 
+      // 1/2 단계적 피라미드 축소(안티앨리어싱): 원본을 한 번에 과도하게 줄이지 않아 지글거림 원천 차단
+      const p1w = Math.max(160, Math.round(w * 0.5));
+      const p1h = Math.max(120, Math.round(h * 0.5));
+      if (arSmoothStep1Canvas.width !== p1w || arSmoothStep1Canvas.height !== p1h) {
+        arSmoothStep1Canvas.width = p1w;
+        arSmoothStep1Canvas.height = p1h;
+      }
+      const st1 = arSmoothStep1Canvas.getContext("2d");
+      st1.imageSmoothingEnabled = true;
+      st1.imageSmoothingQuality = "high";
+      st1.drawImage(srcVideo, 0, 0, p1w, p1h);
+
       const mw = Math.max(96, Math.min(180, Math.round(w * 0.25)));
       const mh = Math.max(72, Math.min(180, Math.round(h * 0.25)));
       if (arMiniSrcCanvas.width !== mw || arMiniSrcCanvas.height !== mh) {
@@ -8998,7 +9126,10 @@ Quy tắc:
       }
 
       const msCtx = arMiniSrcCanvas.getContext("2d", { willReadFrequently: true });
-      msCtx.drawImage(srcVideo, 0, 0, mw, mh);
+      msCtx.imageSmoothingEnabled = true;
+      msCtx.imageSmoothingQuality = "high";
+      // 1/2 프리필터된 p1에서 마스크용 1/4 영상을 추출해 센서 노이즈에 의한 마스크 떨림 억제
+      msCtx.drawImage(arSmoothStep1Canvas, 0, 0, p1w, p1h, 0, 0, mw, mh);
       const srcImg = msCtx.getImageData(0, 0, mw, mh).data;
 
       let sumY = 0;
@@ -9023,9 +9154,28 @@ Quy tắc:
           }
         }
       }
-      const refY = sampleCnt > 0 ? (sumY / sampleCnt) : 155;
-      const refCb = sampleCnt > 0 ? (sumCb / sampleCnt) : 114;
-      const refCr = sampleCnt > 0 ? (sumCr / sampleCnt) : 146;
+      const rawRefY = sampleCnt > 0 ? (sumY / sampleCnt) : 155;
+      const rawRefCb = sampleCnt > 0 ? (sumCb / sampleCnt) : 114;
+      const rawRefCr = sampleCnt > 0 ? (sumCr / sampleCnt) : 146;
+
+      // 기준 피부색(YCbCr)을 EMA 스무딩해 프레임 간 조명·노이즈 미세 변화로 경계가 깜빡이지 않게 안정화
+      let refY = rawRefY;
+      let refCb = rawRefCb;
+      let refCr = rawRefCr;
+      if (anim) {
+        if (anim.skinRefY === null || !Number.isFinite(anim.skinRefY)) {
+          anim.skinRefY = rawRefY;
+          anim.skinRefCb = rawRefCb;
+          anim.skinRefCr = rawRefCr;
+        } else {
+          anim.skinRefY += (rawRefY - anim.skinRefY) * 0.20;
+          anim.skinRefCb += (rawRefCb - anim.skinRefCb) * 0.20;
+          anim.skinRefCr += (rawRefCr - anim.skinRefCr) * 0.20;
+        }
+        refY = anim.skinRefY;
+        refCb = anim.skinRefCb;
+        refCr = anim.skinRefCr;
+      }
 
       // 얼굴 + 앞머리 사이 이마 + 목/쇄골 마스크 생성 후, 눈·눈썹·입술은 넉넉히 제외해 자연스러움 보존
       const mmCtx = arMiniMaskCanvas.getContext("2d", { willReadFrequently: true });
@@ -9034,7 +9184,7 @@ Quy tắc:
       mmCtx.save();
       mmCtx.fillStyle = "#ffffff";
       mmCtx.shadowColor = "#ffffff";
-      mmCtx.shadowBlur = Math.max(2, Math.round(miniEyeDist * 0.15));
+      mmCtx.shadowBlur = Math.max(2, Math.round(miniEyeDist * 0.16));
       traceFaceWithForeheadAndNeck(mmCtx, lm, mw, mh);
       mmCtx.restore();
 
@@ -9042,7 +9192,7 @@ Quy tắc:
       mmCtx.globalCompositeOperation = "destination-out";
       mmCtx.fillStyle = "#000000";
       mmCtx.shadowColor = "#000000";
-      mmCtx.shadowBlur = Math.max(2, Math.round(miniEyeDist * 0.11));
+      mmCtx.shadowBlur = Math.max(2, Math.round(miniEyeDist * 0.12));
       traceLandmarkPoly(mmCtx, lm, FACE_LEFT_EYE_IDX, mw, mh, 1.55);
       mmCtx.fill();
       traceLandmarkPoly(mmCtx, lm, FACE_RIGHT_EYE_IDX, mw, mh, 1.55);
@@ -9116,6 +9266,7 @@ Quy tắc:
           mData[idx + 3] = Math.round(baseA * skinProb * zoneFade);
         }
       }
+      smoothMaskAlpha3x3(mData, mw, mh);
       mmCtx.putImageData(maskImgData, 0, 0);
 
       if (arSkinTempCanvas.width !== w || arSkinTempCanvas.height !== h) {
@@ -9124,30 +9275,42 @@ Quy tắc:
       }
       const tCtx = arSkinTempCanvas.getContext("2d");
 
-      // 1단계: 피부결 보정 (피부톤과 독립적으로 합성해 서로 지워지지 않음)
+      // 1단계: 피부결 보정 (고정 1/4 해상도 가우시안/분리형 블러로 강도를 높여도 지글거림 없이 매끄럽게 처리)
       if (smVal > 0.01) {
-        const s1w = Math.max(64, Math.round(w * (0.24 - smVal * 0.09)));
-        const s1h = Math.max(48, Math.round(h * (0.24 - smVal * 0.09)));
-        const s2w = Math.max(128, Math.round(w * 0.42));
-        const s2h = Math.max(96, Math.round(h * 0.42));
-        if (arSmoothStep1Canvas.width !== s1w || arSmoothStep1Canvas.height !== s1h) {
-          arSmoothStep1Canvas.width = s1w;
-          arSmoothStep1Canvas.height = s1h;
-        }
-        if (arSmoothStep2Canvas.width !== s2w || arSmoothStep2Canvas.height !== s2h) {
-          arSmoothStep2Canvas.width = s2w;
-          arSmoothStep2Canvas.height = s2h;
+        const p2w = Math.max(112, Math.round(p1w * 0.5));
+        const p2h = Math.max(84, Math.round(p1h * 0.5));
+        if (arSmoothStep2Canvas.width !== p2w || arSmoothStep2Canvas.height !== p2h) {
+          arSmoothStep2Canvas.width = p2w;
+          arSmoothStep2Canvas.height = p2h;
         }
 
-        const st1 = arSmoothStep1Canvas.getContext("2d");
-        st1.imageSmoothingEnabled = true;
-        st1.imageSmoothingQuality = "high";
-        st1.drawImage(srcVideo, 0, 0, s1w, s1h);
-
-        const st2 = arSmoothStep2Canvas.getContext("2d");
+        const useGpuBlur = supportsCanvasBlurFilter();
+        const st2 = useGpuBlur
+          ? arSmoothStep2Canvas.getContext("2d")
+          : arSmoothStep2Canvas.getContext("2d", { willReadFrequently: true });
         st2.imageSmoothingEnabled = true;
         st2.imageSmoothingQuality = "high";
-        st2.drawImage(arSmoothStep1Canvas, 0, 0, s1w, s1h, 0, 0, s2w, s2h);
+        const eyeDistP2 = eyeDist * (p2w / w);
+        const faceScaleFactor = Math.max(0.75, Math.min(1.45, eyeDistP2 / 36));
+
+        if (useGpuBlur) {
+          const blurPx = Math.max(0.8, Math.min(4.6, (0.65 + smVal * 2.45) * faceScaleFactor));
+          // 먼저 비블러 배경을 깔아 프레임 외곽 검정 테두리(투명 번짐)를 원천 차단
+          st2.filter = "none";
+          st2.drawImage(arSmoothStep1Canvas, 0, 0, p1w, p1h, 0, 0, p2w, p2h);
+          st2.filter = `blur(${blurPx.toFixed(2)}px)`;
+          st2.drawImage(arSmoothStep1Canvas, 0, 0, p1w, p1h, 0, 0, p2w, p2h);
+          st2.filter = "none";
+        } else {
+          st2.drawImage(arSmoothStep1Canvas, 0, 0, p1w, p1h, 0, 0, p2w, p2h);
+          const p2Img = st2.getImageData(0, 0, p2w, p2h);
+          const boxRad = Math.max(1, Math.min(5, Math.round((0.8 + smVal * 2.8) * faceScaleFactor)));
+          separableBoxBlurRgba(p2Img.data, p2w, p2h, boxRad);
+          if (smVal > 0.45) {
+            separableBoxBlurRgba(p2Img.data, p2w, p2h, Math.max(1, Math.round(boxRad * 0.7)));
+          }
+          st2.putImageData(p2Img, 0, 0);
+        }
 
         tCtx.clearRect(0, 0, w, h);
         tCtx.save();
@@ -9156,11 +9319,11 @@ Quy tắc:
         tCtx.imageSmoothingQuality = "high";
         tCtx.drawImage(arMiniMaskCanvas, 0, 0, mw, mh, 0, 0, w, h);
         tCtx.globalCompositeOperation = "source-in";
-        tCtx.drawImage(arSmoothStep2Canvas, 0, 0, s2w, s2h, 0, 0, w, h);
+        tCtx.drawImage(arSmoothStep2Canvas, 0, 0, p2w, p2h, 0, 0, w, h);
         tCtx.restore();
 
         outCtx.save();
-        outCtx.globalAlpha = Math.min(0.84, 0.20 + smVal * 0.64);
+        outCtx.globalAlpha = Math.min(0.78, 0.16 + smVal * 0.62);
         outCtx.drawImage(arSkinTempCanvas, 0, 0);
         outCtx.restore();
       }
@@ -9790,7 +9953,105 @@ Quy tắc:
     return c;
   }
 
-  function drawHeavySnowfallAndHeadPile(ctx, anim, lm, w, h, dt, now, nowSec) {
+  function updateSnowHairCrownEstimate(anim, srcVideo, lm, w, h, now) {
+    if (!anim || !srcVideo || srcVideo.readyState < 2 || !lm || lm.length < 468 || w < 32 || h < 32) return;
+    if (now - (anim.snowCrownProbeAt || 0) < 110) return;
+    anim.snowCrownProbeAt = now;
+
+    try {
+      if (!arHairProbeCanvas) arHairProbeCanvas = document.createElement("canvas");
+      const pw = 96;
+      const ph = Math.max(54, Math.min(128, Math.round(pw * (h / w))));
+      if (arHairProbeCanvas.width !== pw || arHairProbeCanvas.height !== ph) {
+        arHairProbeCanvas.width = pw;
+        arHairProbeCanvas.height = ph;
+      }
+      const pctx = arHairProbeCanvas.getContext("2d", { willReadFrequently: true });
+      pctx.drawImage(srcVideo, 0, 0, pw, ph);
+      const data = pctx.getImageData(0, 0, pw, ph).data;
+
+      const topH = { x: lm[10].x * pw, y: lm[10].y * ph };
+      const chin = { x: lm[152].x * pw, y: lm[152].y * ph };
+      const lFace = { x: lm[234].x * pw, y: lm[234].y * ph };
+      const rFace = { x: lm[454].x * pw, y: lm[454].y * ph };
+      const faceH = Math.hypot(topH.x - chin.x, topH.y - chin.y);
+      const faceW = Math.hypot(rFace.x - lFace.x, rFace.y - lFace.y);
+      if (faceH < 10 || faceW < 10) return;
+
+      const upX = (topH.x - chin.x) / faceH;
+      const upY = (topH.y - chin.y) / faceH;
+      const rightX = -upY;
+      const rightY = upX;
+
+      const sampleAt = (fx, fy) => {
+        const ix = Math.round(fx);
+        const iy = Math.round(fy);
+        if (ix < 1 || ix >= pw - 1 || iy < 1 || iy >= ph - 1) return null;
+        const idx = (iy * pw + ix) * 4;
+        return [data[idx], data[idx + 1], data[idx + 2]];
+      };
+      const colorDist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+      const rayOffsets = [-0.18, 0, 0.18];
+      const foundRatios = [];
+
+      for (let ri = 0; ri < rayOffsets.length; ri++) {
+        const bx = topH.x + rightX * (faceW * rayOffsets[ri]);
+        const by = topH.y + rightY * (faceW * rayOffsets[ri]);
+
+        // 1) 이마 바로 위 머리카락 기준색 (0.07 ~ 0.15 * faceH)
+        let hr = 0, hg = 0, hb = 0, hCnt = 0;
+        for (let t = 0.07; t <= 0.15; t += 0.04) {
+          const px = sampleAt(bx + upX * (faceH * t), by + upY * (faceH * t));
+          if (px) { hr += px[0]; hg += px[1]; hb += px[2]; hCnt++; }
+        }
+        // 2) 머리 위쪽 배경 기준색 (0.50 ~ 0.66 * faceH)
+        let br = 0, bg = 0, bb = 0, bCnt = 0;
+        for (let t = 0.50; t <= 0.66; t += 0.05) {
+          const px = sampleAt(bx + upX * (faceH * t), by + upY * (faceH * t));
+          if (px) { br += px[0]; bg += px[1]; bb += px[2]; bCnt++; }
+        }
+        if (hCnt < 2 || bCnt < 2) continue;
+
+        const hairRef = [hr / hCnt, hg / hCnt, hb / hCnt];
+        const bgRef = [br / bCnt, bg / bCnt, bb / bCnt];
+        if (colorDist(hairRef, bgRef) < 28) continue;
+
+        // 3) 머리카락에서 배경으로 넘어가는 첫 연속 경계(2스텝 유지) 탐색
+        let bgStreak = 0;
+        let hitT = -1;
+        for (let t = 0.14; t <= 0.48; t += 0.02) {
+          const px = sampleAt(bx + upX * (faceH * t), by + upY * (faceH * t));
+          if (!px) break;
+          const dH = colorDist(px, hairRef);
+          const dB = colorDist(px, bgRef);
+          if (dB * 1.15 < dH) {
+            bgStreak++;
+            if (bgStreak >= 2) {
+              hitT = t - 0.03;
+              break;
+            }
+          } else {
+            bgStreak = 0;
+          }
+        }
+        if (hitT > 0) {
+          foundRatios.push(Math.max(0.18, Math.min(0.42, hitT)));
+        }
+      }
+
+      if (foundRatios.length > 0) {
+        foundRatios.sort((a, b) => a - b);
+        const targetRatio = foundRatios[Math.floor(foundRatios.length / 2)];
+        anim.snowCrownRatio += (targetRatio - (anim.snowCrownRatio || 0.26)) * 0.14;
+      } else {
+        // 배경과 머리색이 비슷하거나 프레임 상단에 걸린 경우 자연스러운 정수리 기본 높이(0.26)로 부드럽게 수렴
+        anim.snowCrownRatio += (0.26 - (anim.snowCrownRatio || 0.26)) * 0.05;
+      }
+    } catch {}
+  }
+
+  function drawHeavySnowfallAndHeadPile(ctx, anim, srcVideo, lm, w, h, dt, now, nowSec) {
     // 0. 주기적으로 변하는 바람결 & 눈발 강도 (적설 속도·바람 방향 자연 랜덤화)
     if (now >= anim.snowGustNextAt) {
       anim.snowGustRate = 0.60 + Math.random() * 0.85;
@@ -9799,7 +10060,7 @@ Quy tắc:
     }
     anim.snowWindX += (anim.snowWindTarget - anim.snowWindX) * Math.min(1, dt * 0.9);
 
-    // 1. 머리 위 실사 눈 쌓임 (목표 적설량·모양 랜덤 + 약 20초 지나야 변화 체감 + 고개 흔들면 즉각 털림)
+    // 1. 머리 위 실사 눈 쌓임 (머리카락 정수리 경계 추적 + 목표 적설량 랜덤 + 고개 흔들면 즉각 털림)
     if (lm && lm.length >= 468) {
       const le = { x: lm[33].x * w, y: lm[33].y * h };
       const re = { x: lm[263].x * w, y: lm[263].y * h };
@@ -9816,6 +10077,9 @@ Quy tắc:
       const yaw = Math.max(-0.85, Math.min(0.85, (noseTip.x - faceMidX) / (faceW * 0.35)));
       const upX = Math.sin(roll);
       const upY = -Math.cos(roll);
+
+      updateSnowHairCrownEstimate(anim, srcVideo, lm, w, h, now);
+      const crownRatio = Math.max(0.18, Math.min(0.42, Number(anim.snowCrownRatio) || 0.26));
 
       // 현실적인 강한 머리 흔들기 감지기: 단순 고개 돌림·끄덕임은 무시, 빠른 좌우 왕복(2회 이상 반전) 시에만 털림
       const lmChanged =
@@ -9878,8 +10142,8 @@ Quy tắc:
         if (now - anim.lastShakeBurstAt > 80) {
           anim.lastShakeBurstAt = now;
           const burstCnt = Math.min(10, Math.max(4, Math.round(anim.snowShakeEnergy * 4.5)));
-          const crownX = topHead.x + upX * (faceH * 0.11);
-          const crownY = topHead.y + upY * (faceH * 0.11);
+          const crownX = topHead.x + upX * (faceH * crownRatio);
+          const crownY = topHead.y + upY * (faceH * crownRatio);
           const throwDir = anim.lastShakeDir || (Math.random() < 0.5 ? -1 : 1);
           for (let b = 0; b < burstCnt; b++) {
             if (anim.particles.length >= 44) anim.particles.shift();
@@ -9915,19 +10179,19 @@ Quy tắc:
           if (bakedSnow) {
             const clampedP = Math.min(1.18, pile);
             const aspect = snowImg.naturalHeight / snowImg.naturalWidth;
-            const sw = faceW * 1.10 * (anim.snowWidthMul || 1.0);
-            // 눈이 쌓일수록 아랫선(헤어라인)은 고정된 채 위로 물리적인 두께가 점점 높아짐
+            const sw = faceW * 1.12 * (anim.snowWidthMul || 1.0);
+            // 눈이 쌓일수록 아랫선(머리카락 꼭대기)은 고정된 채 위로 물리적인 두께가 점점 높아짐
             const hScale = 0.66 + 0.42 * Math.pow(clampedP, 0.9);
             const sh = sw * aspect * hScale * (anim.snowHeightMul || 1.0);
-            const crownX = topHead.x + upX * (faceH * 0.085);
-            const crownY = topHead.y + upY * (faceH * 0.085);
+            const crownX = topHead.x + upX * (faceH * crownRatio);
+            const crownY = topHead.y + upY * (faceH * crownRatio);
             const biasX = (anim.snowOffsetX || 0) * faceW;
 
             ctx.save();
             ctx.globalAlpha = 0.96;
             ctx.translate(crownX + yaw * faceW * 0.05 + Math.cos(roll) * biasX, crownY + Math.sin(roll) * biasX);
             ctx.rotate(roll);
-            ctx.drawImage(bakedSnow, -sw * 0.50, -sh * 0.58, sw, sh);
+            ctx.drawImage(bakedSnow, -sw * 0.50, -sh * 0.44, sw, sh);
             ctx.restore();
           }
         }
@@ -9971,7 +10235,7 @@ Quy tắc:
     ctx.restore();
   }
 
-  function updateArParticlesAndExpressions(ctx, ctxName, lm, expr, stickerType, w, h) {
+  function updateArParticlesAndExpressions(ctx, ctxName, srcVideo, lm, expr, stickerType, w, h) {
     const anim = arAnimStates[ctxName];
     if (!anim) return;
     const now = performance.now();
@@ -9979,7 +10243,7 @@ Quy tắc:
     anim.lastFrameAt = now;
 
     if (stickerType === "snowfall") {
-      drawHeavySnowfallAndHeadPile(ctx, anim, lm, w, h, dt, now, now / 1000);
+      drawHeavySnowfallAndHeadPile(ctx, anim, srcVideo, lm, w, h, dt, now, now / 1000);
     }
 
     const spawnP = (x, y, vx, vy, kind, size, color, life = 1.2) => {
@@ -10543,7 +10807,7 @@ Quy tắc:
       const re = lm[263];
       const eyeDist = Math.hypot((re.x - le.x) * vw, (re.y - le.y) * vh);
       if (beautyOn) {
-        applyFaceOnlySkinBeauty(ctx, srcVideo, lm, vw, vh, eyeDist, beautySmoothPct / 100, beautyTonePct / 100, beautyVitalityPct / 100);
+        applyFaceOnlySkinBeauty(ctx, srcVideo, lm, vw, vh, eyeDist, beautySmoothPct / 100, beautyTonePct / 100, beautyVitalityPct / 100, arAnimStates[ctxName]);
       }
       if (stickerType && stickerType !== "none") {
         sampleFaceAmbientLight(srcVideo, lm, arAnimStates[ctxName]);
@@ -10551,7 +10815,7 @@ Quy tắc:
       }
     }
 
-    updateArParticlesAndExpressions(ctx, ctxName, lm, expr, stickerType, vw, vh);
+    updateArParticlesAndExpressions(ctx, ctxName, srcVideo, lm, expr, stickerType, vw, vh);
     ctx.restore();
     return true;
   }
@@ -10782,7 +11046,7 @@ Quy tắc:
           camFilterBlend,
           faceFilterStates.cam.beauty,
           faceFilterStates.cam.sticker,
-          camDigitalZoom
+          videoRecFacing === "environment" ? camDigitalZoom : 1
         )) {
           camFilterCanvasHasFrame = true;
         }
@@ -11038,6 +11302,11 @@ Quy tắc:
       arAnimStates.call.prevHeadY = null;
       arAnimStates.call.prevShakeX = null;
       arAnimStates.call.prevShakeAt = 0;
+      arAnimStates.call.snowCrownRatio = 0.26;
+      arAnimStates.call.snowCrownProbeAt = 0;
+      arAnimStates.call.skinRefY = null;
+      arAnimStates.call.skinRefCb = null;
+      arAnimStates.call.skinRefCr = null;
     }
     try { callFilterSrcVideo.pause(); } catch {}
     callFilterSrcVideo.srcObject = null;
@@ -11167,7 +11436,7 @@ Quy tắc:
 
   function applyUnifiedCameraPreviewTransform() {
     const mirror = videoRecFacing === "user" ? "scaleX(-1)" : "";
-    const scale = camDigitalZoom > 1.001 ? `scale(${camDigitalZoom.toFixed(3)})` : "";
+    const scale = (videoRecFacing === "environment" && camDigitalZoom > 1.001) ? `scale(${camDigitalZoom.toFixed(3)})` : "";
     const combined = [mirror, scale].filter(Boolean).join(" ") || "none";
     if (videoRecPreview) videoRecPreview.style.transform = combined;
     // camFilterCanvas는 renderFilteredVideoFrame 내부에서 디지털 줌을 이미 반영하므로 좌우반전만 적용
@@ -11377,6 +11646,13 @@ Quy tắc:
   }
 
   function applyCamZoomLevel(targetZoom, showToast = false) {
+    if (videoRecFacing !== "environment") {
+      camZoomLevel = 1;
+      camDigitalZoom = 1;
+      applyUnifiedCameraPreviewTransform();
+      updateCamZoomControlsUI();
+      return;
+    }
     const { minVal, maxVal } = getCamZoomSliderBounds();
     const clamped = Math.max(minVal, Math.min(maxVal, Math.round(Number(targetZoom || 1) * 10) / 10));
     camZoomLevel = clamped;
@@ -11495,7 +11771,7 @@ Quy tắc:
     camZoomQueuedHwVal = null;
 
     const track = videoRecStream ? videoRecStream.getVideoTracks()[0] : null;
-    if (track) {
+    if (videoRecFacing === "environment" && track) {
       try {
         const caps = typeof track.getCapabilities === "function" ? track.getCapabilities() : null;
         if (caps && caps.zoom && Number.isFinite(caps.zoom.min) && Number.isFinite(caps.zoom.max)) {
@@ -11546,7 +11822,7 @@ Quy tắc:
   }
 
   function selectCamZoomPreset(presetVal) {
-    if (!videoRecStream || videoRecBusy) return;
+    if (videoRecFacing !== "environment" || !videoRecStream || videoRecBusy) return;
     applyCamZoomLevel(presetVal, true);
   }
 
@@ -11614,10 +11890,10 @@ Quy tắc:
     }
   }
 
-  // 통합 카메라 뷰파인더 두 손가락 핀치 투 줌
+  // 통합 카메라 뷰파인더 두 손가락 핀치 투 줌 (후면 카메라 전용)
   if (videoRecModal) {
     videoRecModal.addEventListener("touchstart", (e) => {
-      if (videoRecModal.classList.contains("hidden") || videoRecBusy || !videoRecStream) return;
+      if (videoRecFacing !== "environment" || videoRecModal.classList.contains("hidden") || videoRecBusy || !videoRecStream) return;
       if (e.target && e.target.closest && e.target.closest(".video-rec-top, .video-rec-bottom")) return;
       if (e.touches.length === 2) {
         if (camDialOpen) closeCamZoomDial(false);
@@ -11627,7 +11903,7 @@ Quy tắc:
     }, { passive: true });
 
     videoRecModal.addEventListener("touchmove", (e) => {
-      if (camPinchStartDist <= 0 || e.touches.length !== 2) return;
+      if (videoRecFacing !== "environment" || camPinchStartDist <= 0 || e.touches.length !== 2) return;
       if (videoRecModal.classList.contains("hidden") || videoRecBusy || !videoRecStream) return;
       e.preventDefault();
       const dist = getTouchDist(e.touches[0], e.touches[1]);
@@ -11735,6 +12011,7 @@ Quy tắc:
     videoRecFacing = videoRecFacing === "environment" ? "user" : "environment";
     camZoomLevel = 1;
     camDigitalZoom = 1;
+    camPinchStartDist = 0;
     camFilterCanvasHasFrame = false;
     camFilterSmoothLm = null;
     camFilterBlend = null;
@@ -11744,6 +12021,11 @@ Quy tắc:
       arAnimStates.cam.prevHeadY = null;
       arAnimStates.cam.prevShakeX = null;
       arAnimStates.cam.prevShakeAt = 0;
+      arAnimStates.cam.snowCrownRatio = 0.26;
+      arAnimStates.cam.snowCrownProbeAt = 0;
+      arAnimStates.cam.skinRefY = null;
+      arAnimStates.cam.skinRefCb = null;
+      arAnimStates.cam.skinRefCr = null;
     }
     if (videoRecStream) {
       videoRecStream.getTracks().forEach(tr => tr.stop());
@@ -11804,7 +12086,7 @@ Quy tắc:
         ctx.translate(w, 0);
         ctx.scale(-1, 1);
       }
-      if (!useFiltered && camDigitalZoom > 1.001) {
+      if (!useFiltered && videoRecFacing === "environment" && camDigitalZoom > 1.001) {
         const sw = vw / camDigitalZoom;
         const sh = vh / camDigitalZoom;
         const sx = (vw - sw) * 0.5;
@@ -11877,7 +12159,7 @@ Quy tắc:
             camFilterBlend,
             faceFilterStates.cam.beauty,
             faceFilterStates.cam.sticker,
-            camDigitalZoom
+            videoRecFacing === "environment" ? camDigitalZoom : 1
           )) {
             camFilterCanvasHasFrame = true;
           }
@@ -11892,7 +12174,7 @@ Quy tắc:
           camRecCanvasStream = null;
           recordTargetStream = videoRecStream;
         }
-      } else if (!camHwZoomSupported || camDigitalZoom > 1.01) {
+      } else if (videoRecFacing === "environment" && (!camHwZoomSupported || camDigitalZoom > 1.01)) {
         const zStream = startCamZoomRecLoop();
         if (zStream) {
           const combinedTracks = [...zStream.getVideoTracks(), ...videoRecStream.getAudioTracks()];
@@ -12808,7 +13090,7 @@ Quy tắc:
     if (callActivePointers.has(e.pointerId)) {
       callActivePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     }
-    if (callPinchActive && callActivePointers.size === 2) {
+    if (callPinchActive && callActivePointers.size === 2 && currentFacingMode === "environment" && !isCamOff && callHwZoomSupported) {
       const dist = getCallActivePinchDist();
       if (callPinchStartDist > 10 && dist > 0) {
         const nextZoom = Math.max(callHwZoomMin, Math.min(callHwZoomMax, callPinchStartZoom * (dist / callPinchStartDist)));
