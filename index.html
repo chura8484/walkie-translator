@@ -2478,7 +2478,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v137</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v138</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2515,10 +2515,6 @@
       <input id="koHonorificInput" type="text" placeholder="예: em be, 애기야, 이름" />
       <button id="koHonorificSaveBtn" onclick="saveKoPartnerHonorific()">저장</button>
     </div>
-  </div>
-  <div id="koCldTestBox" class="ko-honorific-box hidden">
-    <input id="cldTestVideoInput" type="file" accept="video/*" class="hidden" onchange="handleDirectCloudinaryTestFile(this.files && this.files[0]); this.value='';" />
-    <button id="koCldTestBtn" class="setting-full-btn" onclick="triggerDirectCloudinaryTestPicker()">☁️ 변환 테스트 업로드</button>
   </div>
   <div id="settingLangRow" class="setting-row">
     <span id="settingLangLabel">언어</span>
@@ -2679,10 +2675,11 @@
 </footer>
 
 <script>
-  const APP_VERSION = 137;
+  const APP_VERSION = 138;
   const CLOUDINARY_CLOUD_NAME = "fcovkyoe";
   const CLOUDINARY_UPLOAD_PRESET = "anhem_video";
   const CLOUDINARY_MAX_BYTES = 100 * 1024 * 1024;
+  const VIDEO_MEMORY_STABILIZE_MAX = 50 * 1024 * 1024;
   const MAX_BATCH_MEDIA_FILES = 20;
   const DEFAULT_PUSH_RELAY_URL = "https://push-relay.chura8484.workers.dev";
   const R2_MEDIA_AUTH = "anhem_r2_v110";
@@ -2900,6 +2897,7 @@
       videoTooLargeLimit: "동영상은 최대 300MB까지 보낼 수 있습니다.",
       videoAiTooLarge: "18MB 이하의 동영상만 AI 요약을 지원합니다.",
       videoRetryMissing: "원본 파일이 만료되어 다시 선택해 주세요.",
+      videoReadFail: "동영상 파일을 읽을 수 없습니다. (빈 파일이거나 iCloud 다운로드가 끝나지 않았을 수 있습니다. 다시 선택해 주세요.)",
       videoFullscreen: "⛶ 전체화면",
       videoExitFullscreen: "⛶ 축소",
       videoRotate: "🔄 회전",
@@ -3074,6 +3072,7 @@
       videoTooLargeLimit: "Chỉ có thể gửi video tối đa 300MB.",
       videoAiTooLarge: "Chỉ hỗ trợ tóm tắt AI cho video dưới 18MB.",
       videoRetryMissing: "Không tìm thấy video gốc. Vui lòng chọn lại video.",
+      videoReadFail: "Không thể đọc tệp video (tệp trống hoặc chưa tải xong từ iCloud). Vui lòng thử chọn lại.",
       videoFullscreen: "⛶ Toàn màn hình",
       videoExitFullscreen: "⛶ Thu nhỏ",
       videoRotate: "🔄 Xoay",
@@ -3951,7 +3950,14 @@
         reject(new Error("video_paused_for_call"));
         return;
       }
-      const chunkTotal = Math.max(1, Number(bodyBlob && bodyBlob.size) || 1);
+      const rawByteLen = Number(
+        bodyBlob && (bodyBlob.byteLength !== undefined ? bodyBlob.byteLength : bodyBlob.size)
+      ) || 0;
+      if (rawByteLen <= 0) {
+        reject(new Error("empty_payload_0b"));
+        return;
+      }
+      const chunkTotal = rawByteLen;
       const startedAt = Date.now();
       let reportedBytes = 0;
       let hasReliableMidProgress = false;
@@ -4030,17 +4036,36 @@
     });
   }
 
+  async function stabilizeVideoBlobForUpload(fileOrBlob, fallbackMime = "video/mp4") {
+    if (!fileOrBlob) throw new Error("empty_video_file");
+    const cleanMime = String(fallbackMime || fileOrBlob.type || "video/mp4").split(";")[0].trim() || "video/mp4";
+    const rawSize = Number(fileOrBlob.size || 0);
+    if (rawSize <= 0) throw new Error("empty_video_0b");
+    if (rawSize <= VIDEO_MEMORY_STABILIZE_MAX) {
+      const buf = await fileOrBlob.arrayBuffer();
+      if (!buf || buf.byteLength <= 0) throw new Error("empty_video_read_0b");
+      return new Blob([buf], { type: cleanMime });
+    }
+    const probeBuf = await fileOrBlob.slice(0, Math.min(64, rawSize)).arrayBuffer();
+    if (!probeBuf || probeBuf.byteLength <= 0) throw new Error("empty_video_probe_0b");
+    return fileOrBlob;
+  }
+
   async function uploadBlobToR2Single(videoKey, blob, contentType, onPct) {
     const url = getR2VideoUrl(videoKey);
-    const totalSize = Math.max(1, blob.size);
+    const buf = await blob.arrayBuffer();
+    if (!buf || buf.byteLength <= 0) throw new Error("empty_local_file_0b");
+    const payloadBytes = new Uint8Array(buf);
+    const totalSize = payloadBytes.byteLength;
     let lastPct = -1;
+    let lastErrMsg = "single_put_fail";
 
     for (let attempt = 0; attempt < 2; attempt++) {
       if (videoQueuePaused || callState !== "idle") throw new Error("video_paused_for_call");
       try {
         const res = await xhrPutBinary(
           url,
-          blob,
+          payloadBytes,
           {
             "X-Media-Auth": R2_MEDIA_AUTH,
             "Content-Type": contentType || "video/mp4"
@@ -4055,17 +4080,19 @@
           90000
         );
         if (res && res.ok !== false) return true;
+        lastErrMsg = "single_put_not_ok";
       } catch (err) {
         if (err && err.message === "video_paused_for_call") throw err;
+        lastErrMsg = (err && err.message) ? err.message : "single_put_err";
         if (attempt === 0) await sleepMs(1200);
       }
     }
-    return false;
+    throw new Error(lastErrMsg);
   }
 
   async function uploadBlobToR2Multipart(videoKey, blob, contentType, onPct) {
     const relay = getMediaRelayUrl();
-    const totalSize = Math.max(1, blob.size);
+    const totalSize = Math.max(1, Number(blob.size || 0));
     let uploadId = "";
 
     const abortRemoteMultipart = () => {
@@ -4103,14 +4130,18 @@
         const startByte = (partNumber - 1) * R2_PART_SIZE;
         const endByte = Math.min(totalSize, startByte + R2_PART_SIZE);
         const chunkBlob = blob.slice(startByte, endByte);
+        const partBuf = await chunkBlob.arrayBuffer();
+        if (!partBuf || partBuf.byteLength <= 0) throw new Error(`mp_part_${partNumber}_empty_0b`);
+        const partBytes = new Uint8Array(partBuf);
         const partUrl = `${relay}/media/mp/part/${videoKey}?uploadId=${encodeURIComponent(uploadId)}&partNumber=${partNumber}`;
 
         let partRes = null;
+        let partErrMsg = `mp_part_${partNumber}_failed`;
         for (let attempt = 0; attempt < 2; attempt++) {
           try {
             partRes = await xhrPutBinary(
               partUrl,
-              chunkBlob,
+              partBytes,
               { "X-Media-Auth": R2_MEDIA_AUTH },
               (loaded) => {
                 const overall = Math.min(totalSize, startByte + loaded);
@@ -4125,10 +4156,11 @@
             if (partRes && partRes.etag) break;
           } catch (err) {
             if (err && err.message === "video_paused_for_call") throw err;
+            partErrMsg = (err && err.message) ? `mp_p${partNumber}_${err.message}` : partErrMsg;
             if (attempt === 0) await sleepMs(1200);
           }
         }
-        if (!partRes || !partRes.etag) throw new Error(`mp_part_${partNumber}_failed`);
+        if (!partRes || !partRes.etag) throw new Error(partErrMsg);
         uploadedParts.push({ partNumber, etag: partRes.etag });
         const confirmedPct = Math.min(98, Math.max(1, Math.round((endByte / totalSize) * 100)));
         if (confirmedPct >= lastPct) {
@@ -4156,20 +4188,62 @@
     } catch (err) {
       activeVideoAbortCtrl = null;
       abortRemoteMultipart();
-      if (err && err.message === "video_paused_for_call") throw err;
-      return false;
+      throw err;
     }
   }
 
+  async function verifyR2UploadedVideo(videoKey, expectedBytes) {
+    const url = getR2VideoUrl(videoKey);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const headRes = await fetchWithTimeout(url, { method: "HEAD", cache: "no-store" }, 15000);
+        if (headRes.status === 404) return { ok: false, reason: "r2_verify_404" };
+        if (headRes.ok) {
+          const clRaw = headRes.headers.get("content-length");
+          if (clRaw !== null && clRaw !== "") {
+            const actualSize = Number(clRaw);
+            if (!Number.isFinite(actualSize) || actualSize <= 0) {
+              return { ok: false, reason: "r2_verify_0b" };
+            }
+            if (expectedBytes > 0 && actualSize < Math.floor(expectedBytes * 0.95)) {
+              return { ok: false, reason: `r2_verify_short_${actualSize}_of_${expectedBytes}` };
+            }
+            return { ok: true, actualSize };
+          }
+          const rangeRes = await fetchWithTimeout(url, {
+            method: "GET",
+            headers: { Range: "bytes=0-15" },
+            cache: "no-store"
+          }, 15000);
+          if (rangeRes.status === 416) return { ok: false, reason: "r2_verify_0b_416" };
+          if (rangeRes.ok) {
+            const arrBuf = await rangeRes.arrayBuffer();
+            if (!arrBuf || arrBuf.byteLength <= 0) return { ok: false, reason: "r2_verify_0b_range" };
+            return { ok: true, actualSize: expectedBytes };
+          }
+        }
+      } catch {}
+      if (attempt === 0) await sleepMs(450);
+    }
+    return { ok: true, actualSize: expectedBytes, unverified: true };
+  }
+
   async function uploadVideoToR2(ts, blob, mime, fileName, onPct) {
-    if (!roomPass || !ts || !blob) return null;
+    if (!roomPass || !ts || !blob) throw new Error("invalid_video_job");
+    if (!blob.size || blob.size <= 0) throw new Error("empty_video_0b");
     const cleanMime = String(mime || blob.type || "video/mp4").split(";")[0].trim() || "video/mp4";
     const videoKey = buildR2VideoKey(ts, cleanMime, fileName);
     const ok = blob.size > R2_MULTIPART_THRESHOLD
       ? await uploadBlobToR2Multipart(videoKey, blob, cleanMime, onPct)
       : await uploadBlobToR2Single(videoKey, blob, cleanMime, onPct);
-    if (!ok) return null;
-    return { videoKey, mime: cleanMime, size: blob.size };
+    if (!ok) throw new Error("upload_fail");
+
+    const verify = await verifyR2UploadedVideo(videoKey, blob.size);
+    if (!verify.ok) {
+      deleteR2VideoObject(videoKey);
+      throw new Error(verify.reason || "r2_verify_fail");
+    }
+    return { videoKey, mime: cleanMime, size: verify.actualSize || blob.size };
   }
 
   async function retryFailedVideoJob(msgTs) {
@@ -4259,7 +4333,7 @@
       if (err && err.message === "video_paused_for_call") {
         setVideoJobStatus(job.ts, { state: "paused", progress: 0 });
       } else {
-        await markVideoJobRetryableFail(job, "upload_fail");
+        await markVideoJobRetryableFail(job, (err && err.message) ? err.message : "upload_fail");
       }
     } finally {
       isProcessingVideoQueue = false;
@@ -4933,8 +5007,6 @@
     const khBox = document.getElementById("koHonorificBox");
     const khInp = document.getElementById("koHonorificInput");
     if (khBox) khBox.classList.toggle("hidden", myRole !== "ko");
-    const cldTestBox = document.getElementById("koCldTestBox");
-    if (cldTestBox) cldTestBox.classList.toggle("hidden", myRole !== "ko");
     if (khInp && document.activeElement !== khInp) khInp.value = koPartnerHonorific;
 
     if (inAppName) {
@@ -7454,10 +7526,11 @@ ${getHonorificRule(msgLang)}
           }
           try {
             triggerSilentAudioFocus();
-            const meta = await inspectVideoFileMeta(it.file);
+            const safeBlob = await stabilizeVideoBlobForUpload(it.file, it.file.type || "video/mp4");
+            const meta = await inspectVideoFileMeta(safeBlob);
             const displayDur = Math.max(1, Math.round(meta.duration));
             await enqueueVideoForSending(
-              it.file,
+              safeBlob,
               it.file.type || "video/mp4",
               displayDur,
               meta.thumbDataUrl,
@@ -7465,7 +7538,8 @@ ${getHonorificRule(msgLang)}
               { skipPush: true }
             );
             sentVideos++;
-          } catch {
+          } catch (vErr) {
+            logAppError("video_read", (vErr && vErr.message) ? vErr.message : "batch_video_read_fail");
             failedCount++;
           }
         }
@@ -12823,9 +12897,17 @@ Quy tắc:
       return;
     }
     triggerSilentAudioFocus();
-    const meta = await inspectVideoFileMeta(file);
+    let safeBlob = null;
+    try {
+      safeBlob = await stabilizeVideoBlobForUpload(file, file.type || "video/mp4");
+    } catch (err) {
+      logAppError("video_read", `${(err && err.message) || "read_fail"} (${file.type || "?"}, ${formatBytesHuman(file.size || 0)})`);
+      alert(t().videoReadFail);
+      return;
+    }
+    const meta = await inspectVideoFileMeta(safeBlob);
     const displayDur = Math.max(1, Math.round(meta.duration));
-    await enqueueVideoForSending(file, file.type || "video/mp4", displayDur, meta.thumbDataUrl, file.name || "");
+    await enqueueVideoForSending(safeBlob, file.type || "video/mp4", displayDur, meta.thumbDataUrl, file.name || "");
   }
 
   async function enqueueVideoForSending(fileOrBlob, mime, durationSec, preThumb, fileName = "", opts = {}) {
@@ -13094,29 +13176,35 @@ Quy tắc:
         const codeTxt = mErr ? (codeMap[mErr.code] || `코드 ${mErr.code}`) : "알 수 없음";
         let srvInfo = "";
         let srvOk = false;
+        let isEmptyServerFile = false;
         try {
-          const headRes = await fetch(streamUrl, { method: "HEAD" });
+          const headRes = await fetch(streamUrl, { method: "HEAD", cache: "no-store" });
           if (headRes.status === 404) {
             closeVideoModal(false);
             await markVideoFailedOrExpired(msg.ts);
             return;
           }
           srvOk = headRes.ok;
-          const cl = Number(headRes.headers.get("content-length") || 0);
+          const clRaw = headRes.headers.get("content-length");
+          const hasCl = (clRaw !== null && clRaw !== "" && Number.isFinite(Number(clRaw)));
+          const clNum = hasCl ? Number(clRaw) : -1;
           const ct = headRes.headers.get("content-type") || "";
-          srvInfo = `HTTP ${headRes.status}${ct ? ` · ${ct}` : ""}${cl ? ` · ${formatBytesHuman(cl)}` : ""}`;
+          isEmptyServerFile = (hasCl && clNum === 0);
+          srvInfo = `HTTP ${headRes.status}${ct ? ` · ${ct}` : ""}${hasCl ? ` · ${formatBytesHuman(clNum)}` : ""}`;
         } catch {
           srvInfo = "서버 응답 확인 불가";
         }
         const detail = `${codeTxt} · ${msg.videoMime || "unknown"} · ${formatBytesHuman(msg.videoSize || 0)} | ${srvInfo}`;
         logAppError("video_play", detail);
-        const canConvert = srvOk && (!msg.videoSize || msg.videoSize <= CLOUDINARY_MAX_BYTES);
-        setVideoModalOverlay(
-          myRole === "ko"
-            ? `⚠️ 이 브라우저에서 재생할 수 없는 동영상입니다.\n(${detail})\n\n${canConvert ? "아래 [변환하여 업로드]를 누르면 재생 가능한 MP4로 변환됩니다." : "상단 💾 저장 버튼으로 저장 후 갤러리에서 재생해 보세요."}`
-            : `⚠️ Trình duyệt không thể phát video này.\n(${detail})\n\n${canConvert ? "Bấm nút bên dưới để chuyển đổi sang MP4." : "Hãy bấm nút 💾 Lưu ở trên để xem."}`,
-          canConvert
-        );
+        const canConvert = srvOk && !isEmptyServerFile && (!msg.videoSize || msg.videoSize <= CLOUDINARY_MAX_BYTES);
+        const overlayMsg = isEmptyServerFile
+          ? (myRole === "ko"
+              ? `⚠️ 서버에 저장된 동영상 데이터가 비어 있습니다(0 B).\n(${detail})\n\n업로드 중 손상된 영상이므로 다시 전송해 주세요.`
+              : `⚠️ Dữ liệu video trên máy chủ bị trống (0 B).\n(${detail})\n\nVui lòng gửi lại video này.`)
+          : (myRole === "ko"
+              ? `⚠️ 이 브라우저에서 재생할 수 없는 동영상입니다.\n(${detail})\n\n${canConvert ? "아래 [변환하여 업로드]를 누르면 재생 가능한 MP4로 변환됩니다." : "상단 💾 저장 버튼으로 저장 후 갤러리에서 재생해 보세요."}`
+              : `⚠️ Trình duyệt không thể phát video này.\n(${detail})\n\n${canConvert ? "Bấm nút bên dưới để chuyển đổi sang MP4." : "Hãy bấm nút 💾 Lưu ở trên để xem."}`);
+        setVideoModalOverlay(overlayMsg, canConvert);
       };
 
       videoModalPlayer.src = streamUrl;
@@ -18425,110 +18513,6 @@ ${getHonorificRule(myRole)}
     if (!modal || modal.classList.contains("hidden")) return;
     modal.classList.add("hidden");
     if (!fromPopState) releaseModalHistoryIfNoneOpen();
-  }
-
-  function triggerDirectCloudinaryTestPicker() {
-    closeSettingsMenu(false);
-    if (!roomPass) {
-      alert("먼저 방에 입장해 주세요.");
-      return;
-    }
-    const inp = document.getElementById("cldTestVideoInput");
-    if (inp) {
-      inp.value = "";
-      inp.click();
-    }
-  }
-
-  async function handleDirectCloudinaryTestFile(file) {
-    if (!file || !roomPass) return;
-    if (file.size > CLOUDINARY_MAX_BYTES) {
-      const msg = `100MB 초과 파일 (${formatBytesHuman(file.size)})`;
-      logAppError("cld_test", msg);
-      alert(`⚠️ 변환 테스트 실패: ${msg}`);
-      return;
-    }
-
-    const btn = document.getElementById("koCldTestBtn");
-    const origLabel = btn ? btn.textContent : "☁️ 변환 테스트 업로드";
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = "⏳ 변환 테스트 중...";
-    }
-
-    const cldEndpoint = `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/video/upload`;
-    const msgTs = getNextMessageTs();
-    const fallbackMime = String(file.type || "video/mp4").split(";")[0].trim() || "video/mp4";
-
-    try {
-      const fd = new FormData();
-      fd.append("file", file, file.name || `test_${msgTs}.mp4`);
-      fd.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
-      fd.append("folder", "anhem_videos");
-
-      const res = await fetchWithTimeout(cldEndpoint, { method: "POST", body: fd }, 120000);
-      const rawText = await res.text().catch(() => "");
-      let json = {};
-      try { json = rawText ? JSON.parse(rawText) : {}; } catch {}
-      if (!res.ok || !json.secure_url) {
-        const errMsg = (json && json.error && json.error.message)
-          ? `${json.error.message} (HTTP ${res.status})`
-          : (rawText ? `${rawText.slice(0, 120)} (HTTP ${res.status})` : `HTTP ${res.status}`);
-        throw new Error(errMsg);
-      }
-
-      const rawSecureUrl = String(json.secure_url || "");
-      const convertedUrl = rawSecureUrl.replace(
-        "/video/upload/",
-        "/video/upload/f_mp4,vc_h264,ac_aac,q_auto/"
-      );
-      const thumbUrl = rawSecureUrl
-        .replace("/video/upload/", "/video/upload/so_1,f_jpg,w_480/")
-        .replace(/\.[^/.]+$/, ".jpg");
-      const durSec = Math.max(1, Math.round(Number(json.duration) || 1));
-
-      const newMsg = {
-        lang: myRole,
-        original: "",
-        translated: "",
-        hasAudio: false,
-        hasPhoto: false,
-        hasVideo: true,
-        videoReady: true,
-        videoExpired: false,
-        videoStorage: "cloudinary",
-        videoUrl: convertedUrl,
-        videoMime: "video/mp4",
-        videoSize: Number(json.bytes || file.size || 0),
-        videoDuration: durSec,
-        videoThumb: thumbUrl,
-        liked: false,
-        replyTo: replyTarget ? { ...replyTarget } : null,
-        ts: msgTs
-      };
-      clearReplyTarget();
-
-      const updatedMessages = buildUpdatedMessages(newMsg);
-      roomState.messages = updatedMessages;
-      lastRenderSig = "";
-      renderMessages(false);
-
-      const syncTs = Date.now();
-      loadedMsgSyncTs = syncTs;
-      await saveMessagesToDb(updatedMessages, syncTs, { upsertMsg: newMsg, throwOnFail: true });
-      await addVideoToAlbum(newMsg);
-      sendPushToPartner("video");
-      alert("✅ Cloudinary 변환 및 업로드 성공! 채팅방에 추가되었습니다.");
-    } catch (err) {
-      const detail = `${err && err.name ? err.name + ": " : ""}${(err && err.message) || String(err || "변환 실패")} (${file.name || "file"}, ${file.type || fallbackMime}, ${formatBytesHuman(file.size)})`;
-      logAppError("cld_test", detail);
-      alert(`⚠️ 변환 테스트 실패:\n${detail}`);
-    } finally {
-      if (btn) {
-        btn.disabled = false;
-        btn.textContent = origLabel;
-      }
-    }
   }
 
   function saveKoPartnerHonorific() {
