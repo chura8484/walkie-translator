@@ -1273,9 +1273,11 @@
       position: absolute;
       inset: 0;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
-      background: rgba(0, 0, 0, 0.78);
+      gap: 14px;
+      background: rgba(0, 0, 0, 0.82);
       color: #fff;
       font-size: 14px;
       font-weight: bold;
@@ -1284,6 +1286,21 @@
       white-space: pre-wrap;
       padding: 24px;
       z-index: 2;
+    }
+    #videoConvertBtn {
+      padding: 11px 20px;
+      border: none;
+      border-radius: 22px;
+      background: #0078ff;
+      color: #fff;
+      font-size: 14px;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(0, 120, 255, 0.45);
+    }
+    #videoConvertBtn:disabled {
+      opacity: 0.6;
+      cursor: wait;
     }
     #videoModal .video-modal-actions {
       position: fixed;
@@ -2277,7 +2294,10 @@
   <div id="videoModalCounter" class="media-modal-counter hidden"></div>
   <div id="videoModalStage">
     <video id="videoModalPlayer" playsinline webkit-playsinline controls></video>
-    <div id="videoModalLoading" class="hidden">⏳ 동영상 불러오는 중...</div>
+    <div id="videoModalLoading" class="hidden">
+      <div id="videoModalLoadingText">⏳ 동영상 불러오는 중...</div>
+      <button id="videoConvertBtn" class="hidden" onclick="convertCurrentVideoViaCloudinary()">🔄 변환하여 업로드</button>
+    </div>
   </div>
   <div class="photo-modal-actions video-modal-actions">
     <button id="videoAnalyzeBtn" onclick="analyzeCurrentVideoInModal()">📝 요약</button>
@@ -2458,7 +2478,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v136</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v137</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2655,7 +2675,10 @@
 </footer>
 
 <script>
-  const APP_VERSION = 136;
+  const APP_VERSION = 137;
+  const CLOUDINARY_CLOUD_NAME = "fcovkyoe";
+  const CLOUDINARY_UPLOAD_PRESET = "anhem_video";
+  const CLOUDINARY_MAX_BYTES = 100 * 1024 * 1024;
   const MAX_BATCH_MEDIA_FILES = 20;
   const DEFAULT_PUSH_RELAY_URL = "https://push-relay.chura8484.workers.dev";
   const R2_MEDIA_AUTH = "anhem_r2_v110";
@@ -6389,6 +6412,7 @@
       videoThumb: msg.videoThumb || "",
       videoStorage: msg.videoStorage || "",
       videoKey: msg.videoKey || "",
+      videoUrl: msg.videoUrl || "",
       videoMime: msg.videoMime || "",
       videoSize: msg.videoSize || 0
     });
@@ -7879,6 +7903,7 @@ ${getHonorificRule(msgLang)}
           videoThumb: v.videoThumb || "",
           videoStorage: v.videoStorage || "",
           videoKey: v.videoKey || "",
+          videoUrl: v.videoUrl || "",
           videoMime: v.videoMime || "",
           videoSize: v.videoSize || 0
         });
@@ -12870,6 +12895,24 @@ Quy tắc:
   const videoModalStage = document.getElementById("videoModalStage");
   const videoModalPlayer = document.getElementById("videoModalPlayer");
   const videoModalLoading = document.getElementById("videoModalLoading");
+  const videoModalLoadingText = document.getElementById("videoModalLoadingText");
+  const videoConvertBtn = document.getElementById("videoConvertBtn");
+  let isConvertingVideo = false;
+
+  function setVideoModalOverlay(text, showConvertBtn = false) {
+    if (videoModalLoadingText) videoModalLoadingText.textContent = text || "";
+    if (videoConvertBtn) {
+      videoConvertBtn.textContent = myRole === "ko" ? "🔄 변환하여 업로드" : "🔄 Chuyển đổi & tải lên";
+      videoConvertBtn.disabled = false;
+      videoConvertBtn.classList.toggle("hidden", !showConvertBtn);
+    }
+    if (videoModalLoading) videoModalLoading.classList.remove("hidden");
+  }
+
+  function hideVideoModalOverlay() {
+    if (videoConvertBtn) videoConvertBtn.classList.add("hidden");
+    if (videoModalLoading) videoModalLoading.classList.add("hidden");
+  }
   const videoRotateBtn = document.getElementById("videoRotateBtn");
 
   let currentVideoObjectUrl = "";
@@ -12955,8 +12998,7 @@ Quy tắc:
     if (videoRotateBtn) videoRotateBtn.classList.remove("active");
     updateMediaModalCounter(msg.ts, true);
 
-    videoModalLoading.textContent = t().videoLoading;
-    videoModalLoading.classList.remove("hidden");
+    setVideoModalOverlay(t().videoLoading, false);
     videoModalPlayer.removeAttribute("src");
     videoModal.classList.remove("hidden");
     ensureModalHistory();
@@ -12972,6 +13014,43 @@ Quy tắc:
       }
     };
 
+    // 0) Cloudinary 호환 변환 동영상 재생
+    if (msg.videoStorage === "cloudinary" && msg.videoUrl) {
+      currentModalVideoUrl = msg.videoUrl;
+      currentModalVideoStorage = "cloudinary";
+      currentModalVideoMime = "video/mp4";
+      if (currentVideoObjectUrl && currentVideoObjectUrl.startsWith("blob:")) {
+        try { URL.revokeObjectURL(currentVideoObjectUrl); } catch {}
+        currentVideoObjectUrl = "";
+      }
+      videoModalPlayer.crossOrigin = "anonymous";
+      const onReady = () => {
+        if (currentModalVideoTs !== msg.ts || videoModal.classList.contains("hidden")) return;
+        hideVideoModalOverlay();
+        tryRecoverThumb();
+      };
+      videoModalPlayer.onloadeddata = onReady;
+      videoModalPlayer.oncanplay = onReady;
+      videoModalPlayer.ontimeupdate = tryRecoverThumb;
+      videoModalPlayer.onerror = () => {
+        if (currentModalVideoTs !== msg.ts || videoModal.classList.contains("hidden")) return;
+        const mErr = videoModalPlayer.error;
+        const detail = `Cloudinary 오류(${mErr ? mErr.code : "?"})`;
+        logAppError("video_play_cld", detail);
+        setVideoModalOverlay(
+          myRole === "ko"
+            ? `⚠️ 변환된 동영상을 불러오지 못했습니다.\n(${detail})\n\n잠시 후 다시 열거나 💾 저장 버튼을 이용해 주세요.`
+            : `⚠️ Không thể phát video đã chuyển đổi.\n(${detail})`,
+          false
+        );
+      };
+      videoModalPlayer.src = msg.videoUrl;
+      videoModalPlayer.play().catch(() => {
+        if (currentModalVideoTs === msg.ts && !videoModalPlayer.error) hideVideoModalOverlay();
+      });
+      return;
+    }
+
     // 1) Cloudflare R2 원본 스트리밍 재생 (HTTP 206 Range 지원)
     if (msg.videoStorage === "r2" && msg.videoKey) {
       const streamUrl = getR2VideoUrl(msg.videoKey);
@@ -12986,7 +13065,7 @@ Quy tắc:
       videoModalPlayer.crossOrigin = "anonymous";
       const onReady = () => {
         if (currentModalVideoTs !== msg.ts || videoModal.classList.contains("hidden")) return;
-        videoModalLoading.classList.add("hidden");
+        hideVideoModalOverlay();
         tryRecoverThumb();
       };
       videoModalPlayer.onloadedmetadata = () => {
@@ -13007,8 +13086,8 @@ Quy tắc:
         const mErr = videoModalPlayer.error;
         const codeMap = { 1: "중단됨(1)", 2: "네트워크(2)", 3: "디코딩/코덱(3)", 4: "형식 미지원(4)" };
         const codeTxt = mErr ? (codeMap[mErr.code] || `코드 ${mErr.code}`) : "알 수 없음";
-        const detail = `${codeTxt} · ${msg.videoMime || "unknown"} · ${formatBytesHuman(msg.videoSize || 0)}`;
-        logAppError("video_play", detail);
+        let srvInfo = "";
+        let srvOk = false;
         try {
           const headRes = await fetch(streamUrl, { method: "HEAD" });
           if (headRes.status === 404) {
@@ -13016,16 +13095,27 @@ Quy tắc:
             await markVideoFailedOrExpired(msg.ts);
             return;
           }
-        } catch {}
-        videoModalLoading.textContent = myRole === "ko"
-          ? `⚠️ 이 브라우저에서 재생할 수 없는 동영상입니다.\n(${detail})\n\n상단 💾 저장 버튼으로 저장 후 갤러리에서 재생해 보세요.`
-          : `⚠️ Trình duyệt không thể phát video này.\n(${detail})\n\nHãy bấm nút 💾 Lưu ở trên để xem trong thư viện.`;
-        videoModalLoading.classList.remove("hidden");
+          srvOk = headRes.ok;
+          const cl = Number(headRes.headers.get("content-length") || 0);
+          const ct = headRes.headers.get("content-type") || "";
+          srvInfo = `HTTP ${headRes.status}${ct ? ` · ${ct}` : ""}${cl ? ` · ${formatBytesHuman(cl)}` : ""}`;
+        } catch {
+          srvInfo = "서버 응답 확인 불가";
+        }
+        const detail = `${codeTxt} · ${msg.videoMime || "unknown"} · ${formatBytesHuman(msg.videoSize || 0)} | ${srvInfo}`;
+        logAppError("video_play", detail);
+        const canConvert = srvOk && (!msg.videoSize || msg.videoSize <= CLOUDINARY_MAX_BYTES);
+        setVideoModalOverlay(
+          myRole === "ko"
+            ? `⚠️ 이 브라우저에서 재생할 수 없는 동영상입니다.\n(${detail})\n\n${canConvert ? "아래 [변환하여 업로드]를 누르면 재생 가능한 MP4로 변환됩니다." : "상단 💾 저장 버튼으로 저장 후 갤러리에서 재생해 보세요."}`
+            : `⚠️ Trình duyệt không thể phát video này.\n(${detail})\n\n${canConvert ? "Bấm nút bên dưới để chuyển đổi sang MP4." : "Hãy bấm nút 💾 Lưu ở trên để xem."}`,
+          canConvert
+        );
       };
 
       videoModalPlayer.src = streamUrl;
       videoModalPlayer.play().catch(() => {
-        if (currentModalVideoTs === msg.ts) videoModalLoading.classList.add("hidden");
+        if (currentModalVideoTs === msg.ts && !videoModalPlayer.error) hideVideoModalOverlay();
       });
       return;
     }
@@ -13084,16 +13174,18 @@ Quy tắc:
         const codeTxt = mErr ? `코드 ${mErr.code}` : "알 수 없음";
         const detail = `${codeTxt} · ${currentModalVideoMime || "unknown"}`;
         logAppError("video_play_fb", detail);
-        videoModalLoading.textContent = myRole === "ko"
-          ? `⚠️ 이 브라우저에서 재생할 수 없는 동영상입니다.\n(${detail})\n\n상단 💾 저장 버튼으로 저장 후 확인해 보세요.`
-          : `⚠️ Trình duyệt không thể phát video này.\n(${detail})`;
-        videoModalLoading.classList.remove("hidden");
+        setVideoModalOverlay(
+          myRole === "ko"
+            ? `⚠️ 이 브라우저에서 재생할 수 없는 동영상입니다.\n(${detail})\n\n상단 💾 저장 버튼으로 저장 후 확인해 보세요.`
+            : `⚠️ Trình duyệt không thể phát video này.\n(${detail})`,
+          false
+        );
       };
       videoModalPlayer.src = blobUrl;
-      videoModalLoading.classList.add("hidden");
+      hideVideoModalOverlay();
       videoModalPlayer.play().catch(() => {});
     } catch {
-      videoModalLoading.classList.add("hidden");
+      hideVideoModalOverlay();
       if (!videoModal.classList.contains("hidden")) {
         closeVideoModal(false);
       }
@@ -13129,6 +13221,104 @@ Quy tắc:
     if (videoRotateBtn) videoRotateBtn.classList.toggle("active", isVideoModalLandscape);
   }
 
+  async function convertCurrentVideoViaCloudinary() {
+    if (isConvertingVideo || !currentModalVideoTs || !currentModalVideoUrl) return;
+    const msgTs = currentModalVideoTs;
+    const srcUrl = currentModalVideoUrl;
+    const targetMsg = (roomState.messages || []).find(m => m && m.ts === msgTs);
+
+    isConvertingVideo = true;
+    if (videoConvertBtn) {
+      videoConvertBtn.disabled = true;
+      videoConvertBtn.textContent = myRole === "ko" ? "⏳ 변환 서버로 전송 중..." : "⏳ Đang chuyển đổi...";
+    }
+    if (videoModalLoadingText) {
+      videoModalLoadingText.textContent = myRole === "ko"
+        ? "☁️ 호환 MP4로 변환 중입니다...\n(영상 크기에 따라 10~30초 정도 걸릴 수 있습니다)"
+        : "☁️ Đang chuyển đổi sang MP4 tương thích...\n(Mất khoảng 10~30 giây)";
+    }
+
+    const cldEndpoint = `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/video/upload`;
+
+    async function uploadToCld(fileOrUrl) {
+      const fd = new FormData();
+      fd.append("file", fileOrUrl);
+      fd.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
+      fd.append("folder", "anhem_videos");
+      const res = await fetchWithTimeout(cldEndpoint, { method: "POST", body: fd }, 120000);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.secure_url) {
+        const errMsg = (json && json.error && json.error.message) ? json.error.message : `HTTP ${res.status}`;
+        throw new Error(errMsg);
+      }
+      return json;
+    }
+
+    try {
+      let cldRes = null;
+      try {
+        // 1차: R2 URL을 Cloudinary가 직접 가져가도록 요청 (모바일 데이터 절약 및 고속 처리)
+        cldRes = await uploadToCld(srcUrl);
+      } catch (remoteErr) {
+        // 2차 폴백: 브라우저에서 직접 받아서 Cloudinary로 업로드
+        if (videoModalLoadingText) {
+          videoModalLoadingText.textContent = myRole === "ko"
+            ? "☁️ 직접 업로드로 변환 재시도 중..."
+            : "☁️ Đang thử tải lên trực tiếp...";
+        }
+        const dlRes = await fetchWithTimeout(srcUrl, { method: "GET" }, 60000);
+        if (!dlRes.ok) throw new Error(`R2 다운로드 실패 (HTTP ${dlRes.status})`);
+        const blob = await dlRes.blob();
+        if (blob.size > CLOUDINARY_MAX_BYTES) throw new Error("100MB 초과 동영상은 변환할 수 없습니다.");
+        cldRes = await uploadToCld(blob);
+      }
+
+      const rawSecureUrl = String(cldRes.secure_url || "");
+      const convertedUrl = rawSecureUrl.replace(
+        "/video/upload/",
+        "/video/upload/f_mp4,vc_h264,ac_aac,q_auto/"
+      );
+      const thumbUrl = rawSecureUrl
+        .replace("/video/upload/", "/video/upload/so_1,f_jpg,w_480/")
+        .replace(/\.[^/.]+$/, ".jpg");
+
+      const curIdx = (roomState.messages || []).findIndex(m => m && m.ts === msgTs);
+      let updatedMsg = targetMsg ? { ...targetMsg } : { ts: msgTs, hasVideo: true, videoReady: true };
+      updatedMsg.videoStorage = "cloudinary";
+      updatedMsg.videoUrl = convertedUrl;
+      updatedMsg.videoMime = "video/mp4";
+      if (!updatedMsg.videoThumb) updatedMsg.videoThumb = thumbUrl;
+
+      if (curIdx !== -1) {
+        const updatedList = roomState.messages.map((m, i) => (i === curIdx ? updatedMsg : m));
+        roomState.messages = updatedList;
+        lastRenderSig = "";
+        renderMessages(true);
+        const syncTs = Date.now();
+        loadedMsgSyncTs = syncTs;
+        await saveMessagesToDb(updatedList, syncTs, { upsertMsg: updatedMsg });
+      }
+      await addVideoToAlbum(updatedMsg);
+
+      if (currentModalVideoTs === msgTs && !videoModal.classList.contains("hidden")) {
+        await openVideoModal(updatedMsg);
+      }
+    } catch (err) {
+      const errDetail = err && err.message ? err.message : "변환 실패";
+      logAppError("video_convert", errDetail);
+      if (currentModalVideoTs === msgTs && !videoModal.classList.contains("hidden")) {
+        setVideoModalOverlay(
+          myRole === "ko"
+            ? `⚠️ 호환 변환에 실패했습니다.\n(${errDetail})\n\n다시 시도하거나 💾 저장 버튼을 이용해 주세요.`
+            : `⚠️ Chuyển đổi thất bại.\n(${errDetail})`,
+          true
+        );
+      }
+    } finally {
+      isConvertingVideo = false;
+    }
+  }
+
   async function downloadCurrentVideo() {
     const ext = guessVideoExt(currentModalVideoMime, currentModalVideoUrl);
     const filename = `video_${currentModalVideoTs || Date.now()}.${ext}`;
@@ -13146,26 +13336,18 @@ Quy tắc:
 
     if (currentModalVideoUrl) {
       if (!confirm(t().confirmSaveVideo)) return;
-      const btn = document.getElementById("videoDownloadBtn");
-      const origTxt = btn ? btn.textContent : "";
-      if (btn) { btn.disabled = true; btn.textContent = "⏳"; }
-      try {
-        const res = await fetch(currentModalVideoUrl);
-        if (!res.ok) throw new Error("dl_fail");
-        const blob = await res.blob();
-        const tmpUrl = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = tmpUrl;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => { try { URL.revokeObjectURL(tmpUrl); } catch {} }, 15000);
-      } catch {
-        window.open(currentModalVideoUrl, "_blank", "noopener");
-      } finally {
-        if (btn) { btn.disabled = false; btn.textContent = origTxt || t().videoDownload; }
+      let dlUrl = currentModalVideoUrl;
+      if (currentModalVideoStorage === "cloudinary" && dlUrl.includes("/video/upload/")) {
+        dlUrl = dlUrl.replace("/video/upload/", "/video/upload/fl_attachment/");
       }
+      const a = document.createElement("a");
+      a.href = dlUrl;
+      a.download = filename;
+      a.target = "_blank";
+      a.rel = "noopener";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
     }
   }
 
@@ -13184,6 +13366,7 @@ Quy tắc:
     if (currentVideoObjectUrl && currentVideoObjectUrl.startsWith("blob:")) {
       try { URL.revokeObjectURL(currentVideoObjectUrl); } catch {}
     }
+    hideVideoModalOverlay();
     currentVideoObjectUrl = "";
     currentModalVideoUrl = "";
     currentModalVideoStorage = "";
