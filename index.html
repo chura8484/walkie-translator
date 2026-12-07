@@ -2516,6 +2516,10 @@
       <button id="koHonorificSaveBtn" onclick="saveKoPartnerHonorific()">저장</button>
     </div>
   </div>
+  <div id="koCldTestBox" class="ko-honorific-box hidden">
+    <input id="cldTestVideoInput" type="file" accept="video/*" class="hidden" onchange="handleDirectCloudinaryTestFile(this.files && this.files[0]); this.value='';" />
+    <button id="koCldTestBtn" class="setting-full-btn" onclick="triggerDirectCloudinaryTestPicker()">☁️ 변환 테스트 업로드</button>
+  </div>
   <div id="settingLangRow" class="setting-row">
     <span id="settingLangLabel">언어</span>
     <div class="setting-btns">
@@ -4929,6 +4933,8 @@
     const khBox = document.getElementById("koHonorificBox");
     const khInp = document.getElementById("koHonorificInput");
     if (khBox) khBox.classList.toggle("hidden", myRole !== "ko");
+    const cldTestBox = document.getElementById("koCldTestBox");
+    if (cldTestBox) cldTestBox.classList.toggle("hidden", myRole !== "ko");
     if (khInp && document.activeElement !== khInp) khInp.value = koPartnerHonorific;
 
     if (inAppName) {
@@ -13246,9 +13252,13 @@ Quy tắc:
       fd.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
       fd.append("folder", "anhem_videos");
       const res = await fetchWithTimeout(cldEndpoint, { method: "POST", body: fd }, 120000);
-      const json = await res.json().catch(() => ({}));
+      const rawText = await res.text().catch(() => "");
+      let json = {};
+      try { json = rawText ? JSON.parse(rawText) : {}; } catch {}
       if (!res.ok || !json.secure_url) {
-        const errMsg = (json && json.error && json.error.message) ? json.error.message : `HTTP ${res.status}`;
+        const errMsg = (json && json.error && json.error.message)
+          ? `${json.error.message} (HTTP ${res.status})`
+          : (rawText ? `${rawText.slice(0, 120)} (HTTP ${res.status})` : `HTTP ${res.status}`);
         throw new Error(errMsg);
       }
       return json;
@@ -13256,21 +13266,40 @@ Quy tắc:
 
     try {
       let cldRes = null;
+      let firstReason = "";
       try {
         // 1차: R2 URL을 Cloudinary가 직접 가져가도록 요청 (모바일 데이터 절약 및 고속 처리)
         cldRes = await uploadToCld(srcUrl);
       } catch (remoteErr) {
+        firstReason = remoteErr && remoteErr.message ? remoteErr.message : String(remoteErr || "1차 실패");
         // 2차 폴백: 브라우저에서 직접 받아서 Cloudinary로 업로드
         if (videoModalLoadingText) {
           videoModalLoadingText.textContent = myRole === "ko"
             ? "☁️ 직접 업로드로 변환 재시도 중..."
             : "☁️ Đang thử tải lên trực tiếp...";
         }
-        const dlRes = await fetchWithTimeout(srcUrl, { method: "GET" }, 60000);
-        if (!dlRes.ok) throw new Error(`R2 다운로드 실패 (HTTP ${dlRes.status})`);
+        let dlRes = null;
+        try {
+          dlRes = await fetchWithTimeout(srcUrl, { method: "GET" }, 60000);
+        } catch (fetchErr) {
+          throw new Error(`1차: ${firstReason} | 2차 GET 예외: ${(fetchErr && fetchErr.message) || fetchErr}`);
+        }
+        if (!dlRes.ok) {
+          throw new Error(`1차: ${firstReason} | 2차 R2 HTTP ${dlRes.status}`);
+        }
         const blob = await dlRes.blob();
-        if (blob.size > CLOUDINARY_MAX_BYTES) throw new Error("100MB 초과 동영상은 변환할 수 없습니다.");
-        cldRes = await uploadToCld(blob);
+        const clHeader = dlRes.headers.get("content-length") || "?";
+        if (!blob || blob.size <= 0) {
+          throw new Error(`1차: ${firstReason} | 2차 수신 0B (CL=${clHeader})`);
+        }
+        if (blob.size > CLOUDINARY_MAX_BYTES) {
+          throw new Error(`100MB 초과 (${formatBytesHuman(blob.size)})`);
+        }
+        try {
+          cldRes = await uploadToCld(blob);
+        } catch (upErr) {
+          throw new Error(`1차: ${firstReason} | 2차 ${formatBytesHuman(blob.size)} 업로드 실패: ${(upErr && upErr.message) || upErr}`);
+        }
       }
 
       const rawSecureUrl = String(cldRes.secure_url || "");
@@ -18396,6 +18425,110 @@ ${getHonorificRule(myRole)}
     if (!modal || modal.classList.contains("hidden")) return;
     modal.classList.add("hidden");
     if (!fromPopState) releaseModalHistoryIfNoneOpen();
+  }
+
+  function triggerDirectCloudinaryTestPicker() {
+    closeSettingsMenu(false);
+    if (!roomPass) {
+      alert("먼저 방에 입장해 주세요.");
+      return;
+    }
+    const inp = document.getElementById("cldTestVideoInput");
+    if (inp) {
+      inp.value = "";
+      inp.click();
+    }
+  }
+
+  async function handleDirectCloudinaryTestFile(file) {
+    if (!file || !roomPass) return;
+    if (file.size > CLOUDINARY_MAX_BYTES) {
+      const msg = `100MB 초과 파일 (${formatBytesHuman(file.size)})`;
+      logAppError("cld_test", msg);
+      alert(`⚠️ 변환 테스트 실패: ${msg}`);
+      return;
+    }
+
+    const btn = document.getElementById("koCldTestBtn");
+    const origLabel = btn ? btn.textContent : "☁️ 변환 테스트 업로드";
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "⏳ 변환 테스트 중...";
+    }
+
+    const cldEndpoint = `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/video/upload`;
+    const msgTs = getNextMessageTs();
+    const fallbackMime = String(file.type || "video/mp4").split(";")[0].trim() || "video/mp4";
+
+    try {
+      const fd = new FormData();
+      fd.append("file", file, file.name || `test_${msgTs}.mp4`);
+      fd.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
+      fd.append("folder", "anhem_videos");
+
+      const res = await fetchWithTimeout(cldEndpoint, { method: "POST", body: fd }, 120000);
+      const rawText = await res.text().catch(() => "");
+      let json = {};
+      try { json = rawText ? JSON.parse(rawText) : {}; } catch {}
+      if (!res.ok || !json.secure_url) {
+        const errMsg = (json && json.error && json.error.message)
+          ? `${json.error.message} (HTTP ${res.status})`
+          : (rawText ? `${rawText.slice(0, 120)} (HTTP ${res.status})` : `HTTP ${res.status}`);
+        throw new Error(errMsg);
+      }
+
+      const rawSecureUrl = String(json.secure_url || "");
+      const convertedUrl = rawSecureUrl.replace(
+        "/video/upload/",
+        "/video/upload/f_mp4,vc_h264,ac_aac,q_auto/"
+      );
+      const thumbUrl = rawSecureUrl
+        .replace("/video/upload/", "/video/upload/so_1,f_jpg,w_480/")
+        .replace(/\.[^/.]+$/, ".jpg");
+      const durSec = Math.max(1, Math.round(Number(json.duration) || 1));
+
+      const newMsg = {
+        lang: myRole,
+        original: "",
+        translated: "",
+        hasAudio: false,
+        hasPhoto: false,
+        hasVideo: true,
+        videoReady: true,
+        videoExpired: false,
+        videoStorage: "cloudinary",
+        videoUrl: convertedUrl,
+        videoMime: "video/mp4",
+        videoSize: Number(json.bytes || file.size || 0),
+        videoDuration: durSec,
+        videoThumb: thumbUrl,
+        liked: false,
+        replyTo: replyTarget ? { ...replyTarget } : null,
+        ts: msgTs
+      };
+      clearReplyTarget();
+
+      const updatedMessages = buildUpdatedMessages(newMsg);
+      roomState.messages = updatedMessages;
+      lastRenderSig = "";
+      renderMessages(false);
+
+      const syncTs = Date.now();
+      loadedMsgSyncTs = syncTs;
+      await saveMessagesToDb(updatedMessages, syncTs, { upsertMsg: newMsg, throwOnFail: true });
+      await addVideoToAlbum(newMsg);
+      sendPushToPartner("video");
+      alert("✅ Cloudinary 변환 및 업로드 성공! 채팅방에 추가되었습니다.");
+    } catch (err) {
+      const detail = `${err && err.name ? err.name + ": " : ""}${(err && err.message) || String(err || "변환 실패")} (${file.name || "file"}, ${file.type || fallbackMime}, ${formatBytesHuman(file.size)})`;
+      logAppError("cld_test", detail);
+      alert(`⚠️ 변환 테스트 실패:\n${detail}`);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = origLabel;
+      }
+    }
   }
 
   function saveKoPartnerHonorific() {
