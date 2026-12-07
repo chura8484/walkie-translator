@@ -300,6 +300,17 @@
       cursor: pointer;
     }
     #modelStatsCloseBtn { background: #555; }
+    .error-log-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+    .error-clear-btn { padding: 3px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--btn-bg); color: var(--text-sub); font-size: 11px; font-weight: bold; cursor: pointer; }
+    .error-log-box { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; max-height: 190px; overflow-y: auto; margin-top: 5px; }
+    .error-log-item { border-bottom: 1px solid var(--border); padding-bottom: 5px; display: flex; flex-direction: column; gap: 2px; }
+    .error-log-item:last-child { border-bottom: none; padding-bottom: 0; }
+    .error-log-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; font-weight: bold; }
+    .error-role-me { color: #64b5f6; }
+    .error-role-other { color: #ffb74d; }
+    .error-log-time { color: var(--text-muted); font-weight: normal; font-size: 10.5px; }
+    .error-log-msg { font-size: 11.5px; color: var(--text); word-break: break-word; line-height: 1.38; }
+    .error-log-empty { font-size: 12px; color: var(--text-muted); text-align: center; padding: 10px 4px; }
 
     #mediaGalleryModal {
       position: fixed;
@@ -1264,10 +1275,14 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background: rgba(0, 0, 0, 0.72);
+      background: rgba(0, 0, 0, 0.78);
       color: #fff;
-      font-size: 15px;
+      font-size: 14px;
       font-weight: bold;
+      text-align: center;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      padding: 24px;
       z-index: 2;
     }
     #videoModal .video-modal-actions {
@@ -2177,6 +2192,11 @@
         <button class="console-link-btn" onclick="openServiceConsole('aistudio')">✨ AI Studio</button>
         <button class="console-link-btn" onclick="openServiceConsole('groq')">⚡ Groq</button>
       </div>
+      <div class="error-log-header">
+        <span class="stats-section-title">⚠️ 최근 오류 로그 (나 + 상대방)</span>
+        <button id="koErrorClearBtn" class="error-clear-btn" onclick="clearAllErrorLogs()">🗑️ 비우기</button>
+      </div>
+      <div id="koErrorLogBox" class="error-log-box"></div>
     </div>
     <div class="stats-actions">
       <button id="modelStatsCloseBtn" onclick="closeModelStatsModal()">닫기</button>
@@ -2438,7 +2458,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v135</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v136</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2635,7 +2655,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 135;
+  const APP_VERSION = 136;
   const MAX_BATCH_MEDIA_FILES = 20;
   const DEFAULT_PUSH_RELAY_URL = "https://push-relay.chura8484.workers.dev";
   const R2_MEDIA_AUTH = "anhem_r2_v110";
@@ -4156,6 +4176,7 @@
   }
 
   async function markVideoJobRetryableFail(job, reason) {
+    logAppError("video_upload", `${reason || "upload_fail"} (${job.mime || "?"}, ${formatBytesHuman(job.blob ? job.blob.size : 0)})`);
     await idbPut("video_queue", {
       ts: job.ts,
       blob: job.blob,
@@ -4377,6 +4398,10 @@
   let serverCountsCache = null;
   let lastRenderedLatestTs = 0;
   let isStickyBottom = true;
+  let isRenderingMessages = false;
+  let myErrorLogs = [];
+  let lastLoggedErrSig = "";
+  let lastLoggedErrAt = 0;
   let retranslateTargetTs = 0;
   let retranslateTargetBtn = null;
   let isFetchingMsgs = false;
@@ -4479,6 +4504,8 @@
     presence: {},
     typing: {},
     diagnostics: {},
+    errorLogs: {},
+    clientInfo: {},
     readReceipt: {},
     callMeta: null,
     pushSubs: {},
@@ -5961,6 +5988,7 @@
   });
 
   subtitlesEl.addEventListener("scroll", () => {
+    if (isRenderingMessages) return;
     if (subtitlesEl.scrollTop <= 10 && (visibleMsgCount < roomState.messages.length || hasMoreOlderMsgs)) {
       loadMoreMessages();
     }
@@ -6488,6 +6516,7 @@
     lastRenderedLatestTs = 0;
     isStickyBottom = true;
     sendHeartbeat();
+    reportMyClientInfo();
     reportDiag(myDiagCode);
     restorePendingVideoQueueFromIdb();
     flushPendingAudioQueue();
@@ -6510,8 +6539,104 @@
     } catch {}
   }
 
+  function getCompactClientInfo() {
+    const ua = navigator.userAgent || "";
+    let dev = "PC";
+    if (/iPhone/i.test(ua)) dev = "iPhone";
+    else if (/iPad/i.test(ua)) dev = "iPad";
+    else if (/Android/i.test(ua)) dev = "Android";
+    let br = inAppName || "Browser";
+    if (!inAppName) {
+      if (/SamsungBrowser/i.test(ua)) br = "Samsung";
+      else if (/CriOS|Chrome/i.test(ua) && !/Edg/i.test(ua)) br = "Chrome";
+      else if (/Safari/i.test(ua)) br = "Safari";
+    }
+    return {
+      v: APP_VERSION,
+      dev: `${dev} ${br}`,
+      ts: Date.now()
+    };
+  }
+
+  async function reportMyClientInfo() {
+    if (!roomPass) return;
+    const info = getCompactClientInfo();
+    roomState.clientInfo = { ...(roomState.clientInfo || {}), [myRole]: info };
+    try {
+      await fetch(`${getRoomBaseUrl()}/clientInfo.json?print=silent`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ [myRole]: info })
+      });
+      trackFirebaseTraffic(220);
+    } catch {}
+  }
+
+  function logAppError(cat, detail) {
+    try {
+      const msg = String(detail || "").trim().slice(0, 180);
+      if (!cat || !msg) return;
+      const now = Date.now();
+      const sig = `${cat}|${msg}`;
+      if (sig === lastLoggedErrSig && (now - lastLoggedErrAt) < 5000) return;
+      lastLoggedErrSig = sig;
+      lastLoggedErrAt = now;
+
+      const existing = Array.isArray(roomState.errorLogs?.[myRole]) ? roomState.errorLogs[myRole] : myErrorLogs;
+      const nextList = existing.slice(-14);
+      nextList.push({
+        ts: now,
+        role: myRole,
+        v: APP_VERSION,
+        cat: String(cat).slice(0, 28),
+        msg
+      });
+      myErrorLogs = nextList;
+      roomState.errorLogs = { ...(roomState.errorLogs || {}), [myRole]: nextList };
+
+      if (roomPass) {
+        fetch(`${getRoomBaseUrl()}/errorLogs.json?print=silent`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ [myRole]: nextList })
+        }).catch(() => {});
+        trackFirebaseTraffic(260);
+      }
+
+      const statsModal = document.getElementById("modelStatsModal");
+      if (myRole === "ko" && statsModal && !statsModal.classList.contains("hidden")) {
+        renderModelStatsModal();
+      }
+    } catch {}
+  }
+
+  async function clearAllErrorLogs() {
+    if (myRole !== "ko" || !roomPass) return;
+    myErrorLogs = [];
+    roomState.errorLogs = {};
+    renderModelStatsModal();
+    try {
+      await patchRoom({ errorLogs: null });
+    } catch {}
+  }
+
+  window.addEventListener("error", (e) => {
+    const m = e && e.message ? e.message : "";
+    if (!m || /ResizeObserver/i.test(m)) return;
+    logAppError("js_error", `${m}${e.lineno ? ` (L${e.lineno})` : ""}`);
+  });
+
+  window.addEventListener("unhandledrejection", (e) => {
+    const r = e && e.reason ? (e.reason.message || String(e.reason)) : "";
+    if (!r || /AbortError|NotAllowedError/i.test(r)) return;
+    logAppError("promise_err", r);
+  });
+
   async function reportDiag(code) {
     myDiagCode = code || "";
+    if (code && code !== "in_app") {
+      logAppError("diag", code);
+    }
     if (!roomPass) return;
     try {
       await fetch(`${getRoomBaseUrl()}/diagnostics.json?print=silent`, {
@@ -6835,7 +6960,7 @@ ${getHonorificRule(msgLang)}
 
     const syncTs = Date.now();
     loadedMsgSyncTs = syncTs;
-    await saveMessagesToDb(updated, syncTs, { upsertMsg: updated[idx] });
+    await saveMessagesToDb(updated, syncTs, { upsertMsg: updated[idx], skipRender: true });
   }
 
   async function deleteMyMessage(msgTs) {
@@ -7642,6 +7767,7 @@ ${getHonorificRule(msgLang)}
       renderMessages(true);
       delete photoCache[msgTs];
       idbDelete("photos", msgTs);
+      logAppError("photo_send", err && err.message ? err.message : "unknown");
       if (!opts.silentAlert) {
         alert(err && err.message === "network_save_failed" ? t().errNetworkSend : ("Photo Error: " + (err?.message || "")));
       }
@@ -12878,7 +13004,11 @@ Quy tắc:
       videoModalPlayer.ontimeupdate = tryRecoverThumb;
       videoModalPlayer.onerror = async () => {
         if (currentModalVideoTs !== msg.ts || videoModal.classList.contains("hidden")) return;
-        videoModalLoading.classList.add("hidden");
+        const mErr = videoModalPlayer.error;
+        const codeMap = { 1: "중단됨(1)", 2: "네트워크(2)", 3: "디코딩/코덱(3)", 4: "형식 미지원(4)" };
+        const codeTxt = mErr ? (codeMap[mErr.code] || `코드 ${mErr.code}`) : "알 수 없음";
+        const detail = `${codeTxt} · ${msg.videoMime || "unknown"} · ${formatBytesHuman(msg.videoSize || 0)}`;
+        logAppError("video_play", detail);
         try {
           const headRes = await fetch(streamUrl, { method: "HEAD" });
           if (headRes.status === 404) {
@@ -12887,7 +13017,10 @@ Quy tắc:
             return;
           }
         } catch {}
-        closeVideoModal(false);
+        videoModalLoading.textContent = myRole === "ko"
+          ? `⚠️ 이 브라우저에서 재생할 수 없는 동영상입니다.\n(${detail})\n\n상단 💾 저장 버튼으로 저장 후 갤러리에서 재생해 보세요.`
+          : `⚠️ Trình duyệt không thể phát video này.\n(${detail})\n\nHãy bấm nút 💾 Lưu ở trên để xem trong thư viện.`;
+        videoModalLoading.classList.remove("hidden");
       };
 
       videoModalPlayer.src = streamUrl;
@@ -12945,6 +13078,17 @@ Quy tắc:
       };
       videoModalPlayer.onloadeddata = tryRecoverThumb;
       videoModalPlayer.ontimeupdate = tryRecoverThumb;
+      videoModalPlayer.onerror = () => {
+        if (currentModalVideoTs !== msg.ts || videoModal.classList.contains("hidden")) return;
+        const mErr = videoModalPlayer.error;
+        const codeTxt = mErr ? `코드 ${mErr.code}` : "알 수 없음";
+        const detail = `${codeTxt} · ${currentModalVideoMime || "unknown"}`;
+        logAppError("video_play_fb", detail);
+        videoModalLoading.textContent = myRole === "ko"
+          ? `⚠️ 이 브라우저에서 재생할 수 없는 동영상입니다.\n(${detail})\n\n상단 💾 저장 버튼으로 저장 후 확인해 보세요.`
+          : `⚠️ Trình duyệt không thể phát video này.\n(${detail})`;
+        videoModalLoading.classList.remove("hidden");
+      };
       videoModalPlayer.src = blobUrl;
       videoModalLoading.classList.add("hidden");
       videoModalPlayer.play().catch(() => {});
@@ -14386,6 +14530,7 @@ ${getHonorificRule(myRole)}
     const shouldStickToBottom = wasAtBottom || hasNewMsg;
     const allowPhotoAutoScroll = shouldStickToBottom;
 
+    isRenderingMessages = true;
     subtitlesEl.innerHTML = "";
 
 
@@ -14638,7 +14783,9 @@ ${getHonorificRule(myRole)}
       setTimeout(() => { if (isStickyBottom) scrollToBottom(false); }, 120);
     } else {
       subtitlesEl.scrollTop = prevScrollTop;
+      isStickyBottom = false;
     }
+    isRenderingMessages = false;
 
     if (latest && latest.ts && latest.ts > lastOverlayMsgTs) {
       lastOverlayMsgTs = latest.ts;
@@ -15166,8 +15313,10 @@ ${getHonorificRule(myRole)}
       }
 
       loadedMsgSyncTs = syncTs;
-      lastRenderSig = "";
-      renderMessages(true);
+      if (!opts.skipRender) {
+        lastRenderSig = "";
+        renderMessages(true);
+      }
 
       if (!opts.skipPatchRoom) {
         await patchRoom({ lastMsgTs: syncTs });
@@ -15318,6 +15467,8 @@ ${getHonorificRule(myRole)}
           roomState.presence = data.presence || {};
           roomState.typing = data.typing || {};
           roomState.diagnostics = data.diagnostics || {};
+          roomState.errorLogs = data.errorLogs || {};
+          roomState.clientInfo = data.clientInfo || {};
           roomState.readReceipt = data.readReceipt || {};
           roomState.callMeta = data.callMeta || null;
           roomState.pushSubs = data.pushSubs || {};
@@ -17426,8 +17577,12 @@ ${getHonorificRule(myRole)}
     const r2LimitBytes = 10 * 1024 * 1024 * 1024;
     const r2Pct = ((r2Bytes / r2LimitBytes) * 100).toFixed(1);
 
+    const pInfo = roomState.clientInfo?.[getOtherRole()];
+    const partnerDevStr = pInfo ? `v${pInfo.v || "?"} · ${pInfo.dev || ""}` : "정보 없음";
+
     koBoxEl.innerHTML = `
-      <div class="app-info-row"><span>앱 버전</span><strong>v${APP_VERSION}</strong></div>
+      <div class="app-info-row"><span>내 앱 버전</span><strong>v${APP_VERSION}</strong></div>
+      <div class="app-info-row"><span>상대방 앱/기기</span><strong>${partnerDevStr}</strong></div>
       <div class="app-info-row"><span>${dbLabel}</span><strong>약 ${formatBytesHuman(dbInfo.totalBytes)} (${dbPct}%)</strong></div>
       <div class="app-info-row"><span>이번 달 트래픽 (양쪽/10GB)</span><strong>약 ${formatBytesHuman(combinedTrafficBytes)} (${monthPct}%)</strong></div>
       <div class="app-info-row"><span>R2 동영상 (14일/10GB)</span><strong>${r2Videos.length}개 · ${formatBytesHuman(r2Bytes)} (${r2Pct}%)</strong></div>
@@ -17435,6 +17590,49 @@ ${getHonorificRule(myRole)}
       <div class="app-info-row"><span>오늘 Groq (양쪽 합산)</span><strong>${apiCalls.groqTotal}회 (나 ${apiCalls.groqMe} · 상대 ${apiCalls.groqOther})</strong></div>
       <div class="usage-sub-note">※ R2 동영상 재생 트래픽은 무제한 무료이며 14일 후 자동 삭제됩니다. Firebase 트래픽은 폴링·미디어 응답과 헤더를 포함해 합산됩니다.</div>
     `;
+
+    const errBoxEl = document.getElementById("koErrorLogBox");
+    if (errBoxEl) {
+      const koList = Array.isArray(roomState.errorLogs?.ko) ? roomState.errorLogs.ko : [];
+      const viList = Array.isArray(roomState.errorLogs?.vi) ? roomState.errorLogs.vi : [];
+      const merged = [...koList, ...viList]
+        .filter(x => x && x.msg)
+        .sort((a, b) => (b.ts || 0) - (a.ts || 0))
+        .slice(0, 25);
+
+      errBoxEl.innerHTML = "";
+      if (merged.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "error-log-empty";
+        empty.textContent = "기록된 오류가 없습니다.";
+        errBoxEl.appendChild(empty);
+      } else {
+        merged.forEach(item => {
+          const row = document.createElement("div");
+          row.className = "error-log-item";
+
+          const head = document.createElement("div");
+          head.className = "error-log-head";
+          const who = document.createElement("span");
+          const isMe = item.role === "ko";
+          who.className = isMe ? "error-role-me" : "error-role-other";
+          who.textContent = `[${isMe ? "나" : "상대방"}${item.v ? ` v${item.v}` : ""}] ${item.cat || "err"}`;
+          const tm = document.createElement("span");
+          tm.className = "error-log-time";
+          tm.textContent = formatMsgTime(item.ts);
+          head.appendChild(who);
+          head.appendChild(tm);
+
+          const msgEl = document.createElement("div");
+          msgEl.className = "error-log-msg";
+          msgEl.textContent = item.msg;
+
+          row.appendChild(head);
+          row.appendChild(msgEl);
+          errBoxEl.appendChild(row);
+        });
+      }
+    }
   }
 
   /* ================= 사진/동영상 AI 내용 요약 및 글자·음성 번역 ================= */
