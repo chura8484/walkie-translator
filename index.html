@@ -400,6 +400,25 @@
       color: #fff;
       border-color: #0078ff;
     }
+    .gallery-warn-banner {
+      width: 100%;
+      flex-shrink: 0;
+      padding: 8px 11px;
+      border: 1px solid rgba(255, 112, 67, 0.55);
+      border-radius: 10px;
+      background: rgba(230, 81, 0, 0.18);
+      color: #ffcc80;
+      font-size: 12px;
+      font-weight: bold;
+      text-align: center;
+      cursor: pointer;
+    }
+    body.light-theme .gallery-warn-banner {
+      background: #fff3e0;
+      color: #d84315;
+      border-color: #ffab91;
+    }
+    .gallery-warn-banner:active { transform: scale(0.98); }
     .gallery-grid {
       flex: 1;
       min-height: 0;
@@ -407,7 +426,7 @@
       -webkit-overflow-scrolling: touch;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
       padding: 2px 2px 10px;
     }
     .gallery-date-header {
@@ -417,76 +436,87 @@
       color: var(--text);
       font-size: 12px;
       font-weight: bold;
-      padding: 5px 12px;
-      border-radius: 12px;
+      padding: 4px 11px;
+      border-radius: 11px;
       border: 1px solid var(--border);
       margin-top: 4px;
     }
     .gallery-date-header:first-child { margin-top: 0; }
+    .gallery-date-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      width: 100%;
+      flex-shrink: 0;
+    }
     .gallery-item {
       position: relative;
-      flex-shrink: 0;
       width: 100%;
-      border-radius: 12px;
+      height: 0;
+      padding-top: 100%;
+      border-radius: 8px;
       overflow: hidden;
-      background: #0d0f14;
+      background: var(--surface-2);
       border: 1px solid var(--border);
       cursor: pointer;
-      display: flex;
-      flex-direction: column;
     }
-    .gallery-media-box {
-      position: relative;
+    .gallery-item.warn-delete {
+      border: 2px solid #ff7043;
+      box-shadow: 0 0 0 1px rgba(255, 112, 67, 0.32);
+    }
+    .gallery-square-inner {
+      position: absolute;
+      inset: 0;
       width: 100%;
-      height: 230px;
-      background: #0d0f14;
+      height: 100%;
       display: flex;
       align-items: center;
       justify-content: center;
       overflow: hidden;
-    }
-    .gallery-item img {
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-      display: block;
       background: #0d0f14;
     }
+    .gallery-square-inner img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      display: block;
+    }
     .gallery-item-placeholder {
-      font-size: 13px;
+      font-size: 18px;
       color: var(--text-muted);
       text-align: center;
-      padding: 12px;
+      padding: 4px;
     }
-    .gallery-video-play-icon {
+    .gallery-video-badge {
       position: absolute;
-      width: 48px;
-      height: 48px;
-      border-radius: 50%;
-      background: rgba(0, 0, 0, 0.65);
-      border: 2px solid rgba(255, 255, 255, 0.9);
+      right: 4px;
+      bottom: 4px;
+      padding: 2px 6px;
+      border-radius: 7px;
+      background: rgba(0, 0, 0, 0.72);
       color: #fff;
-      font-size: 20px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding-left: 3px;
+      font-size: 10.5px;
+      font-weight: bold;
       pointer-events: none;
     }
-    .gallery-video-meta-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 7px 12px;
-      background: var(--surface-2);
-      border-top: 1px solid var(--border);
-      font-size: 12px;
+    .gallery-warn-badge {
+      position: absolute;
+      left: 4px;
+      top: 4px;
+      max-width: calc(100% - 8px);
+      padding: 2px 5px;
+      border-radius: 6px;
+      background: rgba(216, 67, 21, 0.92);
+      color: #fff;
+      font-size: 9.5px;
       font-weight: bold;
-      color: var(--text-sub);
+      line-height: 1.2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      pointer-events: none;
     }
-    .gallery-video-ttl-txt { color: #ffb74d; font-size: 11.5px; }
-    body.light-theme .gallery-video-ttl-txt { color: #e65100; }
     .gallery-empty {
       text-align: center;
       padding: 48px 16px;
@@ -2293,6 +2323,7 @@
       <button id="galTabPhoto" class="gallery-tab-btn" onclick="setMediaGalleryTab('photo')">사진</button>
       <button id="galTabVideo" class="gallery-tab-btn" onclick="setMediaGalleryTab('video')">동영상</button>
     </div>
+    <button id="galleryWarnBanner" class="gallery-warn-banner hidden" onclick="scrollToFirstWarnedGalleryItem()"></button>
     <div id="mediaGalleryGrid" class="gallery-grid"></div>
   </div>
 </div>
@@ -2541,7 +2572,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v139</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v140</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2738,7 +2769,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 139;
+  const APP_VERSION = 140;
   const CLOUDINARY_CLOUD_NAME = "fcovkyoe";
   const CLOUDINARY_UPLOAD_PRESET = "anhem_video";
   const CLOUDINARY_MAX_BYTES = 100 * 1024 * 1024;
@@ -2750,8 +2781,14 @@
   const R2_PART_SIZE = 8 * 1024 * 1024;
   const VIDEO_AI_MAX_BYTES = 18 * 1024 * 1024;
   const VAPID_PUBLIC_KEY = "BNnGsjDW3cyau4EW33SrgCXHa6RQEXaDkRkwE2X0hepKwBvGQSAQmgIvKEOQsh3nDcdVj9Fe18e_nkpyvMAB_WI";
-  const MAX_VIDEO_MSGS = 100;
-  const VIDEO_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+  const MAX_VIDEO_MSGS = 500;
+  const VIDEO_TTL_MS = 180 * 24 * 60 * 60 * 1000;
+  const VIDEO_R2_MAX_BYTES = 9 * 1024 * 1024 * 1024;
+  const VIDEO_R2_WARN_BYTES = 8 * 1024 * 1024 * 1024;
+  const PHOTO_TTL_MS = 180 * 24 * 60 * 60 * 1000;
+  const PHOTO_DB_MAX_BYTES = 500 * 1024 * 1024;
+  const PHOTO_DB_WARN_BYTES = 400 * 1024 * 1024;
+  const MEDIA_EXPIRE_WARN_MS = 14 * 24 * 60 * 60 * 1000;
   const VIDEO_RECORD_MAX_SEC = 60;
   const VIDEO_GALLERY_MAX_BYTES = 300 * 1024 * 1024;
   const VIDEO_RECORD_BPS = 2500000;
@@ -2781,7 +2818,7 @@
   const MODEL_31_LITE = "gemini-3.1-flash-lite";
   const MAX_CONTEXT_MSGS = 4;
   const MAX_AUDIO_MSGS = 2000;
-  const MAX_PHOTO_MSGS = 100;
+  const MAX_PHOTO_MSGS = 3000;
   const MAX_STORED_MSGS = 2000;
   const INITIAL_VISIBLE_MSGS = 30;
   const LOAD_MORE_STEP = 20;
@@ -2995,6 +3032,10 @@
       galleryTabPhoto: "사진",
       galleryTabVideo: "동영상",
       galleryEmpty: "저장된 사진이나 동영상이 없습니다.",
+      galleryWarnBanner: "⚠️ 곧 삭제될 항목 {n}개 (눌러서 확인 · 미리 저장)",
+      galleryWarnQuota: "⚠️ 삭제 예정",
+      galleryWarnDays: "⚠️ {d}일 뒤 삭제",
+      galleryWarnSoon: "⚠️ 곧 삭제",
       photoTranslateBtn: "🌐 번역",
       photoOriginalBtn: "🖼️ 원본",
       photoRetranslateTitle: "다시 번역",
@@ -3172,6 +3213,10 @@
       galleryTabPhoto: "Ảnh",
       galleryTabVideo: "Video",
       galleryEmpty: "Chưa có ảnh hoặc video nào.",
+      galleryWarnBanner: "⚠️ Có {n} mục sắp bị xóa (Chạm để xem & lưu)",
+      galleryWarnQuota: "⚠️ Sắp xóa",
+      galleryWarnDays: "⚠️ Xóa sau {d} ngày",
+      galleryWarnSoon: "⚠️ Sắp xóa",
       photoTranslateBtn: "🌐 Dịch ảnh",
       photoOriginalBtn: "🖼️ Ảnh gốc",
       photoRetranslateTitle: "Dịch lại",
@@ -3843,6 +3888,96 @@
     if (m.videoExpired) return true;
     if (m.hasVideo && m.ts && (Date.now() - m.ts > VIDEO_TTL_MS)) return true;
     return false;
+  }
+
+  function isPhotoExpiredMsg(m) {
+    if (!m) return false;
+    if (m.hasPhoto && m.ts && (Date.now() - m.ts > PHOTO_TTL_MS)) return true;
+    return false;
+  }
+
+  function getDynamicPhotoAvgBytes() {
+    const pSizes = (roomState.mediaSizes && roomState.mediaSizes.p) ? roomState.mediaSizes.p : {};
+    const vals = Object.values(pSizes).map(v => Number(v || 0)).filter(v => v > 0);
+    if (vals.length > 0) {
+      return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
+    }
+    return 240 * 1024;
+  }
+
+  function estimatePhotoBytes(ts, fallbackAvg = 240 * 1024) {
+    const k = String(ts || "");
+    const rec = Number(roomState.mediaSizes?.p?.[k] || 0);
+    if (rec > 0) return rec;
+    if (photoCache[ts] && typeof photoCache[ts] === "string") {
+      return photoCache[ts].length + 24;
+    }
+    return fallbackAvg;
+  }
+
+  function estimateR2VideoBytes(item) {
+    if (!item || item.videoStorage !== "r2") return 0;
+    const sz = Number(item.videoSize || 0);
+    return sz > 0 ? sz : 0;
+  }
+
+  function computeMediaWarnMap(allPhotos, allVideos) {
+    const warnMap = new Map();
+    const now = Date.now();
+    const text = t();
+
+    const makeTtlLabel = (remMs) => {
+      const days = Math.max(0, Math.ceil(remMs / (24 * 60 * 60 * 1000)));
+      if (days <= 1) return text.galleryWarnSoon;
+      return text.galleryWarnDays.replace("{d}", String(days));
+    };
+
+    // 1) 사진: 180일 만료 임박(14일 이하) 또는 400MB 초과 구간(오래된 순)
+    const activePhotos = (allPhotos || []).filter(p => p && p.ts && !isPhotoExpiredMsg(p));
+    const photoAvg = getDynamicPhotoAvgBytes();
+    let totalPhotoBytes = 0;
+    activePhotos.forEach(p => {
+      totalPhotoBytes += estimatePhotoBytes(p.ts, photoAvg);
+      const remMs = PHOTO_TTL_MS - (now - p.ts);
+      if (remMs <= MEDIA_EXPIRE_WARN_MS) {
+        warnMap.set(p.ts, { reason: "ttl", label: makeTtlLabel(remMs) });
+      }
+    });
+    if (totalPhotoBytes >= PHOTO_DB_WARN_BYTES) {
+      const desc = activePhotos.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0));
+      let acc = 0;
+      for (const p of desc) {
+        acc += estimatePhotoBytes(p.ts, photoAvg);
+        if (acc > PHOTO_DB_WARN_BYTES && !warnMap.has(p.ts)) {
+          warnMap.set(p.ts, { reason: "quota", label: text.galleryWarnQuota });
+        }
+      }
+    }
+
+    // 2) 동영상: 180일 만료 임박(14일 이하) 또는 R2 8GB 초과 구간(오래된 순)
+    const activeVideos = (allVideos || []).filter(v => v && v.ts && !isVideoExpiredMsg(v));
+    let totalR2Bytes = 0;
+    activeVideos.forEach(v => {
+      totalR2Bytes += estimateR2VideoBytes(v);
+      const remMs = VIDEO_TTL_MS - (now - v.ts);
+      if (remMs <= MEDIA_EXPIRE_WARN_MS) {
+        warnMap.set(v.ts, { reason: "ttl", label: makeTtlLabel(remMs) });
+      }
+    });
+    if (totalR2Bytes >= VIDEO_R2_WARN_BYTES) {
+      const descR2 = activeVideos
+        .filter(v => v.videoStorage === "r2")
+        .sort((a, b) => (b.ts || 0) - (a.ts || 0));
+      let acc = 0;
+      for (const v of descR2) {
+        acc += estimateR2VideoBytes(v);
+        if (acc > VIDEO_R2_WARN_BYTES && !warnMap.has(v.ts)) {
+          warnMap.set(v.ts, { reason: "quota", label: text.galleryWarnQuota });
+        }
+      }
+    }
+
+    return warnMap;
   }
 
   function setVideoJobStatus(ts, statusObj) {
@@ -6446,7 +6581,10 @@
       const res = await fetchWithTimeout(getPhotoAlbumUrl(), { method: "GET" }, 6000);
       if (!res.ok) return;
       const raw = await readJsonAndTrackFirebase(res);
-      const arr = Array.isArray(raw) ? raw.filter(x => x && x.ts) : [];
+      const now = Date.now();
+      const arr = Array.isArray(raw)
+        ? raw.filter(x => x && x.ts && (now - x.ts <= PHOTO_TTL_MS))
+        : [];
       roomState.photoAlbum = arr.sort((a, b) => (a.ts || 0) - (b.ts || 0)).slice(-MAX_PHOTO_MSGS);
       loadedAlbumTs = targetTs;
       const gModal = document.getElementById("mediaGalleryModal");
@@ -6456,16 +6594,76 @@
 
   async function savePhotoAlbumToDb(nextAlbum) {
     if (!roomPass) return;
-    const trimmed = (nextAlbum || [])
+    const now = Date.now();
+    const allSorted = (nextAlbum || [])
       .filter(x => x && x.ts)
       .sort((a, b) => (a.ts || 0) - (b.ts || 0));
-    const dropped = trimmed.length > MAX_PHOTO_MSGS ? trimmed.slice(0, trimmed.length - MAX_PHOTO_MSGS) : [];
-    const kept = trimmed.slice(-MAX_PHOTO_MSGS);
-    dropped.forEach(item => {
-      fetch(`${getPhotoBaseUrl()}/${item.ts}.json`, { method: "DELETE" }).catch(() => {});
-      delete photoCache[item.ts];
-      idbDelete("photos", item.ts);
+
+    const dropped = [];
+    const valid = [];
+    allSorted.forEach(item => {
+      if (now - item.ts > PHOTO_TTL_MS) dropped.push(item);
+      else valid.push(item);
     });
+
+    // 최신 사진부터 500MB 한도(및 안전 상한)까지 유지하고, 초과하는 오래된 사진은 자동 삭제
+    const photoAvg = getDynamicPhotoAvgBytes();
+    const keptRev = [];
+    let accBytes = 0;
+    for (let i = valid.length - 1; i >= 0; i--) {
+      const item = valid[i];
+      const sz = estimatePhotoBytes(item.ts, photoAvg);
+      const withinLimit = (keptRev.length === 0) || ((accBytes + sz <= PHOTO_DB_MAX_BYTES) && (keptRev.length < MAX_PHOTO_MSGS));
+      if (withinLimit) {
+        keptRev.push(item);
+        accBytes += sz;
+      } else {
+        dropped.push(item);
+      }
+    }
+    const kept = keptRev.reverse();
+
+    if (dropped.length > 0) {
+      const droppedTsSet = new Set();
+      dropped.forEach(item => {
+        droppedTsSet.add(item.ts);
+        fetch(`${getPhotoBaseUrl()}/${item.ts}.json`, { method: "DELETE" }).catch(() => {});
+        fetch(`${getMediaSizesBaseUrl()}/p/${item.ts}.json?print=silent`, { method: "DELETE" }).catch(() => {});
+        if (roomState.mediaSizes && roomState.mediaSizes.p) delete roomState.mediaSizes.p[String(item.ts)];
+        delete photoCache[item.ts];
+        delete photoTranslatedCache[`${item.ts}_ko`];
+        delete photoTranslatedCache[`${item.ts}_vi`];
+        idbDelete("photos", item.ts);
+      });
+
+      const msgs = roomState.messages || [];
+      let msgChanged = false;
+      const updatedMsgs = msgs.map(m => {
+        if (m && m.hasPhoto && droppedTsSet.has(m.ts)) {
+          msgChanged = true;
+          return { ...m, hasPhoto: false, original: t().photoExpired, translated: t().photoExpired };
+        }
+        return m;
+      });
+      if (msgChanged) {
+        roomState.messages = updatedMsgs;
+        lastRenderSig = "";
+        renderMessages(true);
+        const msgSyncTs = Date.now();
+        loadedMsgSyncTs = msgSyncTs;
+        const patchObj = {};
+        updatedMsgs.forEach(m => {
+          if (m && droppedTsSet.has(m.ts)) patchObj[getMsgKey(m.ts)] = stripInlineAudioFromMsg(m);
+        });
+        fetch(`${getMsgsV2BaseUrl()}.json?print=silent`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(patchObj)
+        }).catch(() => {});
+        patchRoom({ lastMsgTs: msgSyncTs });
+      }
+    }
+
     roomState.photoAlbum = kept;
     const syncTs = Date.now();
     loadedAlbumTs = syncTs;
@@ -6533,10 +6731,83 @@
   async function saveVideoAlbumToDb(nextAlbum) {
     if (!roomPass) return;
     const now = Date.now();
-    const valid = (nextAlbum || [])
-      .filter(x => x && x.ts && (now - x.ts <= VIDEO_TTL_MS))
+    const allSorted = (nextAlbum || [])
+      .filter(x => x && x.ts)
       .sort((a, b) => (a.ts || 0) - (b.ts || 0));
-    const kept = valid.slice(-MAX_VIDEO_MSGS);
+
+    const dropped = [];
+    const valid = [];
+    allSorted.forEach(item => {
+      if (now - item.ts > VIDEO_TTL_MS) dropped.push(item);
+      else valid.push(item);
+    });
+
+    // 최신 동영상부터 R2 9GB 한도(및 안전 상한)까지 유지하고, 초과하는 오래된 영상은 R2 원본까지 자동 삭제
+    const keptRev = [];
+    let accR2Bytes = 0;
+    for (let i = valid.length - 1; i >= 0; i--) {
+      const item = valid[i];
+      const sz = estimateR2VideoBytes(item);
+      const withinLimit = (keptRev.length === 0) || ((accR2Bytes + sz <= VIDEO_R2_MAX_BYTES) && (keptRev.length < MAX_VIDEO_MSGS));
+      if (withinLimit) {
+        keptRev.push(item);
+        accR2Bytes += sz;
+      } else {
+        dropped.push(item);
+      }
+    }
+    const kept = keptRev.reverse();
+
+    if (dropped.length > 0) {
+      const droppedTsSet = new Set();
+      dropped.forEach(item => {
+        droppedTsSet.add(item.ts);
+        if (item.videoStorage === "r2" && item.videoKey) {
+          deleteR2VideoObject(item.videoKey);
+        } else {
+          fetch(`${getVideoBaseUrl()}/${item.ts}.json`, { method: "DELETE" }).catch(() => {});
+          fetch(`${getMediaSizesBaseUrl()}/v/${item.ts}.json?print=silent`, { method: "DELETE" }).catch(() => {});
+        }
+        delete videoCache[item.ts];
+        idbDelete("videos", item.ts);
+        idbDelete("video_queue", item.ts);
+      });
+
+      const msgs = roomState.messages || [];
+      let msgChanged = false;
+      const updatedMsgs = msgs.map(m => {
+        if (m && m.hasVideo && droppedTsSet.has(m.ts)) {
+          msgChanged = true;
+          return {
+            ...m,
+            hasVideo: false,
+            videoExpired: true,
+            videoThumb: "",
+            original: t().videoExpired,
+            translated: t().videoExpired
+          };
+        }
+        return m;
+      });
+      if (msgChanged) {
+        roomState.messages = updatedMsgs;
+        lastRenderSig = "";
+        renderMessages(true);
+        const msgSyncTs = Date.now();
+        loadedMsgSyncTs = msgSyncTs;
+        const patchObj = {};
+        updatedMsgs.forEach(m => {
+          if (m && droppedTsSet.has(m.ts)) patchObj[getMsgKey(m.ts)] = stripInlineAudioFromMsg(m);
+        });
+        fetch(`${getMsgsV2BaseUrl()}.json?print=silent`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(patchObj)
+        }).catch(() => {});
+        patchRoom({ lastMsgTs: msgSyncTs });
+      }
+    }
+
     roomState.videoAlbum = kept;
     const syncTs = Date.now();
     loadedVideoAlbumTs = syncTs;
@@ -8103,7 +8374,7 @@ ${getHonorificRule(msgLang)}
   function getAllMergedMediaItems() {
     const map = new Map();
     (roomState.photoAlbum || []).forEach(p => {
-      if (p && p.ts) {
+      if (p && p.ts && !isPhotoExpiredMsg({ hasPhoto: true, ts: p.ts })) {
         map.set(p.ts, { ts: p.ts, lang: p.lang || "ko", hasPhoto: true });
       }
     });
@@ -8127,7 +8398,7 @@ ${getHonorificRule(msgLang)}
     });
     (roomState.messages || []).forEach(m => {
       if (!m || !m.ts) return;
-      if (m.hasPhoto || (m.hasVideo && m.videoReady && !isVideoExpiredMsg(m))) {
+      if ((m.hasPhoto && !isPhotoExpiredMsg(m)) || (m.hasVideo && m.videoReady && !isVideoExpiredMsg(m))) {
         map.set(m.ts, m);
       }
     });
@@ -18230,10 +18501,15 @@ ${getHonorificRule(myRole)}
       : 100;
     const dbLabel = coveragePct >= 95 ? "DB 저장 (한도 1GB)" : `DB 저장 (실측 ${coveragePct}% · 1GB)`;
 
-    const r2Videos = getAllMergedMediaItems().filter(m => m && m.hasVideo && m.videoStorage === "r2" && !isVideoExpiredMsg(m));
+    const mergedAll = getAllMergedMediaItems();
+    const activePhotos = mergedAll.filter(m => m && m.hasPhoto && !isPhotoExpiredMsg(m));
+    const photoAvg = getDynamicPhotoAvgBytes();
+    const photoBytes = activePhotos.reduce((acc, m) => acc + estimatePhotoBytes(m.ts, photoAvg), 0);
+    const photoPct = ((photoBytes / PHOTO_DB_MAX_BYTES) * 100).toFixed(1);
+
+    const r2Videos = mergedAll.filter(m => m && m.hasVideo && m.videoStorage === "r2" && !isVideoExpiredMsg(m));
     const r2Bytes = r2Videos.reduce((acc, m) => acc + Number(m.videoSize || 0), 0);
-    const r2LimitBytes = 10 * 1024 * 1024 * 1024;
-    const r2Pct = ((r2Bytes / r2LimitBytes) * 100).toFixed(1);
+    const r2Pct = ((r2Bytes / VIDEO_R2_MAX_BYTES) * 100).toFixed(1);
 
     const pInfo = roomState.clientInfo?.[getOtherRole()];
     const partnerDevStr = pInfo ? `v${pInfo.v || "?"} · ${pInfo.dev || ""}` : "정보 없음";
@@ -18242,11 +18518,12 @@ ${getHonorificRule(myRole)}
       <div class="app-info-row"><span>내 앱 버전</span><strong>v${APP_VERSION}</strong></div>
       <div class="app-info-row"><span>상대방 앱/기기</span><strong>${partnerDevStr}</strong></div>
       <div class="app-info-row"><span>${dbLabel}</span><strong>약 ${formatBytesHuman(dbInfo.totalBytes)} (${dbPct}%)</strong></div>
+      <div class="app-info-row"><span>사진 보관 (180일/500MB)</span><strong>${activePhotos.length}장 · 약 ${formatBytesHuman(photoBytes)} (${photoPct}%)</strong></div>
+      <div class="app-info-row"><span>R2 동영상 (180일/9GB)</span><strong>${r2Videos.length}개 · ${formatBytesHuman(r2Bytes)} (${r2Pct}%)</strong></div>
       <div class="app-info-row"><span>이번 달 트래픽 (양쪽/10GB)</span><strong>약 ${formatBytesHuman(combinedTrafficBytes)} (${monthPct}%)</strong></div>
-      <div class="app-info-row"><span>R2 동영상 (14일/10GB)</span><strong>${r2Videos.length}개 · ${formatBytesHuman(r2Bytes)} (${r2Pct}%)</strong></div>
       <div class="app-info-row"><span>오늘 Gemini (양쪽 합산)</span><strong>${apiCalls.gemTotal}회 (나 ${apiCalls.gemMe} · 상대 ${apiCalls.gemOther})</strong></div>
       <div class="app-info-row"><span>오늘 Groq (양쪽 합산)</span><strong>${apiCalls.groqTotal}회 (나 ${apiCalls.groqMe} · 상대 ${apiCalls.groqOther})</strong></div>
-      <div class="usage-sub-note">※ R2 동영상 재생 트래픽은 무제한 무료이며 14일 후 자동 삭제됩니다. Firebase 트래픽은 폴링·미디어 응답과 헤더를 포함해 합산됩니다.</div>
+      <div class="usage-sub-note">※ 사진(500MB)·R2 동영상(9GB)은 최대 180일(6개월) 보관되며, 용량 초과 시 오래된 항목부터 자동 정리됩니다. R2 재생 트래픽은 무제한 무료입니다.</div>
     `;
 
     const errBoxEl = document.getElementById("koErrorLogBox");
@@ -18641,14 +18918,24 @@ ${getHonorificRule(myRole)}
     return `${d.getMonth() + 1}/${d.getDate()}`;
   }
 
+  function scrollToFirstWarnedGalleryItem() {
+    const gridEl = document.getElementById("mediaGalleryGrid");
+    if (!gridEl) return;
+    const firstWarned = gridEl.querySelector(".gallery-item.warn-delete");
+    if (firstWarned && typeof firstWarned.scrollIntoView === "function") {
+      firstWarned.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }
+
   function renderMediaGallery() {
     const gridEl = document.getElementById("mediaGalleryGrid");
     if (!gridEl) return;
     const text = t();
 
     const allMedia = getAllMergedMediaItems();
-    const allPhotos = allMedia.filter(m => m && m.hasPhoto);
+    const allPhotos = allMedia.filter(m => m && m.hasPhoto && !isPhotoExpiredMsg(m));
     const allVideos = allMedia.filter(m => m && m.hasVideo && !isVideoExpiredMsg(m) && m.videoReady);
+    const warnMap = computeMediaWarnMap(allPhotos, allVideos);
 
     const tabAllBtn = document.getElementById("galTabAll");
     const tabPhotoBtn = document.getElementById("galTabPhoto");
@@ -18667,6 +18954,17 @@ ${getHonorificRule(myRole)}
     }
 
     const list = mediaGalleryTab === "photo" ? allPhotos : (mediaGalleryTab === "video" ? allVideos : allMedia);
+    const warnedInListCount = list.filter(m => m && warnMap.has(m.ts)).length;
+    const warnBannerEl = document.getElementById("galleryWarnBanner");
+    if (warnBannerEl) {
+      if (warnedInListCount > 0) {
+        warnBannerEl.textContent = text.galleryWarnBanner.replace("{n}", String(warnedInListCount));
+        warnBannerEl.classList.remove("hidden");
+      } else {
+        warnBannerEl.classList.add("hidden");
+      }
+    }
+
     gridEl.innerHTML = "";
 
     if (list.length === 0) {
@@ -18677,39 +18975,43 @@ ${getHonorificRule(myRole)}
       return;
     }
 
-    // 최신 날짜가 맨 위로 오도록 내림차순 정렬하고 날짜 구분선 아래로 겹침 없이 세로 나열
+    // 최신 날짜가 위로 오도록 정렬하고, 날짜별 구분선 아래 3열 1:1 정사각형 격자로 배치
     const sortedDesc = list.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0));
     let lastDateKey = "";
+    let currentDateGrid = null;
 
     sortedDesc.forEach(m => {
-      if (m.ts) {
-        const dk = formatDateKey(m.ts);
-        if (dk !== lastDateKey) {
-          lastDateKey = dk;
+      const dk = m.ts ? formatDateKey(m.ts) : "unknown";
+      if (dk !== lastDateKey || !currentDateGrid) {
+        lastDateKey = dk;
+        if (m.ts) {
           const dateHeader = document.createElement("div");
           dateHeader.className = "gallery-date-header";
           dateHeader.textContent = formatDateDivider(m.ts);
           gridEl.appendChild(dateHeader);
         }
+        currentDateGrid = document.createElement("div");
+        currentDateGrid.className = "gallery-date-grid";
+        gridEl.appendChild(currentDateGrid);
       }
 
+      const warnInfo = warnMap.get(m.ts);
       const cell = document.createElement("div");
-      cell.className = "gallery-item";
+      cell.className = "gallery-item" + (warnInfo ? " warn-delete" : "");
 
-      const mediaBox = document.createElement("div");
-      mediaBox.className = "gallery-media-box";
+      const inner = document.createElement("div");
+      inner.className = "gallery-square-inner";
 
       if (m.hasPhoto) {
         const placeholder = document.createElement("div");
         placeholder.className = "gallery-item-placeholder";
-        placeholder.textContent = `📷 ${text.photoLoading}`;
+        placeholder.textContent = "📷";
 
         const img = document.createElement("img");
         img.className = "hidden";
         img.loading = "lazy";
-        mediaBox.appendChild(placeholder);
-        mediaBox.appendChild(img);
-        cell.appendChild(mediaBox);
+        inner.appendChild(placeholder);
+        inner.appendChild(img);
 
         cell.onclick = () => openPhotoModal(m.ts);
         loadPhotoIntoImg(m.ts, img, placeholder, false);
@@ -18718,38 +19020,31 @@ ${getHonorificRule(myRole)}
           const img = document.createElement("img");
           img.src = m.videoThumb;
           img.loading = "lazy";
-          mediaBox.appendChild(img);
+          inner.appendChild(img);
         } else {
           const placeholder = document.createElement("div");
           placeholder.className = "gallery-item-placeholder";
           placeholder.textContent = "🎬";
-          mediaBox.appendChild(placeholder);
+          inner.appendChild(placeholder);
         }
 
-        const playIcon = document.createElement("div");
-        playIcon.className = "gallery-video-play-icon";
-        playIcon.textContent = "▶";
-        mediaBox.appendChild(playIcon);
-        cell.appendChild(mediaBox);
-
-        const metaBar = document.createElement("div");
-        metaBar.className = "gallery-video-meta-bar";
-        const durSpan = document.createElement("span");
-        durSpan.textContent = `🎬 ${formatDuration(m.videoDuration || 0, false)}`;
-        metaBar.appendChild(durSpan);
-        const gTtl = formatVideoRemaining(m.ts);
-        if (gTtl) {
-          const ttlSpan = document.createElement("span");
-          ttlSpan.className = "gallery-video-ttl-txt";
-          ttlSpan.textContent = `⏳ ${gTtl}`;
-          metaBar.appendChild(ttlSpan);
-        }
-        cell.appendChild(metaBar);
+        const vBadge = document.createElement("div");
+        vBadge.className = "gallery-video-badge";
+        vBadge.textContent = `▶ ${formatDuration(m.videoDuration || 0, false)}`;
+        inner.appendChild(vBadge);
 
         cell.onclick = () => openVideoModal(m);
       }
 
-      gridEl.appendChild(cell);
+      if (warnInfo) {
+        const wBadge = document.createElement("div");
+        wBadge.className = "gallery-warn-badge";
+        wBadge.textContent = warnInfo.label;
+        inner.appendChild(wBadge);
+      }
+
+      cell.appendChild(inner);
+      currentDateGrid.appendChild(cell);
     });
     requestAnimationFrame(() => {
       try { gridEl.scrollTop = 0; } catch {}
@@ -18798,15 +19093,36 @@ ${getHonorificRule(myRole)}
       let cleanAudioKeys = Array.isArray(audioKeys) ? audioKeys.slice() : null;
       let cleanVideoKeys = Array.isArray(videoKeys) ? videoKeys.slice() : null;
 
-      // 방 입장 시 1회: 14일 만료 동영상 & 2,000개 초과 음성 & 고아 용량 기록 백그라운드 일괄 정리
+      // 방 입장 시 1회: 180일 만료 사진·동영상 & 2,000개 초과 음성 & 고아 용량 기록 백그라운드 일괄 정리
+      let cleanPhotoKeys = Array.isArray(photoKeys) ? photoKeys.slice() : null;
       if (!didRunServerMediaCleanup && roomPass) {
         didRunServerMediaCleanup = true;
+        const delPhotos = {};
         const delVideos = {};
         const delAudios = {};
         const delSizePatch = {};
+        let hasDelPhotos = false;
         let hasDelVideos = false;
         let hasDelAudios = false;
         let hasDelSizes = false;
+
+        if (Array.isArray(cleanPhotoKeys)) {
+          const keptPhotos = [];
+          cleanPhotoKeys.forEach(k => {
+            const ts = Number(k);
+            if (Number.isFinite(ts) && ts > 0 && (now - ts > PHOTO_TTL_MS)) {
+              delPhotos[k] = null;
+              delSizePatch[`p/${k}`] = null;
+              hasDelPhotos = true;
+              hasDelSizes = true;
+              delete photoCache[ts];
+              idbDelete("photos", ts);
+            } else {
+              keptPhotos.push(k);
+            }
+          });
+          cleanPhotoKeys = keptPhotos;
+        }
 
         if (Array.isArray(cleanVideoKeys)) {
           const keptVideos = [];
@@ -18862,10 +19178,17 @@ ${getHonorificRule(myRole)}
             });
           };
           pruneOrphanSizes("a", cleanAudioKeys);
-          pruneOrphanSizes("p", photoKeys);
+          pruneOrphanSizes("p", cleanPhotoKeys);
           pruneOrphanSizes("v", cleanVideoKeys);
         }
 
+        if (hasDelPhotos) {
+          fetch(`${getPhotoBaseUrl()}.json?print=silent`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(delPhotos)
+          }).catch(() => {});
+        }
         if (hasDelVideos) {
           fetch(`${getVideoBaseUrl()}.json?print=silent`, {
             method: "PATCH",
@@ -18895,10 +19218,10 @@ ${getHonorificRule(myRole)}
       serverCountsCache = {
         msgs: Array.isArray(msgKeys) ? msgKeys.length : null,
         audios: Array.isArray(cleanAudioKeys) ? cleanAudioKeys.length : null,
-        photos: Array.isArray(photoKeys) ? photoKeys.length : null,
+        photos: Array.isArray(cleanPhotoKeys) ? cleanPhotoKeys.length : null,
         videos: validVideoCnt,
         audioKeys: Array.isArray(cleanAudioKeys) ? cleanAudioKeys : null,
-        photoKeys: Array.isArray(photoKeys) ? photoKeys : null,
+        photoKeys: Array.isArray(cleanPhotoKeys) ? cleanPhotoKeys : null,
         videoKeys: Array.isArray(cleanVideoKeys) ? cleanVideoKeys : null,
         fetchedAt: now
       };
@@ -19459,10 +19782,12 @@ ${getHonorificRule(myRole)}
         }
       }
       if (updated[i].hasPhoto) {
+        const ts = updated[i].ts;
+        const isExpiredPhoto = ts && (nowTs - ts > PHOTO_TTL_MS);
         photoCount++;
-        if (photoCount > MAX_PHOTO_MSGS) {
-          const ts = updated[i].ts;
+        if (isExpiredPhoto || photoCount > MAX_PHOTO_MSGS) {
           fetch(`${getPhotoBaseUrl()}/${ts}.json`, { method: "DELETE" }).catch(() => {});
+          fetch(`${getMediaSizesBaseUrl()}/p/${ts}.json?print=silent`, { method: "DELETE" }).catch(() => {});
           delete photoCache[ts];
           idbDelete("photos", ts);
           updated[i] = { ...updated[i], hasPhoto: false, original: t().photoExpired, translated: t().photoExpired };
