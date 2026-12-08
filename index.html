@@ -2311,7 +2311,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v142</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v143</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2470,7 +2470,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 142;
+  const APP_VERSION = 143;
   const CLOUDINARY_CLOUD_NAME = "fcovkyoe";
   const CLOUDINARY_UPLOAD_PRESET = "anhem_video";
   const CLOUDINARY_MAX_BYTES = 100 * 1024 * 1024;
@@ -2517,8 +2517,7 @@
   const GROQ_ENC_BYTES = [6,29,3,58,93,106,3,25,64,25,38,80,109,16,56,42,69,26,13,91,90,93,93,13,36,51,16,38,20,7,113,6,88,86,71,46,87,59,50,36,0,53,23,68,53,109,71,85,126,28,3,25,43,63,83,39];
   const MODEL_35_LITE = "gemini-3.5-flash-lite";
   const MODEL_31_LITE = "gemini-3.1-flash-lite";
-  const VOICE_38_PROMO_END_MS = Date.parse("2027-01-01T00:00:00+09:00");
-  const VOICE_TAIL_BUFFER_MS = 280;
+  const VOICE_TAIL_BUFFER_MS = 240;
   const GLOSSARY_STORAGE_KEY = "wt_custom_glossary_v1";
   const GLOSSARY_META_KEY = "wt_glossary_meta_v1";
   const GLOSSARY_MAX_ITEMS = 20;
@@ -6936,7 +6935,7 @@ ${getHonorificRule(msgLang)}
         system_instruction: { parts: [{ text: systemInstruction }] },
         contents,
         generationConfig: {
-          temperature: 0.2,
+          temperature: 0.1,
           maxOutputTokens: 280
         }
       }, {
@@ -6947,16 +6946,16 @@ ${getHonorificRule(msgLang)}
       const parts = data.candidates?.[0]?.content?.parts || [];
       for (const p of parts) {
         if (p.thought) continue;
-        if (p.text && p.text.trim()) return p.text.trim();
+        if (p.text && p.text.trim()) return sanitizeTranslatedText(p.text.trim(), text, tlCode);
       }
     } catch {}
 
     try {
       const groqOut = await translateWithGroq(systemInstruction, userPrompt);
-      if (groqOut) return groqOut;
+      if (groqOut) return sanitizeTranslatedText(groqOut, text, tlCode);
     } catch {}
 
-    return await translateWithFreeGoogle(text, slCode, tlCode);
+    return sanitizeTranslatedText(await translateWithFreeGoogle(text, slCode, tlCode), text, tlCode);
   }
 
   async function translateIncomingMessageByTs(msgTs, isManual = false) {
@@ -7303,7 +7302,7 @@ ${editedOrig}`;
         const data = await callGeminiWithFallback({
           system_instruction: { parts: [{ text: systemInstruction }] },
           contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-          generationConfig: { temperature: 0.2, maxOutputTokens: 280 }
+          generationConfig: { temperature: 0.1, maxOutputTokens: 280 }
         }, { baseTimeoutMs: 6000, fallbackTimeoutMs: 8000 });
         const parts = data.candidates?.[0]?.content?.parts || [];
         for (const p of parts) {
@@ -7319,6 +7318,9 @@ ${editedOrig}`;
       }
       if (!newTrans) {
         newTrans = await translateWithFreeGoogle(editedOrig, slCode, tlCode);
+      }
+      if (newTrans) {
+        newTrans = sanitizeTranslatedText(newTrans, editedOrig, tlCode);
       }
 
       if (newTrans) {
@@ -7406,7 +7408,7 @@ ${getHonorificRule(msgLang)}
             parts: [{ text: `${contextText}[${sourceLang} → ${targetLang} 재번역]\n${target.original}` }]
           }],
           generationConfig: {
-            temperature: 0.3,
+            temperature: 0.15,
             maxOutputTokens: 280
           }
         }, { baseTimeoutMs: 5500, fallbackTimeoutMs: 7500 });
@@ -7415,6 +7417,9 @@ ${getHonorificRule(msgLang)}
         for (const p of parts) {
           if (p.thought) continue;
           if (p.text) { newTrans = p.text.trim(); break; }
+        }
+        if (newTrans) {
+          newTrans = sanitizeTranslatedText(newTrans, target.original, msgLang === "ko" ? "vi" : "ko");
         }
       }
 
@@ -11738,16 +11743,16 @@ ${recognizedText}`;
       const parts = data.candidates?.[0]?.content?.parts || [];
       for (const p of parts) {
         if (p.thought) continue;
-        if (p.text && p.text.trim()) return p.text.trim();
+        if (p.text && p.text.trim()) return sanitizeTranslatedText(p.text.trim(), recognizedText, tlCode);
       }
     } catch {}
 
     try {
       const groqOut = await translateWithGroq(systemInstruction, userPrompt, 5500);
-      if (groqOut) return groqOut;
+      if (groqOut) return sanitizeTranslatedText(groqOut, recognizedText, tlCode);
     } catch {}
 
-    return await translateWithFreeGoogle(recognizedText, slCode, tlCode);
+    return sanitizeTranslatedText(await translateWithFreeGoogle(recognizedText, slCode, tlCode), recognizedText, tlCode);
   }
 
   async function processLiveUtterance(audioBlob, cleanMime, speechHint = "", meta = {}) {
@@ -11841,7 +11846,7 @@ ${getHonorificRule(myRole)}
         return;
       }
 
-      const finalTrans = (trans || orig).trim();
+      const finalTrans = sanitizeTranslatedText((trans || orig).trim(), orig, myRole === "ko" ? "vi" : "ko");
       liveNetSlowUntil = 0;
       pushLiveContext(myRole, orig, finalTrans);
       showMyLiveResult(orig, finalTrans);
@@ -14942,7 +14947,7 @@ ${getHonorificRule(myRole)}
         },
         body: JSON.stringify({
           model: GROQ_TRANSLATE_MODEL,
-          temperature: 0.2,
+          temperature: 0.1,
           max_tokens: 280,
           messages: [
             { role: "system", content: systemInstruction },
@@ -15287,7 +15292,7 @@ ${getHonorificRule(myRole)}
       <div class="app-info-row"><span>이번 달 트래픽 (양쪽/10GB)</span><strong>약 ${formatBytesHuman(combinedTrafficBytes)} (${monthPct}%)</strong></div>
       <div class="app-info-row"><span>오늘 Gemini (양쪽 합산)</span><strong>${apiCalls.gemTotal}회 (나 ${apiCalls.gemMe} · 상대 ${apiCalls.gemOther})</strong></div>
       <div class="app-info-row"><span>오늘 Groq (양쪽 합산)</span><strong>${apiCalls.groqTotal}회 (나 ${apiCalls.groqMe} · 상대 ${apiCalls.groqOther})</strong></div>
-      <div class="app-info-row"><span>음성메세지 엔진</span><strong>${isVoice38PromoActive() ? "Whisper + 3.8(low) [12월 전량]" : "Whisper + 3.8 확신도 자동 분기"}</strong></div>
+      <div class="app-info-row"><span>음성메세지 엔진</span><strong>Whisper + 3.8(low) 확신도 자동 분기</strong></div>
       <div class="app-info-row"><span>자동 고유명사 단어장</span><strong>${(customGlossary || []).length}개 등록됨</strong></div>
       <div class="usage-sub-note">※ 사진(500MB)·R2 동영상(9GB)은 최대 180일(6개월) 보관되며, 용량 초과 시 오래된 항목부터 자동 정리됩니다. R2 재생 트래픽은 무제한 무료입니다.</div>
     `;
@@ -16035,8 +16040,28 @@ ${getHonorificRule(myRole)}
 
   /* ================= 자동 고유명사 단어장 (대화·수정 기반 자동 학습 + 방 공유) ================= */
 
-  function isVoice38PromoActive() {
-    return Date.now() < VOICE_38_PROMO_END_MS;
+  const KO_COUNTER_UNITS_RE = /^[시분초일월년주개번회명살층호원만천백박차탄편권장잔병대곳배등위급단반조과점통봉팩캔알송켤벌채척줄쪽]/;
+  const KO_GRADE_PREFIX_RE = /^[초중고]$/;
+
+  function sanitizeTranslatedText(translatedText, sourceText = "", targetLangCode = "") {
+    let out = String(translatedText || "").trim();
+    if (!out) return "";
+    const src = String(sourceText || "");
+    // 원문에 아라비아 숫자가 없는데 한국어 번역문 한글 음절 사이에 혼자 끼어든 오타 숫자(예: 그렇3지 -> 그렇지) 자동 제거
+    if (targetLangCode === "ko" && !/\d/.test(src)) {
+      let prev = "";
+      let guard = 0;
+      while (out !== prev && guard < 6) {
+        prev = out;
+        guard++;
+        out = out.replace(/([가-힣])(\d)([가-힣])/g, (match, before, digit, after) => {
+          if (KO_COUNTER_UNITS_RE.test(after)) return match;
+          if (KO_GRADE_PREFIX_RE.test(before) && /^[1-6]$/.test(digit)) return match;
+          return before + after;
+        });
+      }
+    }
+    return out;
   }
 
   function sanitizeGlossaryList(rawList) {
@@ -17009,9 +17034,8 @@ ${lines.join("\n")}`;
   }
 
   function shouldEscalateVoiceTo38(groqRes, durationSec = 0) {
-    // 2026년 12월 31일 23:59(KST)까지는 100% 3.8-flash(low) 교차 검증 적용
-    if (isVoice38PromoActive()) return true;
-    // 2027년 1월 1일 00:00(KST)부터는 Whisper 확신도가 애매한 문장만 자동 승격
+    // Whisper 확신도가 높은 또렷한 문장은 빠른 3.5-flash-lite 텍스트 번역으로 직행하고,
+    // 잡음·차량 주행·뭉개진 발음 등 확신도가 애매한 경우만 3.8-flash(low) 오디오 교차 검증으로 자동 승격
     if (!groqRes || !groqRes.ok || !groqRes.text) return true;
     if (groqRes.usedJsonFallback) return true;
     if (typeof groqRes.minLogProb === "number" && groqRes.minLogProb < -0.45) return true;
@@ -17070,9 +17094,11 @@ ${getHonorificRule(msgLang)}
     }
     rawJson = rawJson.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
     const parsed = JSON.parse(rawJson);
+    const outOrig = (parsed.original || "").trim();
+    const outTrans = sanitizeTranslatedText((parsed.translated || "").trim(), outOrig, msgLang === "ko" ? "vi" : "ko");
     return {
-      orig: (parsed.original || "").trim(),
-      trans: (parsed.translated || "").trim()
+      orig: outOrig,
+      trans: outTrans
     };
   }
 
@@ -17112,7 +17138,7 @@ ${getHonorificRule(myRole)}
             system_instruction: { parts: [{ text: systemInstruction }] },
             contents,
             generationConfig: {
-              temperature: 0.15,
+              temperature: 0.1,
               maxOutputTokens: 280
             }
           }, {
@@ -17125,7 +17151,7 @@ ${getHonorificRule(myRole)}
           for (const p of parts) {
             if (p.thought) continue;
             if (p.text && p.text.trim()) {
-              return { trans: p.text.trim(), isUntranslated: false };
+              return { trans: sanitizeTranslatedText(p.text.trim(), recognizedOrig, tlCode), isUntranslated: false };
             }
           }
           throw new Error("empty");
@@ -17134,12 +17160,12 @@ ${getHonorificRule(myRole)}
             setProcessingStage("retrying");
             const groqTrans = await translateWithGroq(systemInstruction, userPrompt);
             if (!groqTrans) throw new Error("empty");
-            return { trans: groqTrans, isUntranslated: false };
+            return { trans: sanitizeTranslatedText(groqTrans, recognizedOrig, tlCode), isUntranslated: false };
           } catch {
             try {
               const freeTrans = await translateWithFreeGoogle(recognizedOrig, slCode, tlCode);
               if (!freeTrans) throw new Error("empty");
-              return { trans: freeTrans, isUntranslated: false };
+              return { trans: sanitizeTranslatedText(freeTrans, recognizedOrig, tlCode), isUntranslated: false };
             } catch {
               if (myRole === "vi") {
                 return { trans: "", isUntranslated: true };
@@ -17166,7 +17192,7 @@ ${getHonorificRule(myRole)}
       let trans = "";
       let isUntranslated = false;
 
-      // 2단계: 12월 31일(KST)까지는 전량 3.8-flash(low) 교차 검증, 1월 1일부터는 Whisper 확신도 기반 자동 승격
+      // 2단계: Whisper 확신도 기반 자동 분기 (또렷하면 빠른 3.5-flash-lite, 애매하면 3.8-flash(low) 교차 검증)
       const useCrossCheck38 = shouldEscalateVoiceTo38(groqRes, durationSec);
 
       if (useCrossCheck38) {
@@ -17316,7 +17342,7 @@ ${getHonorificRule(myRole)}
             system_instruction: { parts: [{ text: systemInstruction }] },
             contents,
             generationConfig: {
-              temperature: 0.2,
+              temperature: 0.1,
               maxOutputTokens: 280
             }
           }, {
@@ -17349,6 +17375,9 @@ ${getHonorificRule(myRole)}
               }
             }
           }
+        }
+        if (translated && !isUntranslated) {
+          translated = sanitizeTranslatedText(translated, spokenText, tlCode);
         }
       }
 
