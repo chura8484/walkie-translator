@@ -1794,7 +1794,10 @@
       background: rgba(20, 36, 20, 0.9);
       backdrop-filter: blur(6px);
     }
-    .live-header { display: flex; justify-content: space-between; font-size: 12px; color: #81c784; font-weight: bold; margin-bottom: 6px; }
+    .live-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: #81c784; font-weight: bold; margin-bottom: 6px; }
+    .live-header-left { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+    .rec-mic-badge { font-size: 10.5px; padding: 1px 6px; border-radius: 8px; background: rgba(129, 199, 132, 0.18); border: 1px solid rgba(129, 199, 132, 0.45); color: #c8e6c9; white-space: nowrap; flex-shrink: 0; }
+    .rec-mic-badge.external { background: rgba(255, 183, 77, 0.2); border-color: rgba(255, 183, 77, 0.55); color: #ffe082; }
     .meter-track { width: 100%; height: 9px; background: #2e3b2e; border-radius: 5px; overflow: hidden; }
     #volBar { width: 4%; height: 100%; background: #4caf50; transition: width 0.06s linear; }
 
@@ -2308,7 +2311,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v141</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v142</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2344,6 +2347,15 @@
     <div class="push-relay-row">
       <input id="koHonorificInput" type="text" placeholder="예: em be, 애기야, 이름" />
       <button id="koHonorificSaveBtn" onclick="saveKoPartnerHonorific()">저장</button>
+    </div>
+  </div>
+  <div id="customGlossaryBox" class="ko-honorific-box">
+    <div class="setting-row">
+      <span id="settingGlossaryLabel">📖 자동 단어장 (고유명사)</span>
+    </div>
+    <div class="push-relay-row">
+      <input id="customGlossaryInput" type="text" placeholder="대화에서 자동 수집 (쉼표로 수정)" />
+      <button id="customGlossarySaveBtn" onclick="saveCustomGlossaryFromUI()">저장</button>
     </div>
   </div>
   <div id="settingLangRow" class="setting-row">
@@ -2392,7 +2404,10 @@
 
 <div id="liveBox" class="hidden">
   <div class="live-header">
-    <span id="liveTag">🔴 녹음 중...</span>
+    <span class="live-header-left">
+      <span id="liveTag">🔴 녹음 중...</span>
+      <span id="recMicBadge" class="rec-mic-badge hidden"></span>
+    </span>
     <span id="recTimer">00:00</span>
   </div>
   <div class="meter-track"><div id="volBar"></div></div>
@@ -2455,7 +2470,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 141;
+  const APP_VERSION = 142;
   const CLOUDINARY_CLOUD_NAME = "fcovkyoe";
   const CLOUDINARY_UPLOAD_PRESET = "anhem_video";
   const CLOUDINARY_MAX_BYTES = 100 * 1024 * 1024;
@@ -2502,6 +2517,11 @@
   const GROQ_ENC_BYTES = [6,29,3,58,93,106,3,25,64,25,38,80,109,16,56,42,69,26,13,91,90,93,93,13,36,51,16,38,20,7,113,6,88,86,71,46,87,59,50,36,0,53,23,68,53,109,71,85,126,28,3,25,43,63,83,39];
   const MODEL_35_LITE = "gemini-3.5-flash-lite";
   const MODEL_31_LITE = "gemini-3.1-flash-lite";
+  const VOICE_38_PROMO_END_MS = Date.parse("2027-01-01T00:00:00+09:00");
+  const VOICE_TAIL_BUFFER_MS = 280;
+  const GLOSSARY_STORAGE_KEY = "wt_custom_glossary_v1";
+  const GLOSSARY_META_KEY = "wt_glossary_meta_v1";
+  const GLOSSARY_MAX_ITEMS = 20;
   const MAX_CONTEXT_MSGS = 4;
   const MAX_AUDIO_MSGS = 2000;
   const MAX_PHOTO_MSGS = 3000;
@@ -2739,7 +2759,13 @@
       retransAutoBtn: "🔄 자동 재번역",
       retransCancelBtn: "취소",
       unmuteAudioBadge: "🔇 터치해서 소리 켜기",
-      callResetting: "🔄 영상통화 초기화 중..."
+      callResetting: "🔄 영상통화 초기화 중...",
+      glossaryLabel: "📖 자동 단어장 (고유명사)",
+      glossaryPlaceholder: "대화에서 자동 수집 (쉼표로 수정)",
+      glossarySave: "저장",
+      glossarySaved: "저장됨 ✓",
+      micBuiltIn: "📱 내장",
+      micExternal: "🎧 외부"
     },
     vi: {
       lockTitle: "🔒 Nhập mật khẩu phòng",
@@ -2901,7 +2927,13 @@
       retransAutoBtn: "🔄 Tự dịch lại",
       retransCancelBtn: "Hủy",
       unmuteAudioBadge: "🔇 Chạm để bật âm thanh",
-      callResetting: "🔄 Đang kết nối lại..."
+      callResetting: "🔄 Đang kết nối lại...",
+      glossaryLabel: "📖 Từ điển tên riêng (Tự động)",
+      glossaryPlaceholder: "Tự học từ hội thoại (ngăn cách dấu phẩy)",
+      glossarySave: "Lưu",
+      glossarySaved: "Đã lưu ✓",
+      micBuiltIn: "📱 Máy",
+      micExternal: "🎧 Ngoài"
     }
   };
 
@@ -4230,6 +4262,8 @@
 
   let isRecording = false;
   let isStartingRecording = false;
+  let isFinishingRecording = false;
+  let recTailStopTimer = null;
   let isProcessing = false;
   let processingStage = "idle"; // "idle" | "recognizing" | "translating" | "retrying"
   let processingCustomLabel = "";
@@ -4343,6 +4377,8 @@
   let didCheckLegacyMigration = false;
   let v2PruneCounter = 0;
   let koPartnerHonorific = (localStorage.getItem("wt_ko_partner_name") || "em bé").trim() || "em bé";
+  let customGlossary = loadSavedGlossary();
+  let isLearningGlossary = false;
   let loadedMsgSyncTs = -1;
   let loadedAlbumTs = -1;
   let loadedVideoAlbumTs = -1;
@@ -4472,7 +4508,8 @@
     dailyApiCalls: {},
     mediaSizes: { a: {}, p: {}, v: {} },
     photoAlbum: [],
-    videoAlbum: []
+    videoAlbum: [],
+    customGlossary: customGlossary.slice()
   };
   let lastRenderSig = "";
 
@@ -4823,6 +4860,17 @@
     const khInp = document.getElementById("koHonorificInput");
     if (khBox) khBox.classList.toggle("hidden", myRole !== "ko");
     if (khInp && document.activeElement !== khInp) khInp.value = koPartnerHonorific;
+    const glLbl = document.getElementById("settingGlossaryLabel");
+    const glInp = document.getElementById("customGlossaryInput");
+    const glBtn = document.getElementById("customGlossarySaveBtn");
+    if (glLbl) glLbl.textContent = text.glossaryLabel;
+    if (glInp) {
+      glInp.placeholder = text.glossaryPlaceholder;
+      if (document.activeElement !== glInp) {
+        glInp.value = (customGlossary || []).join(", ");
+      }
+    }
+    if (glBtn) glBtn.textContent = text.glossarySave;
 
     if (inAppName) {
       inAppBanner.textContent = `${text.inAppWarn} (${inAppName})`;
@@ -7274,6 +7322,7 @@ ${editedOrig}`;
       }
 
       if (newTrans) {
+        const prevOrig = target.original || "";
         const curIdx = (roomState.messages || []).findIndex(m => m.ts === msgTs);
         if (curIdx !== -1) {
           const updated = roomState.messages.map((m, i) =>
@@ -7286,6 +7335,8 @@ ${editedOrig}`;
           const syncTs = Date.now();
           loadedMsgSyncTs = syncTs;
           await saveMessagesToDb(updated, syncTs, { upsertMsg: updated[curIdx] });
+          // 수정된 문장에서 새로 교정된 고유명사를 단어장에 백그라운드 자동 학습
+          learnGlossaryFromCorrection(prevOrig, editedOrig);
         }
       }
     } catch {
@@ -7320,42 +7371,27 @@ ${editedOrig}`;
       let newOrig = target.original;
       let newTrans = "";
 
-      // 음성 메시지인 경우: 저장된 원본 오디오를 꺼내 Gemini 직접 청취로 처음부터 다시 인식 및 번역
+      // 음성 메시지인 경우: 저장된 원본 오디오를 120Hz 필터 + Whisper + 3.8-flash(low) 정밀 교차 검증으로 재인식
       const audioPayload = (target.hasAudio || target.audioData) ? await loadAudioPayloadForMsg(target) : null;
       if (audioPayload && audioPayload.data) {
-        const systemInstruction = `너는 한국어와 베트남어 실시간 전문 통역사야.
-[규칙]
-${getHonorificRule(msgLang)}
-- 이전 음성인식에 오류가 있어서 원본 오디오를 처음부터 다시 듣고 정확히 통역해야 해.
-- 배경 잡음은 무시하고 화자의 ${sourceLang} 목소리만 정확하게 받아쓴 뒤, 의미를 왜곡하지 말고 자연스러운 구어체 ${targetLang}로 번역해.
-- 반드시 JSON으로만 응답: {"original": "${sourceLang} 원문", "translated": "자연스러운 구어체 ${targetLang} 번역문"}`;
+        const slCode = msgLang === "ko" ? "ko" : "vi";
+        const origBlob = base64ToBlob(audioPayload.data, audioPayload.mime || "audio/mp4");
+        const sttAudio = await preprocessVoiceBlobForStt(origBlob, audioPayload.mime || "audio/mp4");
+        const groqRes = await transcribeWithGroq(sttAudio.blob, sttAudio.mime, slCode, {
+          prompt: buildGlossaryWhisperHint(slCode)
+        });
+        const whisperDraft = (groqRes && groqRes.ok && groqRes.text) ? groqRes.text : "";
+        const sttBase64 = sttAudio.preprocessed ? await blobToBase64(sttAudio.blob) : audioPayload.data;
 
-        const data = await callGeminiWithFallback({
-          system_instruction: { parts: [{ text: systemInstruction }] },
-          contents: [{
-            role: "user",
-            parts: [
-              { text: `${contextText}[오디오 재인식 및 재번역: 화자의 ${sourceLang} 음성을 처음부터 다시 정확히 받아쓰고 ${targetLang}로 번역하세요]` },
-              { inline_data: { mime_type: normalizeGeminiAudioMime(audioPayload.mime), data: audioPayload.data } }
-            ]
-          }],
-          generationConfig: {
-            temperature: 0.2,
-            maxOutputTokens: 350,
-            responseMimeType: "application/json"
-          }
-        }, { baseTimeoutMs: 7000, fallbackTimeoutMs: 9000 });
-
-        const parts = data.candidates?.[0]?.content?.parts || [];
-        let rawJson = "{}";
-        for (const p of parts) {
-          if (p.thought) continue;
-          if (p.text) { rawJson = p.text.trim(); break; }
-        }
-        rawJson = rawJson.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
-        const parsed = JSON.parse(rawJson);
-        if (parsed.original && parsed.original.trim()) newOrig = parsed.original.trim();
-        if (parsed.translated && parsed.translated.trim()) newTrans = parsed.translated.trim();
+        const crossRes = await runGeminiAudioCrossCheck(
+          sttBase64,
+          sttAudio.mime,
+          msgLang,
+          contextText,
+          whisperDraft
+        );
+        if (crossRes.orig) newOrig = crossRes.orig;
+        if (crossRes.trans) newTrans = crossRes.trans;
       } else {
         // 텍스트 메시지인 경우: 원문 의미를 벗어나지 않고 문맥에 맞게 정확히 재번역
         const systemInstruction = `너는 한국어와 베트남어 실시간 전문 통역사야.
@@ -11058,11 +11094,22 @@ Quy tắc:
   }
 
   function abortActiveManualRecording() {
-    if (isRecording) {
+    if (recTailStopTimer) {
+      clearTimeout(recTailStopTimer);
+      recTailStopTimer = null;
+    }
+    const wasActiveRec = Boolean(isRecording || isFinishingRecording);
+    if (wasActiveRec) {
       cancelRequested = true;
       isRecording = false;
+      isFinishingRecording = false;
+      let stoppedRecorder = false;
       if (mediaRecorder && mediaRecorder.state !== "inactive") {
-        try { mediaRecorder.stop(); } catch {}
+        try { mediaRecorder.stop(); stoppedRecorder = true; } catch {}
+      }
+      if (!stoppedRecorder) {
+        isProcessing = false;
+        setProcessingStage("idle");
       }
       stopMeterAndStream();
       updateButtonUI();
@@ -11722,9 +11769,10 @@ ${recognizedText}`;
       let geminiDirectAttempted = false;
       let geminiDirectOk = false;
 
-      // 1순위: 전용 음성인식 엔진 Groq whisper-large-v3 (한·베 모두 풀모델, 이전 문장 prompt 오염 제거)
+      // 1순위: 전용 음성인식 엔진 Groq whisper-large-v3 (한·베 모두 풀모델, 고유명사 단어장만 최소 전달)
       const groqRes = await transcribeWithGroq(audioBlob, cleanMime, slCode, {
-        strictNoSpeech: true
+        strictNoSpeech: true,
+        prompt: buildGlossaryWhisperHint(slCode)
       });
       groqOk = Boolean(groqRes && groqRes.ok);
       if (groqOk && groqRes.text) {
@@ -12961,6 +13009,9 @@ ${getHonorificRule(myRole)}
             localStorage.setItem("wt_push_relay_url", data.pushRelayUrl);
             const relayInp = document.getElementById("pushRelayInput");
             if (relayInp && document.activeElement !== relayInp) relayInp.value = data.pushRelayUrl;
+          }
+          if (Array.isArray(data.customGlossary)) {
+            syncIncomingCustomGlossary(data.customGlossary);
           }
 
           handleIncomingEmojiBurst(data.emojiBurst);
@@ -14788,6 +14839,9 @@ ${getHonorificRule(myRole)}
         let rawText = json.text || "";
         let maxNsp = 0;
         let minLogp = 0;
+        let sumLogp = 0;
+        let cntLogp = 0;
+        let maxCompRatio = 0;
         if (Array.isArray(json.segments) && json.segments.length > 0) {
           const maxNoSpeech = opts.strictNoSpeech ? 0.72 : 0.85;
           const validSegs = json.segments.filter(seg => {
@@ -14800,11 +14854,16 @@ ${getHonorificRule(myRole)}
           validSegs.forEach(seg => {
             const nsp = typeof seg.no_speech_prob === "number" ? seg.no_speech_prob : 0;
             const logp = typeof seg.avg_logprob === "number" ? seg.avg_logprob : 0;
+            const comp = typeof seg.compression_ratio === "number" ? seg.compression_ratio : 0;
             if (nsp > maxNsp) maxNsp = nsp;
             if (logp < minLogp) minLogp = logp;
+            if (comp > maxCompRatio) maxCompRatio = comp;
+            sumLogp += logp;
+            cntLogp++;
           });
           rawText = validSegs.map(s => (s.text || "").trim()).filter(Boolean).join(" ");
         }
+        const avgLogp = cntLogp > 0 ? (sumLogp / cntLogp) : 0;
         const cleaned = cleanWhisperText(rawText, {
           strictNoSpeech: Boolean(opts.strictNoSpeech),
           maxNoSpeechProb: maxNsp,
@@ -14812,7 +14871,17 @@ ${getHonorificRule(myRole)}
           isJsonFallback: usedJsonFallback
         });
         recordGroqResult(true, Date.now() - t0);
-        return { ok: true, skipped: false, text: cleaned };
+        return {
+          ok: true,
+          skipped: false,
+          text: cleaned,
+          avgLogProb: avgLogp,
+          minLogProb: minLogp,
+          maxNoSpeechProb: maxNsp,
+          maxCompressionRatio: maxCompRatio,
+          usedJsonFallback,
+          segmentsCount: cntLogp
+        };
       }
 
       const isRateOrAuth = (res.status === 429 || res.status === 401 || res.status === 403);
@@ -15218,6 +15287,8 @@ ${getHonorificRule(myRole)}
       <div class="app-info-row"><span>이번 달 트래픽 (양쪽/10GB)</span><strong>약 ${formatBytesHuman(combinedTrafficBytes)} (${monthPct}%)</strong></div>
       <div class="app-info-row"><span>오늘 Gemini (양쪽 합산)</span><strong>${apiCalls.gemTotal}회 (나 ${apiCalls.gemMe} · 상대 ${apiCalls.gemOther})</strong></div>
       <div class="app-info-row"><span>오늘 Groq (양쪽 합산)</span><strong>${apiCalls.groqTotal}회 (나 ${apiCalls.groqMe} · 상대 ${apiCalls.groqOther})</strong></div>
+      <div class="app-info-row"><span>음성메세지 엔진</span><strong>${isVoice38PromoActive() ? "Whisper + 3.8(low) [12월 전량]" : "Whisper + 3.8 확신도 자동 분기"}</strong></div>
+      <div class="app-info-row"><span>자동 고유명사 단어장</span><strong>${(customGlossary || []).length}개 등록됨</strong></div>
       <div class="usage-sub-note">※ 사진(500MB)·R2 동영상(9GB)은 최대 180일(6개월) 보관되며, 용량 초과 시 오래된 항목부터 자동 정리됩니다. R2 재생 트래픽은 무제한 무료입니다.</div>
     `;
 
@@ -15962,6 +16033,224 @@ ${getHonorificRule(myRole)}
     }
   }
 
+  /* ================= 자동 고유명사 단어장 (대화·수정 기반 자동 학습 + 방 공유) ================= */
+
+  function isVoice38PromoActive() {
+    return Date.now() < VOICE_38_PROMO_END_MS;
+  }
+
+  function sanitizeGlossaryList(rawList) {
+    const arr = Array.isArray(rawList) ? rawList : [];
+    const seen = new Set();
+    const out = [];
+    const bannedExact = new Set([
+      "응", "어", "네", "예", "아니", "아니요", "안녕", "안녕하세요", "고마워", "감사합니다",
+      "미안", "사랑해", "괜찮아", "알겠어", "알았어", "그래", "좋아", "진짜", "정말", "오늘", "내일", "어제",
+      "지금", "나중에", "여기", "저기", "거기", "엄마", "아빠", "오빠", "자기", "여보",
+      "anh", "em", "ok", "okay", "yes", "no", "hi", "hello", "cảm ơn", "xin lỗi", "không sao", "được rồi"
+    ]);
+    for (let i = 0; i < arr.length; i++) {
+      const term = String(arr[i] || "").replace(/["'`\r\n]/g, "").replace(/\s+/g, " ").trim();
+      if (term.length < 2 || term.length > 18) continue;
+      if (/^[0-9\s.,!?~+\-*/]+$/.test(term)) continue;
+      const key = term.toLowerCase();
+      if (bannedExact.has(key) || seen.has(key)) continue;
+      seen.add(key);
+      out.push(term);
+      if (out.length >= GLOSSARY_MAX_ITEMS) break;
+    }
+    return out;
+  }
+
+  function loadSavedGlossary() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(GLOSSARY_STORAGE_KEY) || "[]");
+      return sanitizeGlossaryList(raw);
+    } catch {
+      return [];
+    }
+  }
+
+  function refreshGlossaryInputUI() {
+    const inp = document.getElementById("customGlossaryInput");
+    if (inp && document.activeElement !== inp) {
+      inp.value = (customGlossary || []).join(", ");
+    }
+  }
+
+  function syncIncomingCustomGlossary(serverArr) {
+    const cleaned = sanitizeGlossaryList(serverArr);
+    const prevSig = (customGlossary || []).join("|");
+    const nextSig = cleaned.join("|");
+    if (prevSig === nextSig) return;
+    customGlossary = cleaned;
+    roomState.customGlossary = cleaned.slice();
+    try { localStorage.setItem(GLOSSARY_STORAGE_KEY, JSON.stringify(cleaned)); } catch {}
+    refreshGlossaryInputUI();
+  }
+
+  async function saveCustomGlossaryList(nextList, syncToRoom = true) {
+    const cleaned = sanitizeGlossaryList(nextList);
+    customGlossary = cleaned;
+    roomState.customGlossary = cleaned.slice();
+    try { localStorage.setItem(GLOSSARY_STORAGE_KEY, JSON.stringify(cleaned)); } catch {}
+    refreshGlossaryInputUI();
+    if (syncToRoom && roomPass) {
+      try {
+        await patchRoom({ customGlossary: cleaned });
+      } catch {}
+    }
+  }
+
+  async function saveCustomGlossaryFromUI() {
+    const inp = document.getElementById("customGlossaryInput");
+    const btn = document.getElementById("customGlossarySaveBtn");
+    const rawStr = (inp ? inp.value : "").trim();
+    const parsed = rawStr ? rawStr.split(/[,，、\n]+/).map(s => s.trim()).filter(Boolean) : [];
+    await saveCustomGlossaryList(parsed, true);
+    if (inp) inp.value = customGlossary.join(", ");
+    if (btn) {
+      btn.textContent = t().glossarySaved;
+      setTimeout(() => { btn.textContent = t().glossarySave; }, 1200);
+    }
+  }
+
+  async function mergeGlossaryTerms(newTerms) {
+    const candidates = sanitizeGlossaryList(newTerms);
+    if (candidates.length === 0) return;
+    const combined = sanitizeGlossaryList([...candidates, ...(customGlossary || [])]);
+    const prevSig = (customGlossary || []).join("|");
+    const nextSig = combined.join("|");
+    if (prevSig === nextSig) return;
+    await saveCustomGlossaryList(combined, true);
+  }
+
+  function buildGlossaryWhisperHint(langCode) {
+    const terms = [];
+    if (langCode === "ko" && koPartnerHonorific) {
+      terms.push(koPartnerHonorific.trim());
+    }
+    const list = customGlossary || [];
+    for (let i = 0; i < list.length && terms.length < 12; i++) {
+      const w = list[i];
+      if (w && !terms.some(x => x.toLowerCase() === w.toLowerCase())) {
+        terms.push(w);
+      }
+    }
+    return terms.join(", ").slice(0, 160);
+  }
+
+  function buildGlossaryPromptNote() {
+    const list = customGlossary || [];
+    if (list.length === 0) return "";
+    return `[자주 쓰는 고유명사·애칭·지명 참고: ${list.join(", ")}]\n`;
+  }
+
+  async function learnGlossaryFromCorrection(prevOrig, editedOrig) {
+    if (!apiKey || !roomPass || isLearningGlossary) return;
+    const before = String(prevOrig || "").trim();
+    const after = String(editedOrig || "").trim();
+    if (!after || before === after || after.length < 2) return;
+    isLearningGlossary = true;
+    try {
+      const prompt = `음성인식 오류 수정 기록을 보고, 앞으로 음성인식 단어장에 등록할 고유명사(사람 이름, 애칭, 동네/지명, 가게명, 브랜드명, 회사명, 자주 틀리는 특수 용어)만 최대 3개 추출해줘.
+규칙:
+- 일반 명사, 동사, 형용사, 흔한 인사말, 문장 전체는 절대 포함하지 마.
+- 수정된 문장에 실제로 포함된 짧은 단어(2~15자)만 추출해.
+- 등록할 고유명사가 없으면 {"terms": []} 반환.
+- JSON으로만 응답: {"terms": ["단어1"]}
+
+수정 전: ${before}
+수정 후: ${after}`;
+      const data = await callGeminiWithFallback({
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.1,
+          maxOutputTokens: 160,
+          responseMimeType: "application/json"
+        }
+      }, { baseTimeoutMs: 5500, fallbackTimeoutMs: 6500 });
+      const parts = data.candidates?.[0]?.content?.parts || [];
+      let rawJson = "{}";
+      for (const p of parts) {
+        if (p.thought) continue;
+        if (p.text) { rawJson = p.text.trim(); break; }
+      }
+      rawJson = rawJson.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+      const parsed = JSON.parse(rawJson);
+      if (parsed && Array.isArray(parsed.terms) && parsed.terms.length > 0) {
+        await mergeGlossaryTerms(parsed.terms);
+      }
+    } catch {} finally {
+      isLearningGlossary = false;
+    }
+  }
+
+  async function maybeLearnGlossaryFromRecentChats(forceCheck = false) {
+    if (!apiKey || !roomPass || isLearningGlossary || callState !== "idle") return;
+    const msgs = (roomState.messages || []).filter(m => m && !m.hasPhoto && !m.hasVideo && m.type !== "call_log" && m.original);
+    if (msgs.length < 8) return;
+
+    const latestTs = msgs[msgs.length - 1].ts || 0;
+    let meta = { lastScanAt: 0, lastScanTs: 0 };
+    try {
+      const saved = JSON.parse(localStorage.getItem(GLOSSARY_META_KEY) || "null");
+      if (saved && typeof saved === "object") meta = { ...meta, ...saved };
+    } catch {}
+
+    const newSince = msgs.filter(m => (m.ts || 0) > (meta.lastScanTs || 0));
+    const typedNew = newSince.filter(m => !m.hasAudio);
+    const now = Date.now();
+    const cooldownOk = (now - (meta.lastScanAt || 0)) >= 30 * 60 * 1000;
+    const enoughNew = (newSince.length >= 25) || (typedNew.length >= 12) || (meta.lastScanTs === 0 && msgs.length >= 15);
+    if (!forceCheck && (!cooldownOk || !enoughNew)) return;
+
+    isLearningGlossary = true;
+    try {
+      const recentSlice = msgs.slice(-45);
+      const typedSlice = recentSlice.filter(m => !m.hasAudio).slice(-20);
+      const voiceSlice = recentSlice.filter(m => m.hasAudio).slice(-15);
+      const combined = Array.from(new Map([...typedSlice, ...voiceSlice].map(m => [m.ts, m])).values())
+        .sort((a, b) => (a.ts || 0) - (b.ts || 0));
+      const lines = combined.map(m => `- (${m.lang === "ko" ? "한" : "베"}) ${String(m.original).slice(0, 80)}`);
+
+      const prompt = `아래 한-베 대화에서 음성인식 단어장에 등록하면 도움이 될 '고유명사'(사람 이름, 애칭, 동네/도시/장소명, 음식점/가게명, 회사명, 브랜드명)만 골라 최대 8개 추출해줘.
+규칙:
+- 일반 단어, 흔한 호칭(오빠/자기/anh/em), 인사말, 긴 구절은 절대 넣지 마.
+- 한국어 또는 베트남어 짧은 단어(2~15자)만 뽑아.
+- 해당되는 고유명사가 없으면 {"terms": []} 반환.
+- JSON으로만 응답: {"terms": ["단어1", "단어2"]}
+
+${lines.join("\n")}`;
+
+      const data = await callGeminiWithFallback({
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.1,
+          maxOutputTokens: 220,
+          responseMimeType: "application/json"
+        }
+      }, { baseTimeoutMs: 6500, fallbackTimeoutMs: 7500 });
+
+      const parts = data.candidates?.[0]?.content?.parts || [];
+      let rawJson = "{}";
+      for (const p of parts) {
+        if (p.thought) continue;
+        if (p.text) { rawJson = p.text.trim(); break; }
+      }
+      rawJson = rawJson.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+      const parsed = JSON.parse(rawJson);
+      if (parsed && Array.isArray(parsed.terms) && parsed.terms.length > 0) {
+        await mergeGlossaryTerms(parsed.terms);
+      }
+      try {
+        localStorage.setItem(GLOSSARY_META_KEY, JSON.stringify({ lastScanAt: now, lastScanTs: latestTs }));
+      } catch {}
+    } catch {} finally {
+      isLearningGlossary = false;
+    }
+  }
+
   function getHonorificRule(lang = myRole) {
     const contextFlowRule = "- 직전 상대방 발화(질문, 걱정, 제안 등)와의 대화 흐름을 반드시 반영해 사전식 직역이 아닌 실제 대화 상황에 맞는 자연스러운 구어체 대답으로 의역해.";
     if (lang === "ko") {
@@ -16014,13 +16303,38 @@ ${getHonorificRule(myRole)}
       }
 
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const is38Model = model.includes("3.8");
+      let injectedThinking = false;
+      let reqBody = bodyObj;
+      if (is38Model) {
+        const genCfg = { ...(bodyObj.generationConfig || {}) };
+        if (!genCfg.thinkingConfig) {
+          genCfg.thinkingConfig = { thinkingLevel: opts.thinkingLevel || "low" };
+          injectedThinking = true;
+        }
+        // thinking 토큰이 maxOutputTokens에 포함되므로 짧은 JSON이 잘리지 않도록 최소 1024 보장
+        if (genCfg.maxOutputTokens && Number(genCfg.maxOutputTokens) < 1024) {
+          genCfg.maxOutputTokens = 1024;
+        }
+        reqBody = { ...bodyObj, generationConfig: genCfg };
+      }
+
       const t0 = Date.now();
       try {
-        const res = await fetchWithTimeout(url, {
+        let res = await fetchWithTimeout(url, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(bodyObj)
+          body: JSON.stringify(reqBody)
         }, timeout);
+
+        // 혹시 thinkingConfig 파라미터가 400으로 거절되면 안전망으로 원본 payload로 1회 즉시 재시도
+        if (res.status === 400 && injectedThinking) {
+          res = await fetchWithTimeout(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(bodyObj)
+          }, timeout);
+        }
 
         if (res.ok) {
           const json = await res.json();
@@ -16063,7 +16377,7 @@ ${getHonorificRule(myRole)}
   /* ================= 무전기 / 음성 번역 로직 (32kbps + 하이브리드 업로드) ================= */
 
   micBtn.addEventListener("click", async () => {
-    if (isProcessing || isRecording || isStartingRecording || !apiKey) return;
+    if (isProcessing || isRecording || isStartingRecording || isFinishingRecording || !apiKey) return;
 
     if (isLockedByOther) {
       const nextVal = isReservedByMe ? "" : myRole;
@@ -16138,8 +16452,82 @@ ${getHonorificRule(myRole)}
     }
   }
 
+  const EXTERNAL_MIC_REGEX = /bluetooth|\bbt\b|hands[\s-]?free|\bhfp\b|headset|earbud|airpod|buds|car|auto|usb|\bsco\b|wired|aux/i;
+  const BUILTIN_MIC_REGEX = /built[\s-]?in|internal|bottom|top|phone|speakerphone|microphone array|내장|하단|본체|마이크\s*어레이/i;
+
+  async function pickPreferredBuiltInMicDeviceId() {
+    try {
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.enumerateDevices !== "function") return "";
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const inputs = (devices || []).filter(d => d && d.kind === "audioinput" && d.deviceId);
+      if (inputs.length <= 1) return "";
+
+      const concrete = inputs.filter(d => d.deviceId !== "default" && d.deviceId !== "communications");
+      const pool = concrete.length > 0 ? concrete : inputs;
+
+      // 1순위: 라벨에 내장/본체 마이크가 명시된 기기 (블루투스·차량 제외)
+      const explicitInternal = pool.find(d => d.label && BUILTIN_MIC_REGEX.test(d.label) && !EXTERNAL_MIC_REGEX.test(d.label));
+      if (explicitInternal) return explicitInternal.deviceId;
+
+      // 2순위: 라벨이 존재하면서 외부/블루투스/차량이 아닌 기기
+      const nonExternal = pool.find(d => d.label && !EXTERNAL_MIC_REGEX.test(d.label));
+      if (nonExternal) return nonExternal.deviceId;
+
+      return "";
+    } catch {
+      return "";
+    }
+  }
+
+  function updateRecMicBadge(stream) {
+    const badge = document.getElementById("recMicBadge");
+    if (!badge) return;
+    if (!stream) {
+      badge.classList.add("hidden");
+      badge.textContent = "";
+      badge.classList.remove("external");
+      return;
+    }
+    const track = stream.getAudioTracks()[0];
+    const label = (track && track.label) ? String(track.label).trim() : "";
+    if (!label) {
+      badge.classList.add("hidden");
+      return;
+    }
+    const isExt = EXTERNAL_MIC_REGEX.test(label) && !BUILTIN_MIC_REGEX.test(label);
+    badge.textContent = isExt ? t().micExternal : t().micBuiltIn;
+    badge.classList.toggle("external", isExt);
+    badge.classList.remove("hidden");
+  }
+
+  async function acquireVoiceMessageStream() {
+    const preferredMicId = await pickPreferredBuiltInMicDeviceId();
+    // 통화 모드(블루투스 HFP 저음질) 진입을 막기 위해 echoCancellation·autoGainControl 해제, 주행 소음 억제(noiseSuppression)만 유지
+    const idealAudio = {
+      echoCancellation: false,
+      noiseSuppression: true,
+      autoGainControl: false,
+      channelCount: { ideal: 1 },
+      sampleRate: { ideal: 48000 }
+    };
+    if (preferredMicId) {
+      idealAudio.deviceId = { ideal: preferredMicId };
+    }
+    try {
+      return await navigator.mediaDevices.getUserMedia({ audio: idealAudio });
+    } catch {
+      try {
+        return await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: false }
+        });
+      } catch {
+        return await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
+    }
+  }
+
   async function startRecording() {
-    if (isRecording || isStartingRecording) return;
+    if (isRecording || isStartingRecording || isFinishingRecording) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
       reportDiag("no_support");
       alert(t().diagNoSupport);
@@ -16180,22 +16568,18 @@ ${getHonorificRule(myRole)}
           stopStreamOnFinish = false;
         }
       } else {
-        currentStream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true
-          }
-        });
+        currentStream = await acquireVoiceMessageStream();
         stopStreamOnFinish = true;
       }
+
+      updateRecMicBadge(currentStream);
 
       if (myDiagCode === "mic_denied" || myDiagCode === "rec_err") {
         reportDiag(inAppName ? "in_app" : "");
       }
 
       const mimeType = pickAudioMimeType();
-      const options = { audioBitsPerSecond: 64000 };
+      const options = { audioBitsPerSecond: 128000 };
       if (mimeType) options.mimeType = mimeType;
 
       audioChunks = [];
@@ -16204,6 +16588,7 @@ ${getHonorificRule(myRole)}
       lastChunkVolLevel = 0;
       lastChunkAt = 0;
       cancelRequested = false;
+      isFinishingRecording = false;
       recStartTime = Date.now();
 
       try {
@@ -16217,13 +16602,18 @@ ${getHonorificRule(myRole)}
         if (e.data && e.data.size > 0) {
           audioChunks.push(e.data);
           // Fallback reactive bar level from chunk byte size when AudioContext outputs flat samples
-          const norm = Math.min(88, Math.max(12, Math.round((e.data.size / 1400) * 58)));
+          const norm = Math.min(88, Math.max(12, Math.round((e.data.size / 2200) * 58)));
           lastChunkVolLevel = norm;
           lastChunkAt = Date.now();
         }
       };
 
       mediaRecorder.onstop = async () => {
+        if (recTailStopTimer) {
+          clearTimeout(recTailStopTimer);
+          recTailStopTimer = null;
+        }
+        isFinishingRecording = false;
         const backupTranscript = getSpeechBackupText();
         stopMeterAndStream();
         const duration = Date.now() - recStartTime;
@@ -16255,7 +16645,7 @@ ${getHonorificRule(myRole)}
       } catch {
         mediaRecorder.start();
       }
-      startSpeechBackup();
+      // 모바일 마이크 세션·블루투스 충돌 방지를 위해 수동 음성녹음 시 내장 SpeechRecognition 병행 중단
       isRecording = true;
       isStartingRecording = false;
       isMyTurn = false;
@@ -16362,6 +16752,7 @@ ${getHonorificRule(myRole)}
 
   function stopMeterAndStream() {
     stopSpeechBackup();
+    updateRecMicBadge(null);
     if (meterRaf) { cancelAnimationFrame(meterRaf); meterRaf = null; }
     if (recTimerId) { clearInterval(recTimerId); recTimerId = null; }
     if (audioCtx) { audioCtx.close().catch(() => {}); audioCtx = null; analyser = null; }
@@ -16374,19 +16765,36 @@ ${getHonorificRule(myRole)}
   }
 
   function cancelRecording() {
-    if (!isRecording || !mediaRecorder) return;
+    if ((!isRecording && !isFinishingRecording) || !mediaRecorder) return;
+    if (recTailStopTimer) {
+      clearTimeout(recTailStopTimer);
+      recTailStopTimer = null;
+    }
     cancelRequested = true;
     isRecording = false;
+    isFinishingRecording = false;
     updateButtonUI();
-    mediaRecorder.stop();
+    try {
+      if (mediaRecorder.state !== "inactive") mediaRecorder.stop();
+    } catch {}
   }
 
   function finishRecording() {
-    if (!isRecording || !mediaRecorder) return;
+    if (!isRecording || isFinishingRecording || !mediaRecorder) return;
     cancelRequested = false;
     isRecording = false;
-    updateButtonUI();
-    mediaRecorder.stop();
+    isFinishingRecording = true;
+    isProcessing = true;
+    setProcessingStage("recognizing");
+    // 말끝 어미·성조 잘림 방지를 위해 0.28초 테일 버퍼 녹음 후 정지
+    if (recTailStopTimer) clearTimeout(recTailStopTimer);
+    recTailStopTimer = setTimeout(() => {
+      recTailStopTimer = null;
+      isFinishingRecording = false;
+      if (mediaRecorder && mediaRecorder.state !== "inactive") {
+        try { mediaRecorder.stop(); } catch {}
+      }
+    }, VOICE_TAIL_BUFFER_MS);
   }
 
   async function finishTurnLock(extraPatch = {}) {
@@ -16528,6 +16936,146 @@ ${getHonorificRule(myRole)}
     return `[이전 대화 문맥 참고]\n${lines.join("\n")}\n\n`;
   }
 
+  function base64ToBlob(b64, mimeType) {
+    const binary = atob(b64);
+    const len = binary.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) bytes[i] = binary.charCodeAt(i);
+    return new Blob([bytes], { type: mimeType || "audio/mp4" });
+  }
+
+  async function preprocessVoiceBlobForStt(audioBlob, cleanMime) {
+    const fallback = { blob: audioBlob, mime: cleanMime || "audio/mp4", preprocessed: false };
+    try {
+      if (!audioBlob || audioBlob.size < 1024) return fallback;
+      const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!OfflineCtx) return fallback;
+
+      const arrBuf = await audioBlob.arrayBuffer();
+      if (!arrBuf || arrBuf.byteLength < 512) return fallback;
+
+      let decoded = null;
+      try {
+        // 하드웨어 오디오 경로(블루투스 등)를 건드리지 않고 OfflineAudioContext로 디코딩
+        const decCtx = new OfflineCtx(1, 16000, 16000);
+        decoded = await decCtx.decodeAudioData(arrBuf.slice(0));
+      } catch {
+        if (AudioCtx) {
+          const tmpCtx = new AudioCtx();
+          try {
+            decoded = await tmpCtx.decodeAudioData(arrBuf.slice(0));
+          } finally {
+            tmpCtx.close().catch(() => {});
+          }
+        }
+      }
+      if (!decoded || !decoded.length || decoded.duration <= 0.15 || decoded.duration > 120) {
+        return fallback;
+      }
+
+      const targetRate = LIVE_WAV_SAMPLE_RATE;
+      const targetLen = Math.max(1600, Math.ceil(decoded.duration * targetRate));
+      const offCtx = new OfflineCtx(1, targetLen, targetRate);
+      const src = offCtx.createBufferSource();
+      src.buffer = decoded;
+
+      // 차량 엔진·노면 저주파(120Hz 이하) 제거 + 16kHz 변환 안티앨리어싱(7.4kHz)
+      const hp = offCtx.createBiquadFilter();
+      hp.type = "highpass";
+      hp.frequency.value = 120;
+      hp.Q.value = 0.707;
+
+      const lp = offCtx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.value = 7400;
+      lp.Q.value = 0.707;
+
+      src.connect(hp);
+      hp.connect(lp);
+      lp.connect(offCtx.destination);
+      src.start(0);
+
+      const rendered = await offCtx.startRendering();
+      const pcm = rendered.getChannelData(0);
+      if (!pcm || pcm.length < 1600) return fallback;
+
+      const wavBlob = encodePcmToWavBlob([pcm], targetRate, targetRate);
+      if (!wavBlob || wavBlob.size < 1024) return fallback;
+      return { blob: wavBlob, mime: "audio/wav", preprocessed: true };
+    } catch {
+      return fallback;
+    }
+  }
+
+  function shouldEscalateVoiceTo38(groqRes, durationSec = 0) {
+    // 2026년 12월 31일 23:59(KST)까지는 100% 3.8-flash(low) 교차 검증 적용
+    if (isVoice38PromoActive()) return true;
+    // 2027년 1월 1일 00:00(KST)부터는 Whisper 확신도가 애매한 문장만 자동 승격
+    if (!groqRes || !groqRes.ok || !groqRes.text) return true;
+    if (groqRes.usedJsonFallback) return true;
+    if (typeof groqRes.minLogProb === "number" && groqRes.minLogProb < -0.45) return true;
+    if (typeof groqRes.avgLogProb === "number" && groqRes.avgLogProb < -0.38) return true;
+    if (typeof groqRes.maxNoSpeechProb === "number" && groqRes.maxNoSpeechProb > 0.35) return true;
+    if (typeof groqRes.maxCompressionRatio === "number" && groqRes.maxCompressionRatio > 2.2) return true;
+    if (durationSec >= 5 && groqRes.text.length < 6) return true;
+    return false;
+  }
+
+  async function runGeminiAudioCrossCheck(sttBase64, sttMime, msgLang, contextText, whisperDraft = "", onRetryCb = null) {
+    const sourceLang = msgLang === "ko" ? "한국어" : "베트남어";
+    const targetLang = msgLang === "ko" ? "베트남어" : "한국어";
+    const glossaryNote = buildGlossaryPromptNote();
+    const draftLine = whisperDraft
+      ? `[1차 음성인식 초안 (오디오와 대조해 틀린 받침·성조·고유명사만 교정하세요)]: ${whisperDraft}\n`
+      : "";
+
+    const systemInstruction = `너는 한국어와 베트남어 음성메세지 전문 통역사야.
+[규칙]
+${getHonorificRule(msgLang)}
+- 오디오에서 실제로 들리는 화자의 ${sourceLang} 목소리만 정확하게 받아써서 자연스러운 구어체 ${targetLang}로 번역해.
+- 1차 음성인식 초안이 제공되면 반드시 오디오를 직접 듣고 대조해, 잘못 들린 자음·받침·베트남어 성조·고유명사만 정확히 바로잡아.
+- 배경 음악·노래 가사·TV 소리·차량 주행 소음은 철저히 무시하고, 들리지 않는 말을 이전 문맥으로 억지 생성하거나 화제를 바꿔치기하지 마.
+- 화자의 말 없이 잡음·노래뿐이면 {"original": "", "translated": ""} 반환.
+- 원문과 같은 문장 수 유지, 불필요한 설명 금지.
+- 반드시 JSON으로만 응답: {"original": "${sourceLang} 원문", "translated": "자연스러운 구어체 ${targetLang} 번역문"}`;
+
+    const data = await callGeminiWithFallback({
+      system_instruction: { parts: [{ text: systemInstruction }] },
+      contents: [{
+        role: "user",
+        parts: [
+          { text: `${contextText}${glossaryNote}${draftLine}[오디오 직접 청취 교정 및 ${targetLang} 번역]` },
+          { inline_data: { mime_type: normalizeGeminiAudioMime(sttMime), data: sttBase64 } }
+        ]
+      }],
+      generationConfig: {
+        temperature: 0.1,
+        maxOutputTokens: 1024,
+        responseMimeType: "application/json"
+      }
+    }, {
+      preferredModels: MEDIA_VISION_MODELS,
+      thinkingLevel: "low",
+      baseTimeoutMs: 10000,
+      fallbackTimeoutMs: 11500,
+      onRetry: onRetryCb
+    });
+
+    const parts = data.candidates?.[0]?.content?.parts || [];
+    let rawJson = "{}";
+    for (const p of parts) {
+      if (p.thought) continue;
+      if (p.text) { rawJson = p.text.trim(); break; }
+    }
+    rawJson = rawJson.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+    const parsed = JSON.parse(rawJson);
+    return {
+      orig: (parsed.original || "").trim(),
+      trans: (parsed.translated || "").trim()
+    };
+  }
+
   async function translateAudioAndBroadcast(audioBlob, cleanMime, durationSec = 0, backupTranscript = "") {
     let msgTs = 0;
 
@@ -16538,67 +17086,18 @@ ${getHonorificRule(myRole)}
       const slCode = myRole === "ko" ? "ko" : "vi";
       const tlCode = myRole === "ko" ? "vi" : "ko";
       const fallbackText = (backupTranscript || "").trim();
-      const preferGeminiAudio = true; // 한·베 모두 Gemini 오디오 직접 청취 1순위 -> 문제 시 Groq Whisper 자동 백업
-
-      const runGeminiDirectAudio = async (base64Audio) => {
-        setProcessingStage("translating");
-        const systemInstruction = `너는 한국어와 베트남어 실시간 전문 통역사야.
-[규칙]
-${getHonorificRule(myRole)}
-- 배경 음악, TV 소리, 주변 잡음은 철저히 무시하고 마이크에 가까이 말하는 화자의 ${sourceLang} 목소리만 정확하게 받아써.
-- 일상 구어체, 짧은 추임새, 베트남어 성조를 이전 대화 문맥에 맞게 자연스럽게 보정해 인식하고, 반드시 ${targetLang}로 번역해. (절대 원문과 같은 언어로 번역하지 마)
-- 화자의 말 없이 잡음·음악뿐이면 {"original": "", "translated": ""} 반환.
-- 원문과 같은 문장 수 유지, 불필요한 설명 금지.
-- 반드시 JSON으로만 응답: {"original": "${sourceLang} 원문", "translated": "자연스러운 구어체 ${targetLang} 번역문"}`;
-
-        const contextText = buildContextReference();
-        const contents = [
-          {
-            role: "user",
-            parts: [
-              { text: `${contextText}[현재 통역 지시: 배경 잡음은 무시하고 화자의 ${sourceLang} 음성을 정확히 받아쓴 뒤 반드시 ${targetLang}로 번역하세요]` },
-              { inline_data: { mime_type: normalizeGeminiAudioMime(cleanMime), data: base64Audio } }
-            ]
-          }
-        ];
-
-        const data = await callGeminiWithFallback({
-          system_instruction: { parts: [{ text: systemInstruction }] },
-          contents,
-          generationConfig: {
-            temperature: 0.2,
-            maxOutputTokens: 350,
-            responseMimeType: "application/json"
-          }
-        }, {
-          baseTimeoutMs: 7000,
-          fallbackTimeoutMs: 9000,
-          onRetry: () => setProcessingStage("retrying")
-        });
-
-        const parts = data.candidates?.[0]?.content?.parts || [];
-        let rawJson = "{}";
-        for (const p of parts) {
-          if (p.thought) continue;
-          if (p.text) { rawJson = p.text.trim(); break; }
-        }
-        rawJson = rawJson.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
-        const parsed = JSON.parse(rawJson);
-        return {
-          orig: (parsed.original || "").trim(),
-          trans: (parsed.translated || "").trim()
-        };
-      };
+      const contextText = buildContextReference();
+      const glossaryNote = buildGlossaryPromptNote();
 
       const runTextTranslation = async (recognizedOrig) => {
         setProcessingStage("translating");
         const systemInstruction = `너는 한국어와 베트남어 실시간 전문 통역사야.
 [규칙]
 ${getHonorificRule(myRole)}
-- 음성 인식으로 받아쓴 ${sourceLang} 구어체 문장이므로, 미세한 오탈자나 띄어쓰기는 자연스럽게 이해해 번역해. 특히 짧은 구어체에서 발음·성조 오인식으로 명백히 어색한 단어가 보일 때만 직전 대화 문맥을 참고해 자연스럽게 보정하고, 화제가 바뀐 정상 문장은 억지로 이전 문맥에 끼워 맞추지 마. 반드시 자연스러운 구어체 ${targetLang}로만 출력해. (절대 원문과 같은 언어로 출력하거나 설명을 덧붙이지 마)`;
+- 음성 인식으로 받아쓴 ${sourceLang} 구어체 문장이므로, 원문의 뜻을 바꾸지 말고 자연스러운 구어체 ${targetLang} 번역문만 출력해.
+- 직전 대화 문맥은 생략된 주어나 호칭을 파악할 때만 참고하고, 화제가 바뀐 문장을 억지로 이전 문맥에 끼워 맞추지 마. (원문 반복·설명 금지)`;
 
-        const contextText = buildContextReference();
-        const userPrompt = `${contextText}[${sourceLang} → ${targetLang} 번역]\n${recognizedOrig}`;
+        const userPrompt = `${contextText}${glossaryNote}[${sourceLang} → ${targetLang} 번역]\n${recognizedOrig}`;
         const contents = [
           {
             role: "user",
@@ -16613,7 +17112,7 @@ ${getHonorificRule(myRole)}
             system_instruction: { parts: [{ text: systemInstruction }] },
             contents,
             generationConfig: {
-              temperature: 0.2,
+              temperature: 0.15,
               maxOutputTokens: 280
             }
           }, {
@@ -16651,62 +17150,62 @@ ${getHonorificRule(myRole)}
         }
       };
 
-      let base64Audio = "";
+      // 재생용 원본 base64와 인식용 120Hz 주행소음 제거 WAV를 동시에 준비
+      const [base64Audio, sttAudio] = await Promise.all([
+        blobToBase64(audioBlob),
+        preprocessVoiceBlobForStt(audioBlob, cleanMime)
+      ]);
+
+      // 1단계: 전용 음성인식 Groq whisper-large-v3 (고유명사 단어장 힌트만 최소 전달)
+      const groqRes = await transcribeWithGroq(sttAudio.blob, sttAudio.mime, slCode, {
+        prompt: buildGlossaryWhisperHint(slCode)
+      });
+      const whisperDraft = (groqRes && groqRes.ok && groqRes.text) ? groqRes.text : "";
+
       let orig = "";
       let trans = "";
       let isUntranslated = false;
 
-      if (preferGeminiAudio) {
-        // 일반 채팅 베트남어: 1순위 Gemini 오디오 직접 청취 -> 실패 시 Groq whisper-large-v3 풀버전 자동 백업
-        base64Audio = await blobToBase64(audioBlob);
+      // 2단계: 12월 31일(KST)까지는 전량 3.8-flash(low) 교차 검증, 1월 1일부터는 Whisper 확신도 기반 자동 승격
+      const useCrossCheck38 = shouldEscalateVoiceTo38(groqRes, durationSec);
 
-        let geminiDirectOk = false;
+      if (useCrossCheck38) {
+        setProcessingStage("translating");
         try {
-          const directRes = await runGeminiDirectAudio(base64Audio);
-          geminiDirectOk = true;
-          orig = directRes.orig;
-          trans = directRes.trans;
+          const sttBase64 = sttAudio.preprocessed ? await blobToBase64(sttAudio.blob) : base64Audio;
+          const crossRes = await runGeminiAudioCrossCheck(
+            sttBase64,
+            sttAudio.mime,
+            myRole,
+            contextText,
+            whisperDraft,
+            () => setProcessingStage("retrying")
+          );
+          orig = crossRes.orig;
+          trans = crossRes.trans;
         } catch {
-          geminiDirectOk = false;
+          orig = "";
+          trans = "";
         }
 
-        if (!orig && (!geminiDirectOk || maxVolumePeak > 0.02)) {
-          setProcessingStage("retrying");
-          const groqRes = await transcribeWithGroq(audioBlob, cleanMime, slCode);
-          if (groqRes.ok && groqRes.text) {
-            orig = groqRes.text;
-          } else if (fallbackText) {
-            orig = fallbackText;
-          }
-
-          if (orig) {
-            const tr = await runTextTranslation(orig);
-            trans = tr.trans;
-            isUntranslated = tr.isUntranslated;
-          } else if (!geminiDirectOk && !groqRes.ok) {
-            throw new Error("all_stt_failed");
-          }
+        // 3.8 교차 검증이 실패하거나 비었더라도 Whisper 초안이 있으면 안전하게 텍스트 번역으로 구제
+        if (!orig && (whisperDraft || fallbackText)) {
+          orig = whisperDraft || fallbackText;
+          const tr = await runTextTranslation(orig);
+          trans = tr.trans;
+          isUntranslated = tr.isUntranslated;
+        } else if (orig && !trans) {
+          const tr = await runTextTranslation(orig);
+          trans = tr.trans;
+          isUntranslated = tr.isUntranslated;
         }
       } else {
-        // 한국어(채팅/영통) & 베트남어 영통 중: 1순위 Groq Whisper (한: turbo / 베: large-v3 풀버전)
-        const base64Promise = blobToBase64(audioBlob);
-        const groqRes = await transcribeWithGroq(audioBlob, cleanMime, slCode);
-        base64Audio = await base64Promise;
-
-        if (groqRes.ok && groqRes.text) {
-          orig = groqRes.text;
-        } else if (fallbackText) {
-          orig = fallbackText;
-        }
-
+        // Whisper 확신도가 매우 높은 문장(1월 이후): 초고속 3.5-flash-lite 텍스트 번역
+        orig = whisperDraft || fallbackText;
         if (orig) {
           const tr = await runTextTranslation(orig);
           trans = tr.trans;
           isUntranslated = tr.isUntranslated;
-        } else if (!groqRes.ok || maxVolumePeak > 0.02) {
-          const directRes = await runGeminiDirectAudio(base64Audio);
-          orig = directRes.orig;
-          trans = directRes.trans;
         }
       }
 
@@ -16750,6 +17249,7 @@ ${getHonorificRule(myRole)}
       });
       await finishTurnLock({ lastMsgTs: syncTs });
       sendPushToPartner("msg");
+      maybeLearnGlossaryFromRecentChats(false);
 
       if (callState === "idle") {
         uploadAudioToFirebase(msgTs, base64Audio, cleanMime);
@@ -16875,6 +17375,7 @@ ${getHonorificRule(myRole)}
       try {
         await saveMessagesToDb(updatedMessages, syncTs, { upsertMsg: newMsg, throwOnFail: true });
         sendPushToPartner("msg");
+        maybeLearnGlossaryFromRecentChats(false);
       } catch (saveErr) {
         roomState.messages = (roomState.messages || []).filter(m => m.ts !== msgTs);
         lastRenderSig = "";
