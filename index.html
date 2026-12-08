@@ -79,34 +79,40 @@
     #diagBanner { background: #3e2723; color: #ffcc80; padding: 6px 14px; font-size: 12px; border-bottom: 1px solid #5d4037; flex-shrink: 0; }
 
     #installBanner {
-      background: linear-gradient(135deg, #ff5e7e, #ff8a65);
+      background: linear-gradient(135deg, #c62828, #ef6c00);
       color: #fff;
-      padding: 8px 12px;
+      padding: 10px 12px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
       flex-shrink: 0;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.22);
+      border-bottom: 2px solid #ffd54f;
+      box-shadow: 0 3px 12px rgba(0,0,0,0.38);
       z-index: 25;
     }
-    .install-banner-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
-    .install-banner-icon { width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0; box-shadow: 0 2px 6px rgba(0,0,0,0.25); }
-    .install-banner-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-    .install-banner-title { font-size: 13px; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .install-banner-sub { font-size: 11px; opacity: 0.92; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .install-banner-left { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; }
+    .install-banner-icon { width: 34px; height: 34px; border-radius: 8px; flex-shrink: 0; box-shadow: 0 2px 6px rgba(0,0,0,0.3); border: 1.5px solid rgba(255,255,255,0.6); }
+    .install-banner-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .install-banner-title { font-size: 13px; font-weight: 800; line-height: 1.25; }
+    .install-banner-sub { font-size: 11.5px; opacity: 0.96; line-height: 1.3; }
     #installBannerBtn {
-      padding: 7px 13px;
-      border: none;
-      border-radius: 16px;
+      padding: 8px 13px;
+      border: 1.5px solid #fff;
+      border-radius: 18px;
       background: #fff;
-      color: #e91e63;
-      font-size: 12px;
-      font-weight: bold;
+      color: #c62828;
+      font-size: 12.5px;
+      font-weight: 800;
       cursor: pointer;
       white-space: nowrap;
       flex-shrink: 0;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.18);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.28);
+      animation: installPulse 2.2s ease-in-out infinite;
+    }
+    @keyframes installPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.05); }
     }
     #installBannerBtn:active { transform: scale(0.95); }
 
@@ -302,14 +308,32 @@
     #modelStatsCloseBtn { background: #555; }
     .error-log-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
     .error-clear-btn { padding: 3px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--btn-bg); color: var(--text-sub); font-size: 11px; font-weight: bold; cursor: pointer; }
-    .error-log-box { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; max-height: 190px; overflow-y: auto; margin-top: 5px; }
-    .error-log-item { border-bottom: 1px solid var(--border); padding-bottom: 5px; display: flex; flex-direction: column; gap: 2px; }
+    .error-log-box { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; margin-top: 5px; }
+    .error-log-item { border-bottom: 1px solid var(--border); padding-bottom: 7px; display: flex; flex-direction: column; gap: 4px; }
     .error-log-item:last-child { border-bottom: none; padding-bottom: 0; }
-    .error-log-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; font-weight: bold; }
+    .error-log-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; font-weight: bold; flex-wrap: wrap; }
+    .error-log-head-right { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
     .error-role-me { color: #64b5f6; }
     .error-role-other { color: #ffb74d; }
     .error-log-time { color: var(--text-muted); font-weight: normal; font-size: 10.5px; }
-    .error-log-msg { font-size: 11.5px; color: var(--text); word-break: break-word; line-height: 1.38; }
+    .error-sev-badge { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; font-weight: bold; padding: 2px 7px; border-radius: 10px; width: fit-content; }
+    .error-sev-ignore { background: rgba(76, 175, 80, 0.16); color: #66bb6a; border: 1px solid rgba(76, 175, 80, 0.35); }
+    .error-sev-warn { background: rgba(255, 193, 7, 0.16); color: #ffd54f; border: 1px solid rgba(255, 193, 7, 0.35); }
+    .error-sev-media { background: rgba(255, 152, 0, 0.18); color: #ffb74d; border: 1px solid rgba(255, 152, 0, 0.38); }
+    .error-sev-crit { background: rgba(244, 67, 54, 0.16); color: #ef5350; border: 1px solid rgba(244, 67, 54, 0.38); }
+    body.light-theme .error-sev-ignore { color: #2e7d32; }
+    body.light-theme .error-sev-warn { color: #b26a00; }
+    body.light-theme .error-sev-media { color: #e65100; }
+    body.light-theme .error-sev-crit { color: #c62828; }
+    .error-diag-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .error-ai-btn { padding: 2px 7px; border-radius: 8px; border: 1px solid var(--border); background: var(--btn-bg); color: var(--btn-text); font-size: 11px; font-weight: bold; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+    .error-ai-btn.highlight { background: #0078ff; color: #fff; border-color: #42a5f5; }
+    .error-ai-btn:disabled { opacity: 0.55; cursor: wait; }
+    .error-diag-summary { font-size: 12px; font-weight: bold; color: var(--text); line-height: 1.4; }
+    .error-diag-action { font-size: 11px; color: var(--text-sub); line-height: 1.38; }
+    .error-log-msg { font-size: 10.5px; color: var(--text-muted); word-break: break-word; line-height: 1.35; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: rgba(0,0,0,0.16); padding: 4px 6px; border-radius: 6px; }
+    body.light-theme .error-log-msg { background: rgba(0,0,0,0.05); }
+    .error-ai-result { font-size: 11.5px; color: var(--text); background: rgba(0, 120, 255, 0.12); border-left: 3px solid #42a5f5; padding: 6px 8px; border-radius: 6px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
     .error-log-empty { font-size: 12px; color: var(--text-muted); text-align: center; padding: 10px 4px; }
 
     #mediaGalleryModal {
@@ -380,62 +404,90 @@
       flex: 1;
       min-height: 0;
       overflow-y: auto;
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
-      align-content: start;
-      padding-right: 2px;
+      -webkit-overflow-scrolling: touch;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 2px 2px 10px;
     }
+    .gallery-date-header {
+      flex-shrink: 0;
+      align-self: flex-start;
+      background: var(--divider-bg);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: bold;
+      padding: 5px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      margin-top: 4px;
+    }
+    .gallery-date-header:first-child { margin-top: 0; }
     .gallery-item {
       position: relative;
+      flex-shrink: 0;
       width: 100%;
-      aspect-ratio: 1 / 1;
-      border-radius: 8px;
+      border-radius: 12px;
       overflow: hidden;
-      background: var(--surface-2);
+      background: #0d0f14;
       border: 1px solid var(--border);
       cursor: pointer;
       display: flex;
+      flex-direction: column;
+    }
+    .gallery-media-box {
+      position: relative;
+      width: 100%;
+      height: 230px;
+      background: #0d0f14;
+      display: flex;
       align-items: center;
       justify-content: center;
+      overflow: hidden;
     }
     .gallery-item img {
       width: 100%;
       height: 100%;
-      object-fit: cover;
+      object-fit: contain;
       display: block;
+      background: #0d0f14;
     }
     .gallery-item-placeholder {
-      font-size: 11px;
+      font-size: 13px;
       color: var(--text-muted);
       text-align: center;
-      padding: 4px;
+      padding: 12px;
     }
-    .gallery-video-badge {
+    .gallery-video-play-icon {
       position: absolute;
-      right: 4px;
-      bottom: 4px;
-      padding: 2px 6px;
-      border-radius: 8px;
-      background: rgba(0, 0, 0, 0.72);
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.65);
+      border: 2px solid rgba(255, 255, 255, 0.9);
       color: #fff;
-      font-size: 10.5px;
+      font-size: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding-left: 3px;
+      pointer-events: none;
+    }
+    .gallery-video-meta-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 12px;
+      background: var(--surface-2);
+      border-top: 1px solid var(--border);
+      font-size: 12px;
       font-weight: bold;
-      pointer-events: none;
+      color: var(--text-sub);
     }
-    .gallery-date-badge {
-      position: absolute;
-      left: 4px;
-      top: 4px;
-      padding: 1px 5px;
-      border-radius: 6px;
-      background: rgba(0, 0, 0, 0.58);
-      color: #fff;
-      font-size: 9.5px;
-      pointer-events: none;
-    }
+    .gallery-video-ttl-txt { color: #ffb74d; font-size: 11.5px; }
+    body.light-theme .gallery-video-ttl-txt { color: #e65100; }
     .gallery-empty {
-      grid-column: 1 / -1;
       text-align: center;
       padding: 48px 16px;
       color: var(--text-muted);
@@ -1221,14 +1273,21 @@
       max-width: 96vw;
     }
     #photoModal .photo-modal-actions button {
-      padding: 8px 12px;
+      padding: 8px 11px;
       border-radius: 18px;
-      font-size: 13px;
+      font-size: 12.5px;
       white-space: nowrap;
     }
     #photoModal #photoDownloadBtn {
       background: #2e323c;
       border: 1px solid rgba(255,255,255,0.22);
+    }
+    #photoModal #photoDeleteBtn,
+    #videoModal #videoDeleteBtn {
+      background: rgba(198, 40, 40, 0.88);
+      border: 1px solid rgba(255, 138, 128, 0.45);
+      color: #fff;
+      padding: 8px 10px;
     }
 
     #videoModal {
@@ -1763,16 +1822,16 @@
     #photoCloseBtn, #photoConfirmCancelBtn { background: #555; }
 
     #chatArea { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-    #subtitles { flex: 1; padding: 12px 14px 26px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+    #subtitles { flex: 1; padding: 12px 14px 30px; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; min-height: 0; }
     .load-more-hint { text-align: center; font-size: 12px; color: var(--text-muted); padding: 4px 0 8px; cursor: pointer; }
 
     .date-divider { align-self: center; background: var(--divider-bg); color: var(--text-sub); font-size: 11px; font-weight: bold; padding: 4px 12px; border-radius: 12px; margin: 4px 0; }
     .call-log-pill { align-self: center; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-sub); font-size: 12px; font-weight: bold; padding: 6px 14px; border-radius: 16px; display: flex; align-items: center; gap: 6px; }
     .call-log-time { font-size: 10px; color: var(--text-muted); font-weight: normal; }
 
-    .bubble { position: relative; padding: 10px 13px; border-radius: 12px; max-width: 90%; line-height: 1.45; box-shadow: 0 1px 2px rgba(0,0,0,0.12); transition: box-shadow 0.2s; }
+    .bubble { position: relative; padding: 10px 13px; border-radius: 12px; min-width: 124px; max-width: 90%; line-height: 1.45; box-shadow: 0 1px 2px rgba(0,0,0,0.12); transition: box-shadow 0.2s; }
     .bubble.mine { align-self: flex-end; background: var(--bubble-mine); }
-    .bubble.other { align-self: flex-start; background: var(--bubble-other); border-left: 4px solid #ff9800; }
+    .bubble.other { align-self: flex-start; background: var(--bubble-other); border-left: 4px solid #ff9800; padding-bottom: 14px; }
 
     .reply-quote { background: var(--quote-bg); border-left: 3px solid #42a5f5; padding: 4px 8px; border-radius: 6px; margin-bottom: 6px; font-size: 12px; color: var(--text-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
 
@@ -1814,8 +1873,8 @@
       font-weight: bold;
       pointer-events: none;
     }
-    .msg-actions { display: flex; align-items: center; gap: 6px; }
-    .msg-act-btn { border: none; background: transparent; color: var(--text-muted); font-size: 12px; cursor: pointer; padding: 2px 4px; border-radius: 4px; }
+    .msg-actions { display: flex; align-items: center; gap: 11px; }
+    .msg-act-btn { border: none; background: transparent; color: var(--text-muted); font-size: 13px; cursor: pointer; padding: 4px 6px; border-radius: 6px; }
     .msg-act-btn:active { opacity: 0.6; }
 
     .play-btn {
@@ -1865,21 +1924,23 @@
 
     .msg-heart-btn {
       position: absolute;
-      bottom: -10px;
-      right: 8px;
-      width: 24px;
-      height: 24px;
+      bottom: -14px;
+      left: 10px;
+      right: auto;
+      width: 26px;
+      height: 26px;
       border-radius: 50%;
       border: 1px solid var(--border);
       background: var(--surface);
-      font-size: 12px;
+      font-size: 13px;
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.34);
       padding: 0;
       line-height: 1;
+      z-index: 2;
     }
     .msg-heart-btn.liked { border-color: #e91e63; background: #2b151e; }
     .msg-heart-badge {
@@ -2286,6 +2347,7 @@
     <button id="photoRetranslateBtn" class="hidden" onclick="retranslateCurrentPhoto()" title="다시 번역">🔄</button>
     <button id="photoExplainBtn" onclick="analyzeCurrentPhotoInModal()">🔍 설명</button>
     <button id="photoDownloadBtn" onclick="downloadCurrentPhoto()">💾 저장</button>
+    <button id="photoDeleteBtn" class="hidden" onclick="deleteCurrentModalPhoto()" title="삭제">🗑️</button>
     <button id="photoCloseBtn" onclick="closePhotoModal()">닫기</button>
   </div>
 </div>
@@ -2303,6 +2365,7 @@
     <button id="videoAnalyzeBtn" onclick="analyzeCurrentVideoInModal()">📝 요약</button>
     <button id="videoRotateBtn" onclick="toggleVideoModalRotate()">🔄 회전</button>
     <button id="videoDownloadBtn" onclick="downloadCurrentVideo()">💾 저장</button>
+    <button id="videoDeleteBtn" class="hidden" onclick="deleteCurrentModalVideo()" title="삭제">🗑️</button>
     <button id="videoCloseBtn" onclick="closeVideoModal()">닫기</button>
   </div>
 </div>
@@ -2478,7 +2541,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v138</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v139</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2675,7 +2738,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 138;
+  const APP_VERSION = 139;
   const CLOUDINARY_CLOUD_NAME = "fcovkyoe";
   const CLOUDINARY_UPLOAD_PRESET = "anhem_video";
   const CLOUDINARY_MAX_BYTES = 100 * 1024 * 1024;
@@ -2905,6 +2968,8 @@
       videoRecHint: "720p · 최대 60초 촬영",
       videoRecRecording: "🔴 녹화 중... 누르면 종료 및 전송",
       deleteConfirm: "이 메시지를 삭제할까요?",
+      deletePhotoConfirm: "이 사진을 삭제할까요?\n(채팅방과 모아보기에서 모두 삭제됩니다)",
+      deleteVideoConfirm: "이 동영상을 삭제할까요?\n(채팅방과 모아보기에서 모두 삭제됩니다)",
       settingFont: "글자 크기",
       settingLang: "언어",
       themeToLight: "☀️ 라이트 모드",
@@ -2917,12 +2982,12 @@
       stkClear: "초기화",
       photoRotateLeft: "↺ 왼쪽 회전",
       photoRotateRight: "↻ 오른쪽 회전",
-      installBannerTitle: "홈 화면에 앱으로 추가",
-      installBannerSub: "주소창 없이 앱처럼 편하게 쓰기",
-      installBannerBtn: "📲 추가하기",
-      installSettingBtn: "📲 홈 화면에 추가",
-      installModalTitle: "📲 홈 화면에 앱으로 추가",
-      installDoneBtn: "✅ 추가 완료",
+      installBannerTitle: "⚠️ 꼭 홈 화면에 추가해서 사용해 주세요!",
+      installBannerSub: "안 하면 영상통화·알림·동영상 업로드가 끊길 수 있어요",
+      installBannerBtn: "📲 필수 설정",
+      installSettingBtn: "📲 홈 화면에 추가 (필수)",
+      installModalTitle: "⚠️ 홈 화면 앱 추가 (필수)",
+      installDoneBtn: "✅ 추가했어요",
       installCloseBtn: "닫기",
       mediaGalleryBtn: "🖼️ 사진/영상 모아보기",
       mediaGalleryTitle: "🖼️ 사진/영상 모아보기",
@@ -2951,8 +3016,8 @@
       modelStatsTitle: "ℹ️ 앱 정보",
       modelStatsCloseBtn: "닫기",
       infoVersion: "앱버전",
-      installStepsIOS: "1. 아래쪽 가운데 <b>공유 버튼 (⬆️)</b>을 누르세요.<br>2. 메뉴를 살짝 올려 <b>'홈 화면에 추가'</b>를 누르세요.<br>3. 오른쪽 위 <b>'추가'</b>를 누르면 완료!<br><br><small>※ 추가 완료를 누르면 이 버튼은 ⚙️ 설정으로 이동합니다.</small>",
-      installStepsAndroid: "1. 오른쪽 위 브라우저 <b>메뉴 (⋮)</b>를 누르세요.<br>2. <b>'홈 화면에 추가'</b> 또는 <b>'앱 설치'</b>를 누르세요.<br>3. <b>'추가'</b>를 누르면 바탕화면에 아이콘이 생깁니다!<br><br><small>※ 추가 완료를 누르면 이 버튼은 ⚙️ 설정으로 이동합니다.</small>",
+      installStepsIOS: "0. 잘로 등 다른 앱 안에서 열었다면 먼저 <b>Safari로 열기</b>를 눌러주세요.<br>1. 아래쪽 가운데 <b>공유 버튼 (⬆️)</b>을 누르세요.<br>2. 메뉴를 올려 <b>'홈 화면에 추가'</b>를 누르세요.<br>3. 오른쪽 위 <b>'추가'</b>를 누른 뒤, <b>바탕화면 아이콘</b>으로 접속해 주세요!<br><br><small>※ 홈 화면 아이콘으로 열면 이 안내는 자동으로 사라집니다.</small>",
+      installStepsAndroid: "0. 잘로·카톡 안에서 열었다면 먼저 <b>Chrome/브라우저로 열기</b>를 눌러주세요.<br>1. 오른쪽 위 브라우저 <b>메뉴 (⋮)</b>를 누르세요.<br>2. <b>'홈 화면에 추가'</b> 또는 <b>'앱 설치'</b>를 누르세요.<br>3. <b>'추가'</b>를 누른 뒤, <b>바탕화면 아이콘</b>으로 접속해 주세요!<br><br><small>※ 홈 화면 아이콘으로 열면 이 안내는 자동으로 사라집니다.</small>",
       liveStatusListening: "🟢 실시간 번역 중 (말씀하세요)",
       liveStatusSpeaking: "🔴 음성 인식 중...",
       liveStatusTranslating: "🌐 번역 중...",
@@ -3080,6 +3145,8 @@
       videoRecHint: "720p · Quay tối đa 60 giây",
       videoRecRecording: "🔴 Đang quay... Bấm để dừng & gửi",
       deleteConfirm: "Bạn muốn xóa tin nhắn này?",
+      deletePhotoConfirm: "Bạn muốn xóa ảnh này?\n(Sẽ xóa khỏi cả trò chuyện và kho ảnh)",
+      deleteVideoConfirm: "Bạn muốn xóa video này?\n(Sẽ xóa khỏi cả trò chuyện và kho video)",
       settingFont: "Cỡ chữ",
       settingLang: "Ngôn ngữ",
       themeToLight: "☀️ Chế độ sáng",
@@ -3092,11 +3159,11 @@
       stkClear: "Xóa hết",
       photoRotateLeft: "↺ Xoay trái",
       photoRotateRight: "↻ Xoay phải",
-      installBannerTitle: "Thêm vào màn hình chính",
-      installBannerSub: "Mở toàn màn hình tiện như ứng dụng",
-      installBannerBtn: "📲 Thêm",
+      installBannerTitle: "⚠️ Bắt buộc thêm vào màn hình chính!",
+      installBannerSub: "Không thêm có thể lỗi gọi video, thông báo & gửi video",
+      installBannerBtn: "📲 Cài ngay",
       installSettingBtn: "📲 Thêm vào màn hình chính",
-      installModalTitle: "📲 Thêm vào màn hình chính",
+      installModalTitle: "⚠️ Thêm vào màn hình chính (Cần thiết)",
       installDoneBtn: "✅ Đã thêm xong",
       installCloseBtn: "Đóng",
       mediaGalleryBtn: "🖼️ Kho ảnh & video",
@@ -3126,8 +3193,8 @@
       modelStatsTitle: "ℹ️ Thông tin ứng dụng",
       modelStatsCloseBtn: "Đóng",
       infoVersion: "Phiên bản",
-      installStepsIOS: "1. Bấm nút <b>Chia sẻ (⬆️)</b> ở giữa bên dưới.<br>2. Kéo xuống chọn <b>'Thêm vào MH chính'</b>.<br>3. Bấm <b>'Thêm'</b> ở góc trên bên phải là xong!<br><br><small>※ Bấm 'Đã thêm xong' để chuyển nút này vào ⚙️ Cài đặt.</small>",
-      installStepsAndroid: "1. Bấm <b>Menu (⋮)</b> ở góc trên bên phải.<br>2. Chọn <b>'Thêm vào màn hình chính'</b> hoặc <b>'Cài đặt ứng dụng'</b>.<br>3. Bấm <b>'Thêm'</b> là có biểu tượng ngoài màn hình!<br><br><small>※ Bấm 'Đã thêm xong' để chuyển nút này vào ⚙️ Cài đặt.</small>",
+      installStepsIOS: "0. Nếu đang mở trong Zalo, hãy bấm nút góc phải chọn <b>Mở bằng Safari</b> trước nhé!<br>1. Bấm nút <b>Chia sẻ (⬆️)</b> ở giữa bên dưới.<br>2. Kéo xuống chọn <b>'Thêm vào MH chính'</b>.<br>3. Bấm <b>'Thêm'</b> rồi mở bằng <b>biểu tượng ngoài màn hình chính</b> nhé!<br><br><small>※ Khi mở từ biểu tượng ngoài màn hình, thông báo này sẽ tự ẩn.</small>",
+      installStepsAndroid: "0. Nếu đang mở trong Zalo, hãy bấm nút góc phải chọn <b>Mở bằng Chrome</b> trước nhé!<br>1. Bấm <b>Menu (⋮)</b> ở góc trên bên phải.<br>2. Chọn <b>'Thêm vào màn hình chính'</b> hoặc <b>'Cài đặt ứng dụng'</b>.<br>3. Bấm <b>'Thêm'</b> rồi mở bằng <b>biểu tượng ngoài màn hình chính</b> nhé!<br><br><small>※ Khi mở từ biểu tượng ngoài màn hình, thông báo này sẽ tự ẩn.</small>",
       liveStatusListening: "🟢 Đang dịch trực tiếp (Hãy nói)",
       liveStatusSpeaking: "🔴 Đang nghe giọng nói...",
       liveStatusTranslating: "🌐 Đang dịch...",
@@ -3459,17 +3526,17 @@
   }
 
   function updatePwaInstallUI() {
-    const installed = isStandaloneMode() || localStorage.getItem("wt_pwa_installed") === "1";
+    const standalone = isStandaloneMode();
     const bannerEl = document.getElementById("installBanner");
     const settingBtn = document.getElementById("installSettingBtn");
     if (!bannerEl || !settingBtn) return;
 
-    if (installed) {
+    if (standalone) {
       bannerEl.classList.add("hidden");
-      settingBtn.classList.toggle("hidden", isStandaloneMode());
+      settingBtn.classList.add("hidden");
     } else {
       bannerEl.classList.remove("hidden");
-      settingBtn.classList.add("hidden");
+      settingBtn.classList.remove("hidden");
     }
   }
 
@@ -3518,6 +3585,11 @@
     localStorage.setItem("wt_pwa_installed", "1");
     closeInstallGuide(false);
     updatePwaInstallUI();
+    if (!isStandaloneMode()) {
+      alert(myRole === "ko"
+        ? "홈 화면에 생긴 앱 아이콘으로 다시 실행해 주세요!"
+        : "Hãy đóng trình duyệt và mở lại từ biểu tượng ứng dụng trên màn hình chính nhé!");
+    }
   }
 
   /* ================= IndexedDB 영구 미디어 캐시 ================= */
@@ -6377,6 +6449,8 @@
       const arr = Array.isArray(raw) ? raw.filter(x => x && x.ts) : [];
       roomState.photoAlbum = arr.sort((a, b) => (a.ts || 0) - (b.ts || 0)).slice(-MAX_PHOTO_MSGS);
       loadedAlbumTs = targetTs;
+      const gModal = document.getElementById("mediaGalleryModal");
+      if (gModal && !gModal.classList.contains("hidden")) renderMediaGallery();
     } catch {}
   }
 
@@ -6451,6 +6525,8 @@
       if (roomState.videoAlbum.length === 0 && !didSeedVideoAlbum) {
         seedVideoAlbumFromServer();
       }
+      const gModal = document.getElementById("mediaGalleryModal");
+      if (gModal && !gModal.classList.contains("hidden")) renderMediaGallery();
     } catch {}
   }
 
@@ -6648,7 +6724,9 @@
     else if (/iPad/i.test(ua)) dev = "iPad";
     else if (/Android/i.test(ua)) dev = "Android";
     let br = inAppName || "Browser";
-    if (!inAppName) {
+    if (isStandaloneMode()) {
+      br = "홈화면 앱";
+    } else if (!inAppName) {
       if (/SamsungBrowser/i.test(ua)) br = "Samsung";
       else if (/CriOS|Chrome/i.test(ua) && !/Edg/i.test(ua)) br = "Chrome";
       else if (/Safari/i.test(ua)) br = "Safari";
@@ -6656,6 +6734,7 @@
     return {
       v: APP_VERSION,
       dev: `${dev} ${br}`,
+      standalone: isStandaloneMode(),
       ts: Date.now()
     };
   }
@@ -7065,10 +7144,34 @@ ${getHonorificRule(msgLang)}
     await saveMessagesToDb(updated, syncTs, { upsertMsg: updated[idx], skipRender: true });
   }
 
-  async function deleteMyMessage(msgTs) {
-    if (!confirm(t().deleteConfirm)) return;
-    const target = roomState.messages.find(m => m.ts === msgTs);
-    if (!target) return;
+  function findMediaItemByTs(msgTs) {
+    if (!msgTs) return null;
+    const fromMsg = (roomState.messages || []).find(m => m && m.ts === msgTs);
+    if (fromMsg) return fromMsg;
+    const fromPhoto = (roomState.photoAlbum || []).find(p => p && p.ts === msgTs);
+    if (fromPhoto) return { ts: fromPhoto.ts, lang: fromPhoto.lang || "ko", hasPhoto: true };
+    const fromVideo = (roomState.videoAlbum || []).find(v => v && v.ts === msgTs);
+    if (fromVideo) return { ...fromVideo, hasVideo: true };
+    return null;
+  }
+
+  function canDeleteItem(item) {
+    if (!item || !item.ts) return false;
+    const isMedia = Boolean(item.hasPhoto || item.hasVideo || item.videoExpired);
+    if (isMedia) {
+      return myRole === "ko" || item.lang === myRole;
+    }
+    return item.lang === myRole;
+  }
+
+  async function deleteMyMessage(msgTs, fallbackItem = null) {
+    const target = findMediaItemByTs(msgTs) || fallbackItem;
+    if (!target || !canDeleteItem(target)) return false;
+
+    const confirmText = target.hasPhoto
+      ? t().deletePhotoConfirm
+      : ((target.hasVideo || target.videoExpired) ? t().deleteVideoConfirm : t().deleteConfirm);
+    if (!confirm(confirmText)) return false;
 
     if (currentPlayingTs === msgTs) stopCurrentAudio();
     if (target.hasAudio) {
@@ -7081,13 +7184,20 @@ ${getHonorificRule(msgLang)}
     }
     if (target.hasPhoto) {
       delete photoCache[msgTs];
+      delete photoTranslatedCache[`${msgTs}_ko`];
+      delete photoTranslatedCache[`${msgTs}_vi`];
       idbDelete("photos", msgTs);
       fetch(`${getPhotoBaseUrl()}/${msgTs}.json`, { method: "DELETE" }).catch(() => {});
       fetch(`${getMediaSizesBaseUrl()}/p/${msgTs}.json?print=silent`, { method: "DELETE" }).catch(() => {});
       removePhotoFromAlbum(msgTs);
     }
-    if (target.hasVideo) {
+    if (target.hasVideo || target.videoExpired) {
+      const isCurrentActiveJob = Boolean(pendingVideoQueue[0] && pendingVideoQueue[0].ts === msgTs);
       pendingVideoQueue = pendingVideoQueue.filter(q => q.ts !== msgTs);
+      if (isCurrentActiveJob) {
+        if (activeVideoXhr) { try { activeVideoXhr.abort(); } catch {} activeVideoXhr = null; }
+        if (activeVideoAbortCtrl) { try { activeVideoAbortCtrl.abort(); } catch {} activeVideoAbortCtrl = null; }
+      }
       delete videoJobStatusMap[msgTs];
       delete videoCache[msgTs];
       idbDelete("videos", msgTs);
@@ -7101,14 +7211,40 @@ ${getHonorificRule(msgLang)}
       removeVideoFromAlbum(msgTs);
     }
 
-    const updated = roomState.messages.filter(m => m.ts !== msgTs);
+    const updated = (roomState.messages || []).filter(m => m.ts !== msgTs);
     roomState.messages = updated;
     lastRenderSig = "";
     renderMessages(true);
 
+    const gModal = document.getElementById("mediaGalleryModal");
+    if (gModal && !gModal.classList.contains("hidden")) {
+      renderMediaGallery();
+    }
+
     const syncTs = Date.now();
     loadedMsgSyncTs = syncTs;
     await saveMessagesToDb(updated, syncTs, { deletedTs: msgTs });
+    return true;
+  }
+
+  async function deleteCurrentModalPhoto() {
+    const ts = currentModalPhotoTs;
+    if (!ts) return;
+    const item = findMediaItemByTs(ts) || { ts, hasPhoto: true, lang: myRole };
+    const deleted = await deleteMyMessage(ts, item);
+    if (deleted) {
+      closePhotoModal(false);
+    }
+  }
+
+  async function deleteCurrentModalVideo() {
+    const ts = currentModalVideoTs;
+    if (!ts) return;
+    const item = findMediaItemByTs(ts) || currentModalVideoMsg || { ts, hasVideo: true, lang: myRole };
+    const deleted = await deleteMyMessage(ts, item);
+    if (deleted) {
+      closeVideoModal(false);
+    }
   }
 
   async function markAudioUnavailable(msgTs) {
@@ -7889,14 +8025,14 @@ ${getHonorificRule(msgLang)}
       (subtitlesEl.scrollHeight - subtitlesEl.scrollTop - subtitlesEl.clientHeight) < 280;
 
     const attachSrc = (dataUrl) => {
-      const shouldScroll = allowAutoScroll || isStickyBottom || checkNearBottom();
+      const shouldScroll = Boolean(allowAutoScroll) && (isStickyBottom || checkNearBottom());
       imgEl.onload = () => {
-        if (shouldScroll || isStickyBottom) scrollToBottom(false);
+        if (allowAutoScroll && (shouldScroll || isStickyBottom)) scrollToBottom(false);
       };
       imgEl.src = dataUrl;
       imgEl.classList.remove("hidden");
       placeholderEl.classList.add("hidden");
-      if (shouldScroll || isStickyBottom) requestAnimationFrame(() => scrollToBottom(false));
+      if (allowAutoScroll && (shouldScroll || isStickyBottom)) requestAnimationFrame(() => scrollToBottom(false));
     };
 
     if (photoCache[ts]) {
@@ -8002,12 +8138,13 @@ ${getHonorificRule(msgLang)}
     const all = getAllMergedMediaItems();
     const galleryModal = document.getElementById("mediaGalleryModal");
     if (galleryModal && !galleryModal.classList.contains("hidden")) {
+      let filtered = all;
       if (mediaGalleryTab === "photo") {
-        return all.filter(m => m && m.hasPhoto);
+        filtered = all.filter(m => m && m.hasPhoto);
+      } else if (mediaGalleryTab === "video") {
+        filtered = all.filter(m => m && m.hasVideo && !isVideoExpiredMsg(m) && m.videoReady);
       }
-      if (mediaGalleryTab === "video") {
-        return all.filter(m => m && m.hasVideo && !isVideoExpiredMsg(m) && m.videoReady);
-      }
+      return filtered.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0));
     }
     return all;
   }
@@ -8215,6 +8352,11 @@ ${getHonorificRule(msgLang)}
     resetPhotoTransform();
     stopPhotoProgress(true);
     updatePhotoTranslateBtnUI();
+    const pDelBtn = document.getElementById("photoDeleteBtn");
+    if (pDelBtn) {
+      const pItem = findMediaItemByTs(ts);
+      pDelBtn.classList.toggle("hidden", !canDeleteItem(pItem));
+    }
     updateMediaModalCounter(ts, false);
     photoModal.classList.remove("hidden");
     ensureModalHistory();
@@ -8252,6 +8394,8 @@ ${getHonorificRule(msgLang)}
     stopPhotoProgress(true);
     const cnt = document.getElementById("photoModalCounter");
     if (cnt) cnt.classList.add("hidden");
+    const pDelBtn = document.getElementById("photoDeleteBtn");
+    if (pDelBtn) pDelBtn.classList.add("hidden");
     updatePhotoTranslateBtnUI();
     resetPhotoTransform();
     if (!fromPopState) releaseModalHistoryIfNoneOpen();
@@ -12275,13 +12419,27 @@ Quy tắc:
       }
     }, { passive: false });
 
+    let camPinchEndedAt = 0;
     const endCamPinch = (e) => {
       if (!e.touches || e.touches.length < 2) {
+        if (camPinchStartDist > 0) camPinchEndedAt = Date.now();
         camPinchStartDist = 0;
       }
     };
     videoRecModal.addEventListener("touchend", endCamPinch, { passive: true });
     videoRecModal.addEventListener("touchcancel", endCamPinch, { passive: true });
+
+    // 카메라 빈 화면 탭 시 열려 있는 AR 메뉴 닫기 (적용된 필터는 유지)
+    videoRecModal.addEventListener("click", (e) => {
+      if (videoRecModal.classList.contains("hidden")) return;
+      if (!faceFilterStates.cam.trayOpen) return;
+      if (Date.now() - camPinchEndedAt < 300) return;
+      if (e.target && e.target.closest && e.target.closest("#camFilterTray, .video-rec-top, #camZoomControls, #camModeSwitch, #videoRecShutterBtn")) {
+        return;
+      }
+      faceFilterStates.cam.trayOpen = false;
+      updateFaceFilterButtonsUI("cam");
+    });
   }
 
   function updateUnifiedCameraControlsLock(locked) {
@@ -13007,6 +13165,7 @@ Quy tắc:
   let currentModalVideoUrl = "";
   let currentModalVideoStorage = "";
   let currentModalVideoTs = 0;
+  let currentModalVideoMsg = null;
   let currentModalVideoMime = "video/mp4";
   let isVideoModalLandscape = false;
 
@@ -13079,11 +13238,17 @@ Quy tắc:
       videoModalPlayer.pause();
     } catch {}
     currentModalVideoTs = msg.ts;
+    currentModalVideoMsg = msg;
     currentModalVideoUrl = "";
     currentModalVideoStorage = "";
     isVideoModalLandscape = false;
     videoModal.classList.remove("force-landscape");
     if (videoRotateBtn) videoRotateBtn.classList.remove("active");
+    const vDelBtn = document.getElementById("videoDeleteBtn");
+    if (vDelBtn) {
+      const vItem = findMediaItemByTs(msg.ts) || msg;
+      vDelBtn.classList.toggle("hidden", !canDeleteItem(vItem));
+    }
     updateMediaModalCounter(msg.ts, true);
 
     setVideoModalOverlay(t().videoLoading, false);
@@ -13488,7 +13653,10 @@ Quy tắc:
     currentModalVideoUrl = "";
     currentModalVideoStorage = "";
     currentModalVideoTs = 0;
+    currentModalVideoMsg = null;
     isVideoModalLandscape = false;
+    const vDelBtn = document.getElementById("videoDeleteBtn");
+    if (vDelBtn) vDelBtn.classList.add("hidden");
     videoSwipeTracking = false;
     videoModal.classList.remove("force-landscape");
     if (videoRotateBtn) videoRotateBtn.classList.remove("active");
@@ -15050,11 +15218,11 @@ ${getHonorificRule(myRole)}
       replyBtn.onclick = () => setReplyTarget(m);
       actDiv.appendChild(replyBtn);
 
-      if (isMine) {
+      if (canDeleteItem(m)) {
         const delBtn = document.createElement("button");
         delBtn.className = "msg-act-btn";
         delBtn.textContent = "🗑️";
-        delBtn.onclick = () => deleteMyMessage(m.ts);
+        delBtn.onclick = () => deleteMyMessage(m.ts, m);
         actDiv.appendChild(delBtn);
       }
 
@@ -17842,6 +18010,196 @@ ${getHonorificRule(myRole)}
     saveModelStats();
   }
 
+  const errorAiExplainCache = {};
+
+  function diagnoseAppError(item) {
+    const cat = String((item && item.cat) || "").toLowerCase();
+    const raw = String((item && item.msg) || "");
+    const low = raw.toLowerCase();
+
+    const catMap = {
+      video_upload: "동영상 업로드",
+      video_play: "동영상 재생",
+      video_play_cld: "변환 영상 재생",
+      video_play_fb: "이전 영상 재생",
+      video_read: "영상 파일 읽기",
+      video_convert: "MP4 변환",
+      photo_send: "사진 전송",
+      diag: "기기/권한 상태",
+      js_error: "화면 스크립트",
+      promise_err: "백그라운드 작업"
+    };
+    const catLabel = catMap[cat] || (cat || "기타 오류");
+
+    // 1) 외부 인앱 브라우저(잘로·카톡·위챗 등) 자체 주입 스크립트 오류 -> 무시 가능
+    if (/zaloj[a-z0-9_]*|weixinjsbridge|kakaotalk|__gcrweb|webkit\.messagehandlers|script error\.?/i.test(raw)) {
+      return {
+        known: true,
+        sevClass: "error-sev-ignore",
+        badge: "🟢 무시 가능",
+        catLabel,
+        summary: "잘로(Zalo) 등 인앱 브라우저가 자체적으로 끼워 넣은 외부 스크립트 오류입니다. 우리 앱은 정상입니다.",
+        action: "Safari/Chrome 또는 홈 화면 앱 아이콘으로 접속하시면 더 안정적으로 쓸 수 있습니다."
+      };
+    }
+
+    // 2) 0바이트 빈 파일 / iCloud 미다운로드
+    if (/empty_video|empty_local_file_0b|empty_payload_0b|r2_verify_0b|empty file|0\s*b|batch_video_read_fail/i.test(raw) || cat === "video_read") {
+      return {
+        known: true,
+        sevClass: "error-sev-media",
+        badge: "🟠 빈 파일/읽기 실패",
+        catLabel,
+        summary: "동영상 데이터가 0바이트로 비어 있거나 iCloud 원본을 기기에서 다 읽지 못했습니다.",
+        action: "사진 앱에서 해당 영상을 먼저 한 번 재생해 기기에 저장한 뒤 다시 전송해 주세요."
+      };
+    }
+
+    // 3) 업로드 용량 불일치 / 누락
+    if (/r2_verify_short|r2_verify_404|mp_part_.*_empty/i.test(raw)) {
+      return {
+        known: true,
+        sevClass: "error-sev-media",
+        badge: "🟠 업로드 손상",
+        catLabel,
+        summary: "동영상 전송 도중 파일 일부가 서버에 정상 저장되지 않았습니다.",
+        action: "말풍선의 [재시도]를 누르거나 영상을 새로 선택해서 다시 보내 주세요."
+      };
+    }
+
+    // 4) 일시적 네트워크 / 타임아웃
+    if (/timeout|network_error|failed to fetch|load failed|network_save_failed|http_50[0234]|abort/i.test(low)) {
+      return {
+        known: true,
+        sevClass: "error-sev-warn",
+        badge: "🟡 일시적 네트워크",
+        catLabel,
+        summary: "Wi-Fi/모바일 데이터 전환이나 신호 약화로 통신이 잠시 끊겼습니다.",
+        action: "인터넷 연결을 확인한 뒤 잠시 후 다시 시도해 주세요."
+      };
+    }
+
+    // 5) 동영상 재생 코덱/형식 미지원
+    if (cat === "video_play" || cat === "video_play_cld" || cat === "video_play_fb" || /형식 미지원|디코딩 오류|src_not_supported/i.test(raw)) {
+      return {
+        known: true,
+        sevClass: "error-sev-media",
+        badge: "🟠 코덱/재생 미지원",
+        catLabel,
+        summary: "이 기기의 브라우저가 지원하지 않는 영상 코덱이거나 손상된 영상입니다.",
+        action: "영상 화면의 [변환하여 업로드] 버튼을 누르거나 💾 저장 후 갤러리에서 재생해 보세요."
+      };
+    }
+
+    // 6) MP4 변환(Cloudinary) 실패
+    if (cat === "video_convert" || /cloudinary|100mb/i.test(low)) {
+      return {
+        known: true,
+        sevClass: "error-sev-media",
+        badge: "🟠 MP4 변환 실패",
+        catLabel,
+        summary: "MP4 변환 서버 처리에 실패했거나 100MB 용량 제한을 초과했습니다.",
+        action: "100MB 이하 정상 영상인지 확인 후 다시 시도하거나 저장해서 시청해 주세요."
+      };
+    }
+
+    // 7) 권한 / 기기 진단
+    if (/mic_denied|cam_denied|notallowederror|permission/i.test(low)) {
+      return {
+        known: true,
+        sevClass: "error-sev-crit",
+        badge: "🔴 권한 차단",
+        catLabel,
+        summary: "마이크 또는 카메라 사용 권한이 거부되어 있습니다.",
+        action: "휴대폰/브라우저 사이트 설정에서 마이크와 카메라 권한을 허용해 주세요."
+      };
+    }
+    if (cat === "diag" && /no_support|rec_err|in_app/i.test(low)) {
+      return {
+        known: true,
+        sevClass: "error-sev-warn",
+        badge: "🟡 브라우저 제한",
+        catLabel,
+        summary: "현재 브라우저 환경에서 녹음이나 일부 기능이 제한되고 있습니다.",
+        action: "Safari 또는 Chrome으로 열거나 홈 화면에 앱으로 추가해 주세요."
+      };
+    }
+
+    // 8) 서버 인증/요청 오류
+    if (/http_40[134]|401|403/i.test(low)) {
+      return {
+        known: true,
+        sevClass: "error-sev-crit",
+        badge: "🔴 서버/인증 오류",
+        catLabel,
+        summary: "서버 인증 또는 파일 경로 접근이 거부되었습니다.",
+        action: "앱을 새로고침한 뒤 다시 시도해 보시고, 반복되면 서버 설정을 확인해 주세요."
+      };
+    }
+
+    // 9) 미등록 생소한 오류 -> AI 분석 유도
+    return {
+      known: false,
+      sevClass: "error-sev-crit",
+      badge: "🔴 확인 필요",
+      catLabel,
+      summary: "자주 발생하는 패턴에 없는 생소한 오류입니다.",
+      action: "오른쪽 [🤖 원인 분석] 버튼을 누르면 AI가 쉬운 한글로 바로 풀이해 줍니다."
+    };
+  }
+
+  async function explainErrorLogWithAI(item, cacheKey, btnEl, resultEl) {
+    if (!item || !apiKey) return;
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = "⏳ 분석 중...";
+    }
+    if (resultEl) {
+      resultEl.classList.remove("hidden");
+      resultEl.textContent = "⏳ AI가 오류 원인을 분석하고 있습니다...";
+    }
+    try {
+      const prompt = `다음은 한-베 번역 채팅·영상통화 웹앱(PWA)에서 발생한 오류 로그입니다. 개발 지식이 적은 사용자도 한눈에 이해할 수 있게 한국어로 아주 간결하게 3줄 이내로 설명해 주세요.
+형식:
+• 원인: (무슨 오류인지 쉽게 설명)
+• 심각도: (무시해도 되는지 / 재시도 필요한지 / 수정 필요한지)
+• 대처법: (사용자가 지금 할 행동 1가지)
+
+[로그 정보]
+- 발생 주체: ${item.role === "ko" ? "나(한국어)" : "상대방(베트남어)"}
+- 앱 버전: v${item.v || "?"}
+- 분류: ${item.cat || "unknown"}
+- 원문 메시지: ${item.msg || ""}`;
+
+      const data = await callGeminiWithFallback({
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.2, maxOutputTokens: 280 }
+      }, { baseTimeoutMs: 7000, fallbackTimeoutMs: 9000 });
+
+      const parts = data.candidates?.[0]?.content?.parts || [];
+      let answer = "";
+      for (const p of parts) {
+        if (p.thought) continue;
+        if (p.text && p.text.trim()) { answer = p.text.trim(); break; }
+      }
+      if (!answer) throw new Error("empty");
+      errorAiExplainCache[cacheKey] = answer;
+      if (resultEl) {
+        resultEl.classList.remove("hidden");
+        resultEl.textContent = answer;
+      }
+      if (btnEl) btnEl.textContent = "🤖 다시 분석";
+    } catch {
+      if (resultEl) {
+        resultEl.classList.remove("hidden");
+        resultEl.textContent = "⚠️ AI 분석 요청에 실패했습니다. 잠시 후 다시 눌러주세요.";
+      }
+      if (btnEl) btnEl.textContent = "🤖 원인 분석";
+    } finally {
+      if (btnEl) btnEl.disabled = false;
+    }
+  }
+
   function renderModelStatsModal() {
     const koSecEl = document.getElementById("koUsageSection");
     const koBoxEl = document.getElementById("koUsageBox");
@@ -17908,6 +18266,8 @@ ${getHonorificRule(myRole)}
         errBoxEl.appendChild(empty);
       } else {
         merged.forEach(item => {
+          const diag = diagnoseAppError(item);
+          const aiCacheKey = `${item.ts || 0}_${item.cat || ""}_${item.msg || ""}`;
           const row = document.createElement("div");
           row.className = "error-log-item";
 
@@ -17916,19 +18276,54 @@ ${getHonorificRule(myRole)}
           const who = document.createElement("span");
           const isMe = item.role === "ko";
           who.className = isMe ? "error-role-me" : "error-role-other";
-          who.textContent = `[${isMe ? "나" : "상대방"}${item.v ? ` v${item.v}` : ""}] ${item.cat || "err"}`;
+          who.textContent = `[${isMe ? "나" : "상대방"}${item.v ? ` v${item.v}` : ""}] ${diag.catLabel}`;
+          const headRight = document.createElement("span");
+          headRight.className = "error-log-head-right";
           const tm = document.createElement("span");
           tm.className = "error-log-time";
           tm.textContent = formatMsgTime(item.ts);
+          headRight.appendChild(tm);
           head.appendChild(who);
-          head.appendChild(tm);
+          head.appendChild(headRight);
+
+          const diagRow = document.createElement("div");
+          diagRow.className = "error-diag-row";
+          const sevBadge = document.createElement("span");
+          sevBadge.className = `error-sev-badge ${diag.sevClass}`;
+          sevBadge.textContent = diag.badge;
+          diagRow.appendChild(sevBadge);
+
+          const aiBtn = document.createElement("button");
+          aiBtn.className = "error-ai-btn" + (diag.known ? "" : " highlight");
+          aiBtn.textContent = errorAiExplainCache[aiCacheKey] ? "🤖 다시 분석" : "🤖 원인 분석";
+          diagRow.appendChild(aiBtn);
+
+          const sumEl = document.createElement("div");
+          sumEl.className = "error-diag-summary";
+          sumEl.textContent = diag.summary;
+
+          const actEl = document.createElement("div");
+          actEl.className = "error-diag-action";
+          actEl.textContent = `👉 ${diag.action}`;
 
           const msgEl = document.createElement("div");
           msgEl.className = "error-log-msg";
           msgEl.textContent = item.msg;
 
+          const aiResultEl = document.createElement("div");
+          aiResultEl.className = "error-ai-result" + (errorAiExplainCache[aiCacheKey] ? "" : " hidden");
+          if (errorAiExplainCache[aiCacheKey]) {
+            aiResultEl.textContent = errorAiExplainCache[aiCacheKey];
+          }
+
+          aiBtn.onclick = () => explainErrorLogWithAI(item, aiCacheKey, aiBtn, aiResultEl);
+
           row.appendChild(head);
+          row.appendChild(diagRow);
+          row.appendChild(sumEl);
+          row.appendChild(actEl);
           row.appendChild(msgEl);
+          row.appendChild(aiResultEl);
           errBoxEl.appendChild(row);
         });
       }
@@ -18282,25 +18677,39 @@ ${getHonorificRule(myRole)}
       return;
     }
 
-    list.forEach(m => {
+    // 최신 날짜가 맨 위로 오도록 내림차순 정렬하고 날짜 구분선 아래로 겹침 없이 세로 나열
+    const sortedDesc = list.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    let lastDateKey = "";
+
+    sortedDesc.forEach(m => {
+      if (m.ts) {
+        const dk = formatDateKey(m.ts);
+        if (dk !== lastDateKey) {
+          lastDateKey = dk;
+          const dateHeader = document.createElement("div");
+          dateHeader.className = "gallery-date-header";
+          dateHeader.textContent = formatDateDivider(m.ts);
+          gridEl.appendChild(dateHeader);
+        }
+      }
+
       const cell = document.createElement("div");
       cell.className = "gallery-item";
 
-      const dateBadge = document.createElement("div");
-      dateBadge.className = "gallery-date-badge";
-      dateBadge.textContent = formatGalleryShortDate(m.ts);
+      const mediaBox = document.createElement("div");
+      mediaBox.className = "gallery-media-box";
 
       if (m.hasPhoto) {
         const placeholder = document.createElement("div");
         placeholder.className = "gallery-item-placeholder";
-        placeholder.textContent = "📷";
+        placeholder.textContent = `📷 ${text.photoLoading}`;
 
         const img = document.createElement("img");
         img.className = "hidden";
         img.loading = "lazy";
-        cell.appendChild(placeholder);
-        cell.appendChild(img);
-        cell.appendChild(dateBadge);
+        mediaBox.appendChild(placeholder);
+        mediaBox.appendChild(img);
+        cell.appendChild(mediaBox);
 
         cell.onclick = () => openPhotoModal(m.ts);
         loadPhotoIntoImg(m.ts, img, placeholder, false);
@@ -18309,26 +18718,33 @@ ${getHonorificRule(myRole)}
           const img = document.createElement("img");
           img.src = m.videoThumb;
           img.loading = "lazy";
-          cell.appendChild(img);
+          mediaBox.appendChild(img);
         } else {
           const placeholder = document.createElement("div");
           placeholder.className = "gallery-item-placeholder";
           placeholder.textContent = "🎬";
-          cell.appendChild(placeholder);
+          mediaBox.appendChild(placeholder);
         }
 
-        const vBadge = document.createElement("div");
-        vBadge.className = "gallery-video-badge";
-        vBadge.textContent = `▶ ${formatDuration(m.videoDuration || 0, false)}`;
-        cell.appendChild(vBadge);
+        const playIcon = document.createElement("div");
+        playIcon.className = "gallery-video-play-icon";
+        playIcon.textContent = "▶";
+        mediaBox.appendChild(playIcon);
+        cell.appendChild(mediaBox);
+
+        const metaBar = document.createElement("div");
+        metaBar.className = "gallery-video-meta-bar";
+        const durSpan = document.createElement("span");
+        durSpan.textContent = `🎬 ${formatDuration(m.videoDuration || 0, false)}`;
+        metaBar.appendChild(durSpan);
         const gTtl = formatVideoRemaining(m.ts);
         if (gTtl) {
-          const gTtlBadge = document.createElement("div");
-          gTtlBadge.className = "gallery-ttl-badge";
-          gTtlBadge.textContent = gTtl;
-          cell.appendChild(gTtlBadge);
+          const ttlSpan = document.createElement("span");
+          ttlSpan.className = "gallery-video-ttl-txt";
+          ttlSpan.textContent = `⏳ ${gTtl}`;
+          metaBar.appendChild(ttlSpan);
         }
-        cell.appendChild(dateBadge);
+        cell.appendChild(metaBar);
 
         cell.onclick = () => openVideoModal(m);
       }
@@ -18336,7 +18752,7 @@ ${getHonorificRule(myRole)}
       gridEl.appendChild(cell);
     });
     requestAnimationFrame(() => {
-      try { gridEl.scrollTop = gridEl.scrollHeight; } catch {}
+      try { gridEl.scrollTop = 0; } catch {}
     });
   }
 
