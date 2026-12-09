@@ -2311,7 +2311,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v143</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v144</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2470,7 +2470,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 143;
+  const APP_VERSION = 144;
   const CLOUDINARY_CLOUD_NAME = "fcovkyoe";
   const CLOUDINARY_UPLOAD_PRESET = "anhem_video";
   const CLOUDINARY_MAX_BYTES = 100 * 1024 * 1024;
@@ -6917,7 +6917,7 @@
     const systemInstruction = `너는 한국어와 베트남어 실시간 전문 통역사야.
 [규칙]
 ${getHonorificRule(msgLang)}
-- 반드시 입력된 ${sourceLang} 문장을 자연스러운 구어체 ${targetLang}로만 번역해서 출력해. (절대 원문과 같은 언어로 출력하거나 설명을 덧붙이지 마)`;
+- 반드시 입력된 ${sourceLang} 문장만 원문과 같은 문장 수·비슷한 길이의 간결한 구어체 ${targetLang}로 번역해서 출력해. (원문에 없는 말 추가·원문 반복·설명 금지)`;
 
     const contextText = buildContextReference();
     const userPrompt = `${contextText}[${sourceLang} → ${targetLang} 번역]\n${text}`;
@@ -7293,7 +7293,7 @@ ${getHonorificRule(msgLang)}
       const systemInstruction = `너는 한국어와 베트남어 실시간 전문 통역사야.
 [규칙]
 ${getHonorificRule(msgLang)}
-- 원문의 뜻을 절대 바꾸거나 없는 말을 지어내지 말고, 문맥에 가장 자연스러운 구어체 ${targetLang} 번역문 1가지만 출력해. (설명 금지)`;
+- 원문의 뜻을 바꾸거나 없는 말을 덧붙이지 말고, 원문과 비슷한 길이의 간결하고 자연스러운 구어체 ${targetLang} 번역문 1가지만 출력해. (설명 금지)`;
       const userPrompt = `${contextText}[${sourceLang} → ${targetLang} 번역]
 ${editedOrig}`;
 
@@ -7399,7 +7399,7 @@ ${editedOrig}`;
         const systemInstruction = `너는 한국어와 베트남어 실시간 전문 통역사야.
 [규칙]
 ${getHonorificRule(msgLang)}
-- 원문의 뜻을 절대 바꾸거나 없는 말을 지어내지 말고, 문맥에 가장 자연스러운 구어체 ${targetLang} 번역문 1가지만 출력해. (설명 금지)`;
+- 원문의 뜻을 바꾸거나 없는 말을 덧붙이지 말고, 원문과 비슷한 길이의 간결하고 자연스러운 구어체 ${targetLang} 번역문 1가지만 출력해. (설명 금지)`;
 
         const data = await callGeminiWithFallback({
           system_instruction: { parts: [{ text: systemInstruction }] },
@@ -11729,7 +11729,7 @@ Quy tắc:
     const systemInstruction = `너는 한국어와 베트남어 실시간 영상통화 전문 통역사야.
 [규칙]
 ${getHonorificRule(msgLang)}
-- 입력된 ${sourceLang} 원문의 의미를 임의로 바꾸거나 없는 말을 지어내지 말고, 원문 그대로 자연스러운 구어체 ${targetLang} 번역문 1가지만 출력해.
+- 입력된 ${sourceLang} 원문의 의미를 바꾸거나 없는 말을 덧붙이지 말고, 원문과 비슷한 길이의 간결한 구어체 ${targetLang} 번역문 1가지만 출력해.
 - 직전 대화 문맥은 생략된 주어나 호칭을 파악할 때만 참고하고, 원문 뜻과 다르게 추측해 바꾸지 마. (원문 반복·설명 금지)`;
     const userPrompt = `${liveCtxText}[${sourceLang} → ${targetLang} 실시간 통역]
 ${recognizedText}`;
@@ -16277,12 +16277,12 @@ ${lines.join("\n")}`;
   }
 
   function getHonorificRule(lang = myRole) {
-    const contextFlowRule = "- 직전 상대방 발화(질문, 걱정, 제안 등)와의 대화 흐름을 반드시 반영해 사전식 직역이 아닌 실제 대화 상황에 맞는 자연스러운 구어체 대답으로 의역해.";
+    const contextFlowRule = "- 직전 대화 흐름은 생략된 주어·상황을 이해할 때만 참고하고, 원문에 없는 수식어·감탄사·앞 대화 표현을 덧붙이지 말고 원문과 비슷한 길이와 문장 수로 간결하고 자연스러운 구어체로 번역해.";
     if (lang === "ko") {
       const targetCallout = (koPartnerHonorific || "em bé").trim() || "em bé";
-      return `- 화자(남자)가 특정 이름이나 별명을 말했을 때는 그대로 살리되, 기본 호칭을 쓰거나 주어가 생략·애매할 때는 화자 자신을 'anh', 상대방(여자)을 '${targetCallout}' 기준으로 불러서 다정한 베트남어 구어체로 번역해. (만약 '${targetCallout}'이 성조 없는 알파벳이나 영어·한국어 애칭이면 정확한 베트남어 성조나 자연스러운 베트남어 애칭으로 자동 보정해 사용하고, 고유 이름이면 그대로 살려.)\n${contextFlowRule}`;
+      return `- 화자(남자)가 특정 이름이나 별명을 말했을 때는 그대로 살리되, 기본 호칭을 쓰거나 주어가 생략·애매할 때는 화자 자신을 'anh', 상대방(여자)을 '${targetCallout}' 기준으로 자연스러운 베트남어 구어체로 번역해. (원문에 없는 호칭·수식어를 억지로 늘리지 말고, '${targetCallout}'이 성조 없는 알파벳이나 애칭이면 자연스러운 베트남어 표기로 보정해.)\n${contextFlowRule}`;
     }
-    return `- 화자(여자)가 실제로 말한 베트남어 호칭과 뉘앙스를 억지로 바꾸지 말고 그대로 살려서 자연스러운 한국어 구어체로 번역해.\n${contextFlowRule}\n- 특히 걱정이나 염려하는 말 뒤에 오는 'không sao cả', 'không làm sao cả' 같은 표현은 '아무 일도 없어요'로 직역하지 말고 문맥에 맞춰 '괜찮아요', '아무 문제 없어요'처럼 자연스럽게 번역해.`;
+    return `- 화자(여자)가 실제로 말한 베트남어 호칭과 뉘앙스를 그대로 살려서 간결하고 자연스러운 한국어 구어체로 번역해.\n${contextFlowRule}\n- 특히 걱정이나 염려하는 말 뒤에 오는 'không sao cả', 'không làm sao cả' 같은 표현은 '아무 일도 없어요'로 직역하지 말고 문맥에 맞춰 '괜찮아요', '아무 문제 없어요'처럼 자연스럽게 번역해.`;
   }
 
   function sleepMs(ms) {
@@ -17061,8 +17061,8 @@ ${getHonorificRule(msgLang)}
 - 1차 음성인식 초안이 제공되면 반드시 오디오를 직접 듣고 대조해, 잘못 들린 자음·받침·베트남어 성조·고유명사만 정확히 바로잡아.
 - 배경 음악·노래 가사·TV 소리·차량 주행 소음은 철저히 무시하고, 들리지 않는 말을 이전 문맥으로 억지 생성하거나 화제를 바꿔치기하지 마.
 - 화자의 말 없이 잡음·노래뿐이면 {"original": "", "translated": ""} 반환.
-- 원문과 같은 문장 수 유지, 불필요한 설명 금지.
-- 반드시 JSON으로만 응답: {"original": "${sourceLang} 원문", "translated": "자연스러운 구어체 ${targetLang} 번역문"}`;
+- 원문에 없는 수식어·감탄사·앞 대화 표현을 덧붙이지 말고, 원문과 같은 문장 수·비슷한 길이로 간결하게 번역해. (불필요한 설명 금지)
+- 반드시 JSON으로만 응답: {"original": "${sourceLang} 원문", "translated": "간결하고 자연스러운 구어체 ${targetLang} 번역문"}`;
 
     const data = await callGeminiWithFallback({
       system_instruction: { parts: [{ text: systemInstruction }] },
@@ -17120,8 +17120,8 @@ ${getHonorificRule(msgLang)}
         const systemInstruction = `너는 한국어와 베트남어 실시간 전문 통역사야.
 [규칙]
 ${getHonorificRule(myRole)}
-- 음성 인식으로 받아쓴 ${sourceLang} 구어체 문장이므로, 원문의 뜻을 바꾸지 말고 자연스러운 구어체 ${targetLang} 번역문만 출력해.
-- 직전 대화 문맥은 생략된 주어나 호칭을 파악할 때만 참고하고, 화제가 바뀐 문장을 억지로 이전 문맥에 끼워 맞추지 마. (원문 반복·설명 금지)`;
+- 음성 인식으로 받아쓴 ${sourceLang} 구어체 문장이므로, 의미 없는 말더듬·추임새('어, 음, 그니까' 등)만 자연스럽게 정리하고 원문에 없는 말을 덧붙이거나 뜻을 바꾸지 마.
+- 원문과 같은 문장 수·비슷한 길이의 간결한 구어체 ${targetLang} 번역문 1가지만 출력해. (원문 반복·부연 설명 금지)`;
 
         const userPrompt = `${contextText}${glossaryNote}[${sourceLang} → ${targetLang} 번역]\n${recognizedOrig}`;
         const contents = [
@@ -17324,7 +17324,7 @@ ${getHonorificRule(myRole)}
         const systemInstruction = `너는 한국어와 베트남어 실시간 전문 통역사야.
 [규칙]
 ${getHonorificRule(myRole)}
-- 반드시 입력된 ${sourceLang} 문장을 자연스러운 구어체 ${targetLang}로만 번역해서 출력해. (절대 원문과 같은 언어로 출력하거나 설명을 덧붙이지 마)`;
+- 반드시 입력된 ${sourceLang} 문장만 원문과 같은 문장 수·비슷한 길이의 간결한 구어체 ${targetLang}로 번역해서 출력해. (원문에 없는 말 추가·원문 반복·설명 금지)`;
 
         const contextText = buildContextReference();
         const userPrompt = `${contextText}[${sourceLang} → ${targetLang} 번역]\n${spokenText}`;
