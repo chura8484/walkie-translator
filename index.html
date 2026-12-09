@@ -132,7 +132,9 @@
       position: fixed;
       top: 48px;
       right: 10px;
-      width: 245px;
+      width: 256px;
+      max-height: 82dvh;
+      overflow-y: auto;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 12px;
@@ -143,6 +145,8 @@
       gap: 10px;
       z-index: 60;
     }
+    .vol-setting-btns { display: flex; gap: 4px; }
+    .vol-setting-btns button { padding: 5px 7px; font-size: 11px; }
     .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: bold; color: var(--text-sub); }
     .setting-btns { display: flex; gap: 5px; }
     .setting-btns button, .setting-full-btn {
@@ -650,7 +654,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      z-index: 99;
+      z-index: 105;
       padding: 18px;
     }
     .analysis-card {
@@ -1094,12 +1098,14 @@
       z-index: 98;
       margin-top: 0;
       max-width: 96vw;
+      touch-action: manipulation;
     }
     #photoModal .photo-modal-actions button {
       padding: 8px 11px;
       border-radius: 18px;
       font-size: 12.5px;
       white-space: nowrap;
+      touch-action: manipulation;
     }
     #photoModal #photoDownloadBtn {
       background: #2e323c;
@@ -2311,7 +2317,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v144</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v146</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2338,6 +2344,33 @@
     <div id="pushRelayBox" class="push-relay-row hidden">
       <input id="pushRelayInput" type="url" placeholder="https://...workers.dev" />
       <button id="pushRelaySaveBtn" onclick="savePushRelayUrl()">저장</button>
+    </div>
+  </div>
+  <div id="voiceVolSettingsBox" class="push-settings-box">
+    <div class="setting-row">
+      <span id="settingVolModeLabel">🔊 음성 출력</span>
+      <div class="setting-btns vol-setting-btns">
+        <button id="volModeAutoBtn" onclick="setVoiceVolMode('auto')">자동</button>
+        <button id="volModePhoneBtn" onclick="setVoiceVolMode('phone')">📱 폰</button>
+        <button id="volModeExtBtn" onclick="setVoiceVolMode('ext')">🚗 외부</button>
+      </div>
+    </div>
+    <div class="setting-row">
+      <span id="settingVolPhoneLabel">📱 폰 음량</span>
+      <div class="setting-btns vol-setting-btns">
+        <button id="volPhone100Btn" onclick="setVoiceVolPhone(1.0)">100%</button>
+        <button id="volPhone150Btn" onclick="setVoiceVolPhone(1.5)">150%</button>
+        <button id="volPhone200Btn" onclick="setVoiceVolPhone(2.0)">200%</button>
+      </div>
+    </div>
+    <div class="setting-row">
+      <span id="settingVolExtLabel">🚗 외부 음량</span>
+      <div class="setting-btns vol-setting-btns">
+        <button id="volExt150Btn" onclick="setVoiceVolExt(1.5)">150%</button>
+        <button id="volExt200Btn" onclick="setVoiceVolExt(2.0)">200%</button>
+        <button id="volExt250Btn" onclick="setVoiceVolExt(2.5)">250%</button>
+        <button id="volExt300Btn" onclick="setVoiceVolExt(3.0)">300%</button>
+      </div>
     </div>
   </div>
   <div id="koHonorificBox" class="ko-honorific-box hidden">
@@ -2470,7 +2503,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 144;
+  const APP_VERSION = 146;
   const CLOUDINARY_CLOUD_NAME = "fcovkyoe";
   const CLOUDINARY_UPLOAD_PRESET = "anhem_video";
   const CLOUDINARY_MAX_BYTES = 100 * 1024 * 1024;
@@ -2764,7 +2797,13 @@
       glossarySave: "저장",
       glossarySaved: "저장됨 ✓",
       micBuiltIn: "📱 내장",
-      micExternal: "🎧 외부"
+      micExternal: "🎧 외부",
+      volModeLabel: "🔊 음성 출력",
+      volModeAuto: "자동",
+      volModePhone: "📱 폰",
+      volModeExt: "🚗 외부",
+      volPhoneLabel: "📱 폰 음량",
+      volExtLabel: "🚗 외부 음량"
     },
     vi: {
       lockTitle: "🔒 Nhập mật khẩu phòng",
@@ -2932,7 +2971,13 @@
       glossarySave: "Lưu",
       glossarySaved: "Đã lưu ✓",
       micBuiltIn: "📱 Máy",
-      micExternal: "🎧 Ngoài"
+      micExternal: "🎧 Ngoài",
+      volModeLabel: "🔊 Âm lượng thoại",
+      volModeAuto: "Tự động",
+      volModePhone: "📱 Máy",
+      volModeExt: "🚗 Ngoài",
+      volPhoneLabel: "📱 Loa máy",
+      volExtLabel: "🚗 Xe/Tai nghe"
     }
   };
 
@@ -4295,6 +4340,13 @@
   let currentAudioObjectUrl = null;
   let audioSafetyTimer = null;
   let currentPlayingTs = null;
+  let voicePlayAudioCtx = null;
+  let voicePlaySourceNode = null;
+  let voicePlayGainNode = null;
+  let voicePlayLimiterNode = null;
+  let voiceVolMode = localStorage.getItem("wt_voice_vol_mode") || "auto";
+  let voiceVolPhone = Math.min(2.0, Math.max(1.0, Number(localStorage.getItem("wt_voice_vol_phone")) || 1.0));
+  let voiceVolExt = Math.min(3.0, Math.max(1.5, Number(localStorage.getItem("wt_voice_vol_ext")) || 2.5));
   const audioCache = {};
   const audioDurationCache = {};
   const photoCache = {};
@@ -4870,6 +4922,19 @@
       }
     }
     if (glBtn) glBtn.textContent = text.glossarySave;
+    const vmLbl = document.getElementById("settingVolModeLabel");
+    if (vmLbl) vmLbl.textContent = text.volModeLabel;
+    const vmAuto = document.getElementById("volModeAutoBtn");
+    if (vmAuto) vmAuto.textContent = text.volModeAuto;
+    const vmPhone = document.getElementById("volModePhoneBtn");
+    if (vmPhone) vmPhone.textContent = text.volModePhone;
+    const vmExt = document.getElementById("volModeExtBtn");
+    if (vmExt) vmExt.textContent = text.volModeExt;
+    const vpLbl = document.getElementById("settingVolPhoneLabel");
+    if (vpLbl) vpLbl.textContent = text.volPhoneLabel;
+    const veLbl = document.getElementById("settingVolExtLabel");
+    if (veLbl) veLbl.textContent = text.volExtLabel;
+    if (typeof updateVoiceVolSettingsUI === "function") updateVoiceVolSettingsUI();
 
     if (inAppName) {
       inAppBanner.textContent = `${text.inAppWarn} (${inAppName})`;
@@ -7058,12 +7123,13 @@ ${getHonorificRule(msgLang)}
   }
 
   function findMediaItemByTs(msgTs) {
-    if (!msgTs) return null;
-    const fromMsg = (roomState.messages || []).find(m => m && m.ts === msgTs);
+    const targetTs = Number(msgTs || 0);
+    if (!targetTs) return null;
+    const fromMsg = (roomState.messages || []).find(m => m && Number(m.ts) === targetTs);
     if (fromMsg) return fromMsg;
-    const fromPhoto = (roomState.photoAlbum || []).find(p => p && p.ts === msgTs);
+    const fromPhoto = (roomState.photoAlbum || []).find(p => p && Number(p.ts) === targetTs);
     if (fromPhoto) return { ts: fromPhoto.ts, lang: fromPhoto.lang || "ko", hasPhoto: true };
-    const fromVideo = (roomState.videoAlbum || []).find(v => v && v.ts === msgTs);
+    const fromVideo = (roomState.videoAlbum || []).find(v => v && Number(v.ts) === targetTs);
     if (fromVideo) return { ...fromVideo, hasVideo: true };
     return null;
   }
@@ -11780,6 +11846,9 @@ ${recognizedText}`;
         prompt: buildGlossaryWhisperHint(slCode)
       });
       groqOk = Boolean(groqRes && groqRes.ok);
+      if (groqRes && groqRes.hallucinationBlocked) {
+        return;
+      }
       if (groqOk && groqRes.text) {
         orig = groqRes.text;
         trans = await translateLiveTextWithContext(orig, myRole, liveCtxText);
@@ -11847,6 +11916,9 @@ ${getHonorificRule(myRole)}
       }
 
       const finalTrans = sanitizeTranslatedText((trans || orig).trim(), orig, myRole === "ko" ? "vi" : "ko");
+      if (isYoutubeHallucinationText(orig) || isYoutubeHallucinationText(finalTrans)) {
+        return;
+      }
       liveNetSlowUntil = 0;
       pushLiveContext(myRole, orig, finalTrans);
       showMyLiveResult(orig, finalTrans);
@@ -12532,11 +12604,109 @@ ${getHonorificRule(myRole)}
     }, maxWaitMs);
   }
 
+  function updateVoiceVolSettingsUI() {
+    const modeMap = { auto: "volModeAutoBtn", phone: "volModePhoneBtn", ext: "volModeExtBtn" };
+    Object.keys(modeMap).forEach(k => {
+      const b = document.getElementById(modeMap[k]);
+      if (b) b.classList.toggle("active", voiceVolMode === k);
+    });
+    [[1.0, "volPhone100Btn"], [1.5, "volPhone150Btn"], [2.0, "volPhone200Btn"]].forEach(([v, id]) => {
+      const b = document.getElementById(id);
+      if (b) b.classList.toggle("active", Math.abs(voiceVolPhone - v) < 0.05);
+    });
+    [[1.5, "volExt150Btn"], [2.0, "volExt200Btn"], [2.5, "volExt250Btn"], [3.0, "volExt300Btn"]].forEach(([v, id]) => {
+      const b = document.getElementById(id);
+      if (b) b.classList.toggle("active", Math.abs(voiceVolExt - v) < 0.05);
+    });
+  }
+
+  async function resolveActiveVoiceGain() {
+    if (voiceVolMode === "phone") return voiceVolPhone;
+    if (voiceVolMode === "ext") return voiceVolExt;
+    try {
+      if (navigator.mediaDevices && typeof navigator.mediaDevices.enumerateDevices === "function") {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const hasExt = (devices || []).some(d =>
+          d && (d.kind === "audiooutput" || d.kind === "audioinput") &&
+          d.label && EXTERNAL_MIC_REGEX.test(d.label) && !BUILTIN_MIC_REGEX.test(d.label)
+        );
+        if (hasExt) return voiceVolExt;
+      }
+    } catch {}
+    return voiceVolPhone;
+  }
+
+  function applyLiveVoiceGainIfPlaying() {
+    if (!voicePlayGainNode || !voicePlayAudioCtx) return;
+    resolveActiveVoiceGain().then(g => {
+      if (voicePlayGainNode && voicePlayAudioCtx) {
+        try {
+          voicePlayGainNode.gain.setValueAtTime(g, voicePlayAudioCtx.currentTime);
+        } catch {
+          voicePlayGainNode.gain.value = g;
+        }
+      }
+    }).catch(() => {});
+  }
+
+  function setVoiceVolMode(mode) {
+    voiceVolMode = (mode === "phone" || mode === "ext") ? mode : "auto";
+    localStorage.setItem("wt_voice_vol_mode", voiceVolMode);
+    updateVoiceVolSettingsUI();
+    applyLiveVoiceGainIfPlaying();
+  }
+
+  function setVoiceVolPhone(val) {
+    voiceVolPhone = Math.min(2.0, Math.max(1.0, Number(val) || 1.0));
+    localStorage.setItem("wt_voice_vol_phone", String(voiceVolPhone));
+    updateVoiceVolSettingsUI();
+    applyLiveVoiceGainIfPlaying();
+  }
+
+  function setVoiceVolExt(val) {
+    voiceVolExt = Math.min(3.0, Math.max(1.5, Number(val) || 2.5));
+    localStorage.setItem("wt_voice_vol_ext", String(voiceVolExt));
+    updateVoiceVolSettingsUI();
+    applyLiveVoiceGainIfPlaying();
+  }
+
+  function disconnectVoicePlayNodes() {
+    if (voicePlaySourceNode) {
+      try { voicePlaySourceNode.disconnect(); } catch {}
+      voicePlaySourceNode = null;
+    }
+    if (voicePlayGainNode) {
+      try { voicePlayGainNode.disconnect(); } catch {}
+      voicePlayGainNode = null;
+    }
+    if (voicePlayLimiterNode) {
+      try { voicePlayLimiterNode.disconnect(); } catch {}
+      voicePlayLimiterNode = null;
+    }
+  }
+
+  function ensureVoicePlayAudioCtx() {
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return null;
+      if (!voicePlayAudioCtx || voicePlayAudioCtx.state === "closed") {
+        voicePlayAudioCtx = new AudioContextClass();
+      }
+      if (voicePlayAudioCtx.state === "suspended") {
+        voicePlayAudioCtx.resume().catch(() => {});
+      }
+      return voicePlayAudioCtx;
+    } catch {
+      return null;
+    }
+  }
+
   function stopCurrentAudio() {
     if (audioSafetyTimer) {
       clearTimeout(audioSafetyTimer);
       audioSafetyTimer = null;
     }
+    disconnectVoicePlayNodes();
     if (currentAudioEl) {
       currentAudioEl.onloadedmetadata = null;
       currentAudioEl.onended = null;
@@ -12572,6 +12742,8 @@ ${getHonorificRule(myRole)}
 
     const targetTs = msg.ts;
     currentPlayingTs = targetTs;
+    // 사용자 터치 제스처 직후 AudioContext를 미리 깨워 모바일 자동재생 정책 통과
+    ensureVoicePlayAudioCtx();
 
     try {
       let cached = audioCache[targetTs];
@@ -12620,6 +12792,36 @@ ${getHonorificRule(myRole)}
       audio.preload = "auto";
       audio.volume = 1.0;
       currentAudioEl = audio;
+
+      // 설정된 출력 모드(폰/외부)에 따라 Web Audio 증폭 + 찢어짐 방지 리미터 연결
+      const activeGain = await resolveActiveVoiceGain();
+      if (currentPlayingTs !== targetTs) return;
+      if (activeGain > 1.01) {
+        const ctx = ensureVoicePlayAudioCtx();
+        if (ctx) {
+          try {
+            if (ctx.state === "suspended") await ctx.resume();
+            disconnectVoicePlayNodes();
+            const srcNode = ctx.createMediaElementSource(audio);
+            const gainNode = ctx.createGain();
+            gainNode.gain.value = activeGain;
+            const limiter = ctx.createDynamicsCompressor();
+            limiter.threshold.value = -6;
+            limiter.knee.value = 12;
+            limiter.ratio.value = 12;
+            limiter.attack.value = 0.003;
+            limiter.release.value = 0.15;
+            srcNode.connect(gainNode);
+            gainNode.connect(limiter);
+            limiter.connect(ctx.destination);
+            voicePlaySourceNode = srcNode;
+            voicePlayGainNode = gainNode;
+            voicePlayLimiterNode = limiter;
+          } catch {
+            disconnectVoicePlayNodes();
+          }
+        }
+      }
 
       const knownDur = msg.audioDuration || audioDurationCache[targetTs] || 0;
       updatePlayButtonVisual(targetTs, true, knownDur);
@@ -14745,6 +14947,27 @@ ${getHonorificRule(myRole)}
     saveModelStats();
   }
 
+  function isYoutubeHallucinationText(rawText) {
+    const txt = String(rawText || "").trim();
+    if (!txt) return false;
+    const lower = txt.toLowerCase().replace(/[.,!?~…\s]+$/g, "").replace(/\s+/g, " ");
+    const hardSubstrings = [
+      "mbc 뉴스", "kbs 뉴스", "sbs 뉴스", "시청해주셔서", "시청해 주셔서",
+      "구독", "알림 설정", "알림설정", "자막 제공", "영상 편집", "좋아요와 구독",
+      "좋아요 눌러", "다음 영상에서",
+      "thank you for watching", "thanks for watching", "subtitles by", "amara.org",
+      "subscribe", "like and share",
+      "đăng ký kênh", "đăng kí kênh", "đăng ký", "đăng kí", "nhấn chuông", "bấm chuông",
+      "ghiền mì gõ", "la la school", "video hấp dẫn", "like và share", "like và đăng",
+      "cảm ơn các bạn đã xem", "cảm ơn các bạn đã theo dõi", "hẹn gặp lại các bạn",
+      "kênh youtube"
+    ];
+    for (let i = 0; i < hardSubstrings.length; i++) {
+      if (lower.includes(hardSubstrings[i])) return true;
+    }
+    return false;
+  }
+
   function cleanWhisperText(rawText, opts = {}) {
     const txt = (rawText || "").trim();
     if (!txt) return "";
@@ -14752,16 +14975,7 @@ ${getHonorificRule(myRole)}
     const lower = txt.toLowerCase().replace(/[.,!?~…\s]+$/g, "").replace(/\s+/g, " ");
 
     // 통화 중 나올 일이 없는 유튜브/방송 자막 환각 문구 무조건 차단
-    const hardSubstrings = [
-      "mbc 뉴스", "kbs 뉴스", "sbs 뉴스", "시청해주셔서", "시청해 주셔서",
-      "구독", "알림 설정", "자막 제공", "영상 편집", "좋아요와 구독",
-      "thank you for watching", "thanks for watching", "subtitles by", "amara.org",
-      "đăng ký kênh", "đăng ký", "nhấn chuông", "cảm ơn các bạn đã xem",
-      "cảm ơn các bạn đã theo dõi", "hẹn gặp lại các bạn"
-    ];
-    for (let i = 0; i < hardSubstrings.length; i++) {
-      if (lower.includes(hardSubstrings[i])) return "";
-    }
+    if (isYoutubeHallucinationText(txt)) return "";
 
     // 일상어지만 잡음 환각으로 자주 뜨는 짧은 인사말은 실시간 모드에서 확신도가 애매할 때만 조건부 차단
     const conditionalPhrases = [
@@ -14875,11 +15089,13 @@ ${getHonorificRule(myRole)}
           minAvgLogProb: minLogp,
           isJsonFallback: usedJsonFallback
         });
+        const hallucinationBlocked = Boolean(rawText && rawText.trim() && !cleaned && isYoutubeHallucinationText(rawText));
         recordGroqResult(true, Date.now() - t0);
         return {
           ok: true,
           skipped: false,
           text: cleaned,
+          hallucinationBlocked,
           avgLogProb: avgLogp,
           minLogProb: minLogp,
           maxNoSpeechProb: maxNsp,
@@ -15381,7 +15597,9 @@ ${getHonorificRule(myRole)}
   /* ================= 사진/동영상 AI 내용 요약 및 글자·음성 번역 ================= */
 
   const analyzingMediaSet = new Set();
+  const mediaAnalysisLocalCache = {};
   let currentAnalysisMsgTs = 0;
+  let currentAnalysisKind = "photo";
 
   function setAnalysisProgressUI(pct, labelText) {
     analysisProgressVal = Math.max(0, Math.min(100, Math.round(pct)));
@@ -15450,21 +15668,21 @@ ${getHonorificRule(myRole)}
 
   function reanalyzeCurrentMediaModal() {
     if (!currentAnalysisMsgTs) return;
-    analyzeMediaMessage(currentAnalysisMsgTs, true, true);
+    analyzeMediaMessage(currentAnalysisMsgTs, true, true, currentAnalysisKind);
   }
 
   function analyzeCurrentPhotoInModal() {
     if (!currentModalPhotoTs) return;
-    analyzeMediaMessage(currentModalPhotoTs, false, true);
+    analyzeMediaMessage(currentModalPhotoTs, false, true, "photo");
   }
 
   function analyzeCurrentVideoInModal() {
     if (!currentModalVideoTs) return;
-    analyzeMediaMessage(currentModalVideoTs, false, true);
+    analyzeMediaMessage(currentModalVideoTs, false, true, "video");
   }
 
   async function loadPhotoPayloadForAnalysis(ts) {
-    let dataUrl = photoCache[ts] || "";
+    let dataUrl = photoCache[ts] || ((Number(currentModalPhotoTs) === Number(ts) && currentModalPhotoDataUrl) ? currentModalPhotoDataUrl : "");
     if (!dataUrl) {
       const fromIdb = await idbGet("photos", ts);
       if (fromIdb && fromIdb.dataUrl) {
@@ -15534,41 +15752,58 @@ ${getHonorificRule(myRole)}
     return { mime: cleanMime, data: cached.data };
   }
 
-  async function analyzeMediaMessage(msgTs, forceReanalyze = false, openModalAfter = false) {
-    if (!apiKey || !roomPass || !msgTs) return;
-    const target = (roomState.messages || []).find(m => m.ts === msgTs);
-    if (!target) return;
+  async function analyzeMediaMessage(msgTs, forceReanalyze = false, openModalAfter = false, mediaKindHint = "") {
+    const targetTs = Number(msgTs || 0);
+    if (!apiKey || !roomPass || !targetTs) return;
 
-    const existing = (target.mediaAnalysis && target.mediaAnalysis[myRole]) ? target.mediaAnalysis[myRole] : "";
+    let target = (roomState.messages || []).find(m => m && Number(m.ts) === targetTs) || findMediaItemByTs(targetTs);
+    if (!target) {
+      if (mediaKindHint === "video" || Number(currentModalVideoTs) === targetTs) {
+        target = { ...(currentModalVideoMsg || {}), ts: targetTs, hasVideo: true };
+      } else if (mediaKindHint === "photo" || Number(currentModalPhotoTs) === targetTs) {
+        target = { ts: targetTs, hasPhoto: true };
+      } else {
+        return;
+      }
+    }
+
+    const isVideo = mediaKindHint === "video"
+      ? true
+      : (mediaKindHint === "photo" ? false : Boolean(target.hasVideo && !isVideoExpiredMsg(target)));
+    currentAnalysisKind = isVideo ? "video" : "photo";
+
+    const cacheKey = `${targetTs}_${myRole}`;
+    const existing = (target.mediaAnalysis && target.mediaAnalysis[myRole])
+      ? target.mediaAnalysis[myRole]
+      : (mediaAnalysisLocalCache[cacheKey] || "");
     if (existing && !forceReanalyze) {
-      if (openModalAfter) showMediaAnalysisModal(msgTs, existing, false);
+      if (openModalAfter) showMediaAnalysisModal(targetTs, existing, false);
       return;
     }
 
-    if (analyzingMediaSet.has(msgTs)) {
-      if (openModalAfter) showMediaAnalysisModal(msgTs, t().mediaAnalyzing, true);
+    if (analyzingMediaSet.has(targetTs)) {
+      if (openModalAfter) showMediaAnalysisModal(targetTs, t().mediaAnalyzing, true);
       return;
     }
 
-    analyzingMediaSet.add(msgTs);
+    analyzingMediaSet.add(targetTs);
     lastRenderSig = "";
     renderMessages(true);
-    const isVideo = Boolean(target.hasVideo && !isVideoExpiredMsg(target));
     if (openModalAfter) {
-      showMediaAnalysisModal(msgTs, "", true);
+      showMediaAnalysisModal(targetTs, "", true);
       startAnalysisProgress(5, isVideo ? t().videoStepLoad : t().photoStepLoad, 22, isVideo ? 6000 : 3000);
     }
 
     try {
       const payload = isVideo
-        ? await loadVideoPayloadForAnalysis(msgTs)
-        : await loadPhotoPayloadForAnalysis(msgTs);
+        ? await loadVideoPayloadForAnalysis(targetTs)
+        : await loadPhotoPayloadForAnalysis(targetTs);
 
       if (!payload || !payload.data) {
         throw new Error("media_not_found");
       }
 
-      if (openModalAfter && currentAnalysisMsgTs === msgTs) {
+      if (openModalAfter && Number(currentAnalysisMsgTs) === targetTs) {
         advanceAnalysisProgress(22, isVideo ? t().videoStepAi : t().photoStepAi, 92, isVideo ? 42000 : 18000);
       }
 
@@ -15598,7 +15833,7 @@ ${getHonorificRule(myRole)}
         fallbackTimeoutMs: isVideo ? 120000 : 55000
       });
 
-      if (openModalAfter && currentAnalysisMsgTs === msgTs) {
+      if (openModalAfter && Number(currentAnalysisMsgTs) === targetTs) {
         setAnalysisProgressUI(96, t().videoStepSave);
       }
 
@@ -15610,43 +15845,51 @@ ${getHonorificRule(myRole)}
         .trim();
       if (!resultText) throw new Error("empty_analysis");
 
-      const curIdx = (roomState.messages || []).findIndex(m => m.ts === msgTs);
+      mediaAnalysisLocalCache[cacheKey] = resultText;
+      analyzingMediaSet.delete(targetTs);
+
+      const curIdx = (roomState.messages || []).findIndex(m => m && Number(m.ts) === targetTs);
+      let updatedForDb = null;
+      let nextMsgForDb = null;
       if (curIdx !== -1) {
         const prevMap = (roomState.messages[curIdx].mediaAnalysis && typeof roomState.messages[curIdx].mediaAnalysis === "object")
           ? roomState.messages[curIdx].mediaAnalysis
           : {};
-        const nextMsg = {
+        nextMsgForDb = {
           ...roomState.messages[curIdx],
           mediaAnalysis: { ...prevMap, [myRole]: resultText }
         };
-        const updated = roomState.messages.map((m, i) => (i === curIdx ? nextMsg : m));
-        roomState.messages = updated;
-        analyzingMediaSet.delete(msgTs);
-        lastRenderSig = "";
-        renderMessages(true);
+        updatedForDb = roomState.messages.map((m, i) => (i === curIdx ? nextMsgForDb : m));
+        roomState.messages = updatedForDb;
+      }
 
-        if (openModalAfter && currentAnalysisMsgTs === msgTs) {
-          setAnalysisProgressUI(100, t().videoStepSave);
-          showMediaAnalysisModal(msgTs, resultText, false);
-        }
+      lastRenderSig = "";
+      renderMessages(true);
 
+      if (openModalAfter && Number(currentAnalysisMsgTs) === targetTs) {
+        setAnalysisProgressUI(100, t().videoStepSave);
+        showMediaAnalysisModal(targetTs, resultText, false);
+      }
+
+      if (updatedForDb && nextMsgForDb) {
         const syncTs = Date.now();
         loadedMsgSyncTs = syncTs;
-        await saveMessagesToDb(updated, syncTs, { upsertMsg: nextMsg });
+        await saveMessagesToDb(updatedForDb, syncTs, { upsertMsg: nextMsgForDb });
       }
     } catch (err) {
-      analyzingMediaSet.delete(msgTs);
+      analyzingMediaSet.delete(targetTs);
       stopAnalysisProgress(true);
       lastRenderSig = "";
       renderMessages(true);
       const reason = err && err.name === "AbortError"
         ? "timeout"
         : (err && err.message ? String(err.message).slice(0, 60) : "");
+      logAppError("media_analyze", reason || "unknown");
       const failMsg = (err && err.message === "video_too_large_for_ai")
         ? t().videoAiTooLarge
         : (reason ? `${t().mediaAnalyzeFail}\n(${reason})` : t().mediaAnalyzeFail);
-      if (openModalAfter && currentAnalysisMsgTs === msgTs) {
-        showMediaAnalysisModal(msgTs, failMsg, false);
+      if (openModalAfter && Number(currentAnalysisMsgTs) === targetTs) {
+        showMediaAnalysisModal(targetTs, failMsg, false);
       } else {
         alert(failMsg);
       }
