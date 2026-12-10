@@ -1956,7 +1956,9 @@
     #replyCancelBtn { border: none; background: transparent; color: var(--text-muted); font-size: 14px; font-weight: bold; cursor: pointer; padding: 0 4px; }
 
     #emojiBar { display: flex; justify-content: space-between; gap: 4px; }
-    .emoji-quick-btn { flex: 1; min-width: 0; padding: 5px 0; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); font-size: 17px; cursor: pointer; line-height: 1.2; }
+    .emoji-quick-btn { flex: 1; min-width: 0; padding: 5px 0; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); font-size: 17px; cursor: pointer; line-height: 1.2; transition: border-color 0.15s, background 0.15s; }
+    .emoji-quick-btn.suggested { border-color: rgba(66, 165, 245, 0.72); background: rgba(0, 120, 255, 0.14); }
+    body.light-theme .emoji-quick-btn.suggested { border-color: rgba(0, 120, 255, 0.45); background: rgba(0, 120, 255, 0.10); }
     .emoji-quick-btn:active { transform: scale(0.9); }
 
     #photoMenu {
@@ -2315,7 +2317,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v150</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v151</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2474,7 +2476,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 150;
+  const APP_VERSION = 151;
   const CLOUDINARY_CLOUD_NAME = "fcovkyoe";
   const CLOUDINARY_UPLOAD_PRESET = "anhem_video";
   const CLOUDINARY_MAX_BYTES = 100 * 1024 * 1024;
@@ -5936,6 +5938,7 @@
     if (/[\r\n]/.test(textInput.value)) {
       textInput.value = textInput.value.replace(/[\r\n]+/g, " ");
     }
+    updateDynamicEmojiBar();
     if (!roomPass) return;
     const val = textInput.value.trim();
     const now = Date.now();
@@ -12466,6 +12469,192 @@ ${getHonorificRule(myRole)}
     }
   }
 
+  const EMOJI_FIXED_TYPING_COUNT = 5;
+  const CONTEXT_EMOJI_RULES = [
+    // 감정 · 애정
+    { ko: ["사랑", "좋아해", "좋아하", "여보", "자기야", "애기야", "설레", "심쿵", "하트", "내꺼", "내 거"], vi: ["yeu", "em be", "anh yeu", "em yeu", "thuong em", "thuong anh", "thuong lam", "yeu thuong", "trai tim", "yeu lam"], emojis: ["🥰", "😍", "💖", "🫶"] },
+    { ko: ["보고싶", "보고 싶", "그리워", "그립", "만나고", "안고", "안아"], vi: ["nho anh", "nho em", "nho qua", "nho lam", "muon gap", "om anh", "om em", "muon om"], viExact: ["nhớ", "ôm"], emojis: ["🥺", "🫂", "💕", "🥰"] },
+    { ko: ["뽀뽀", "키스", "쪽쪽", "입맞"], vi: ["hon em", "hon anh", "chut", "kiss", "moa"], viExact: ["hôn"], emojis: ["😘", "💋", "😚", "🥰"] },
+    { ko: ["예쁘", "이쁘", "예뻐", "이뻐", "귀엽", "귀여워", "잘생", "멋지", "멋있", "천사", "공주", "여신", "훈남"], vi: ["xinh", "de thuong", "dang yeu", "dep trai", "xinh qua", "dep qua", "cute"], viExact: ["đẹp"], emojis: ["😍", "✨", "🥰", "🤩"] },
+    { ko: ["ㅋㅋ", "ㅎㅎ", "웃겨", "웃기", "웃음", "빵터", "재밌", "재미있", "유쾌", "개그"], vi: ["haha", "hihi", "hehe", "kaka", "buon cuoi", "mac cuoi", "hai huoc", "cuoi qua"], viExact: ["cười"], emojis: ["😂", "🤣", "😆", "😁"] },
+    { ko: ["행복", "신나", "기뻐", "기쁘", "기분 좋", "최고", "완전 좋", "다행", "설렘"], vi: ["vui", "hanh phuc", "thich qua", "tuyet voi", "may qua", "sung suong"], emojis: ["😊", "🥳", "😆", "✨"] },
+    { ko: ["ㅠㅠ", "ㅜㅜ", "슬퍼", "슬프", "울어", "울고", "눈물", "속상", "우울", "외로", "서운", "맴찢"], vi: ["buon", "khoc", "nuoc mat", "co don", "tui than", "chan nan", "dau long"], emojis: ["😭", "😢", "🥺", "🫂"] },
+    { ko: ["미안", "죄송", "ㅈㅅ", "잘못", "용서", "봐줘", "화풀", "화 풀"], vi: ["xin loi", "loi tai", "tha thu", "dung gian", "sorry"], emojis: ["🙏", "🥺", "🙇", "💦"] },
+    { ko: ["고마워", "고맙", "감사", "ㄱㅅ", "땡큐", "덕분"], vi: ["cam on", "thank", "thanks", "biet on"], emojis: ["🙏", "🥹", "💐", "💖"] },
+    { ko: ["화나", "짜증", "열받", "빡치", "빡쳐", "삐졌", "삐짐", "싫어", "미워", "최악", "답답", "어이없"], vi: ["gian", "tuc", "buc", "ghet", "kho chiu", "chan qua", "gian doi"], viExact: ["dỗi", "chán"], emojis: ["😤", "😠", "💢", "😒"] },
+    { ko: ["헐", "대박", "ㄷㄷ", "깜짝", "놀랐", "놀라", "실화", "와우", "우와", "세상에", "미쳤"], vi: ["troi oi", "that ha", "that khong", "bat ngo", "wow", "ghe vay", "dinh qua"], emojis: ["😮", "😱", "🤯", "🤩"] },
+    { ko: ["부끄", "창피", "민망", "수줍", "쑥스", "얼굴 빨"], vi: ["ngai", "xau ho", "do mat", "ngai qua"], emojis: ["😳", "🙈", "😊", "🤭"] },
+    { ko: ["걱정", "불안", "무서", "긴장", "떨려", "조심"], vi: ["lo lang", "so qua", "hoi hop", "can than", "nguy hiem"], emojis: ["😟", "😰", "🙏", "🫂"] },
+    { ko: ["힘들", "힘드", "지쳤", "지쳐", "녹초", "고생", "수고"], vi: ["met", "met qua", "met moi", "kiet suc", "vat va", "kho khan"], emojis: ["😮‍💨", "🫂", "💪", "🥹"] },
+
+    // 식사 · 음식 · 카페 · 술
+    { ko: ["배고파", "배고프", "밥 먹", "밥먹", "식사", "점심", "저녁", "아침밥", "맛있", "맛집", "야식", "먹자", "먹었", "먹을", "먹고"], vi: ["doi bung", "doi qua", "an com", "an trua", "an toi", "an sang", "ngon", "do an", "an uong"], viExact: ["đói"], emojis: ["🍚", "😋", "🍽️", "🤤"] },
+    { ko: ["고기", "삼겹", "소고기", "갈비", "스테이크", "곱창", "바베큐", "구워"], vi: ["thit", "nuong", "bbq", "bo bit tet", "suon"], emojis: ["🍖", "🥩", "😋", "🔥"] },
+    { ko: ["치킨", "통닭", "닭갈비", "삼계탕", "후라이드", "양념치킨"], vi: ["ga ran", "thit ga", "ga nuong", "chicken"], emojis: ["🍗", "😋", "🍺", "🔥"] },
+    { ko: ["라면", "국수", "쌀국수", "파스타", "분짜", "우동", "짬뽕", "짜장", "냉면", "국물", "찌개", "탕"], vi: ["pho", "bun", "bun cha", "mi tom", "mi cay", "an mi", "hu tieu", "lau", "canh"], viExact: ["mì", "phở"], emojis: ["🍜", "🥢", "😋", "🍲"] },
+    { ko: ["피자", "햄버거", "버거", "샌드위치", "감자튀김", "치즈"], vi: ["pizza", "burger", "hamburger", "khoai tay", "banh mi"], emojis: ["🍕", "🍔", "🍟", "😋"] },
+    { ko: ["초밥", "스시", "회 먹", "생선", "새우", "해물", "게장", "연어"], vi: ["sushi", "hai san", "tom", "an ca", "ca hoi", "cua"], viExact: ["cá"], emojis: ["🍣", "🍤", "🐟", "😋"] },
+    { ko: ["케이크", "디저트", "식빵", "빵 먹", "베이커리", "아이스크림", "초콜릿", "과자", "달달", "마카롱", "딸기", "망고", "과일", "수박"], vi: ["banh ngot", "banh kem", "an kem", "socola", "trai cay", "xoai", "dau tay", "do ngot"], emojis: ["🍰", "🍦", "🍓", "😋"] },
+    { ko: ["커피", "카페", "아메리카노", "아아", "라떼", "밀크티", "버블티", "녹차", "차 마"], vi: ["ca phe", "cafe", "coffee", "tra sua", "tra dao", "tra chanh", "sinh to"], emojis: ["☕", "🧋", "🧁", "😌"] },
+    { ko: ["술 먹", "술먹", "술 마", "술마", "술 한", "술한", "술집", "맥주", "소주", "와인", "한잔", "회식", "치맥", "취했", "숙취", "막걸리", "하이볼"], vi: ["bia", "ruou", "nhau", "uong bia", "uong ruou", "say roi", "cocktail"], emojis: ["🍺", "🍻", "🍷", "🥴"] },
+
+    // 수면 · 컨디션 · 건강
+    { ko: ["잘자", "잘 자", "굿나잇", "자야", "자려고", "자자", "꿀잠", "꿈꿔", "이불"], vi: ["ngu ngon", "chuc ngu ngon", "di ngu", "good night", "ngu som"], emojis: ["🌙", "😴", "💤", "😘"] },
+    { ko: ["졸려", "졸립", "피곤", "하품", "잠와", "잠 와", "밤샘"], vi: ["buon ngu", "thieu ngu", "ngap"], emojis: ["🥱", "😴", "💤", "😮‍💨"] },
+    { ko: ["일어났", "일어나", "기상", "굿모닝", "좋은 아침", "아침이"], vi: ["day roi", "thuc day", "chao buoi sang", "buoi sang", "good morning"], emojis: ["☀️", "🌅", "😊", "☕"] },
+    { ko: [/아파(?!트)/, "아프", "감기", "두통", "머리 아", "배 아", "열나", "병원", "약 먹", "몸살", "기침", "목 아", "건강"], vi: ["bi om", "om roi", "dau dau", "dau bung", "dau hong", "bi dau", "sot", "bi cam", "cam cum", "benh vien", "uong thuoc", "bi ho", "suc khoe"], viExact: ["ốm", "đau"], emojis: ["🤒", "💊", "🏥", "🫂"] },
+
+    // 일 · 공부 · 일정 · 퇴근
+    { ko: ["출근", "회사", "업무", "일하", "회의", "미팅", "야근", "바빠", "바쁘", "출장", "현장", "공장", "작업", "컴퓨터"], vi: ["di lam", "cong ty", "cuoc hop", "dang hop", "ban ron", "ban qua", "ban roi", "tang ca", "cong tac", "lam viec"], viExact: ["họp", "bận"], emojis: ["💼", "💻", "🔥", "😮‍💨"] },
+    { ko: ["퇴근", "일 끝", "끝났", "쉬는 날", "휴가", "주말", "연휴", "휴식", "꿀휴", "쉬자"], vi: ["tan lam", "xong viec", "nghi ngoi", "cuoi tuan", "nghi le", "ve roi"], emojis: ["🏠", "🎉", "😌", "🛋️"] },
+    { ko: ["공부", "시험", "숙제", "수업", "학교", "책 읽", "단어"], vi: ["hoc", "hoc bai", "di thi", "bai thi", "bai tap", "truong", "doc sach"], emojis: ["📚", "✏️", "💪", "🤓"] },
+
+    // 이동 · 교통 · 여행
+    { ko: ["운전", "차 막", "주차", "도착", "가는 중", "출발", "택시", "버스", "지하철", "기차", "도로", "차 안"], vi: ["lai xe", "o to", "ket xe", "tac duong", "taxi", "xe buyt", "dang di", "den noi", "ve den"], emojis: ["🚗", "🚦", "🛣️", "📍"] },
+    { ko: ["비행기", "공항", "베트남", "한국", "여행", "호텔", "여권", "티켓", "바다", "해변"], vi: ["may bay", "san bay", "viet nam", "han quoc", "du lich", "khach san", "ho chieu", "bien"], emojis: ["✈️", "🧳", "🌍", "🏖️"] },
+
+    // 날씨
+    { ko: ["비 온", "비와", "비 와", "비오", "비 오", "비가", "장마", "소나기", "우산", "태풍", "천둥", "번개"], vi: ["troi mua", "mua to", "mua roi", "mua lon", "bao", "sam set"], viExact: ["mưa"], emojis: ["☔", "🌧️", "⛈️", "💦"] },
+    { ko: ["더워", "덥다", "덥네", "폭염", "땀", "여름", "햇볕", "뜨거"], vi: ["nong", "nong qua", "troi nang", "nang nong", "mo hoi", "mua he"], viExact: ["nắng"], emojis: ["🥵", "☀️", "💦", "🧊"] },
+    { ko: ["추워", "춥다", "춥네", "쌀쌀", "겨울", "눈 온", "눈와", "눈 와", "얼어", "감기 조심"], vi: ["lanh", "lanh qua", "ret", "mua dong", "tuyet"], emojis: ["🥶", "❄️", "🧣", "☃️"] },
+    { ko: ["날씨 좋", "날씨좋", "맑아", "맑네", "화창", "시원", "선선", "바람"], vi: ["troi dep", "mat me", "nang dep", "gio mat"], emojis: ["🌤️", "🍃", "😊", "🌸"] },
+
+    // 쇼핑 · 돈 · 선물 · 축하 · 응원
+    { ko: ["쇼핑", "샀어", "사고", "주문", "택배", "배달", "마트", "백화점", "옷", "신발", "가방", "화장품"], vi: ["mua sam", "shopping", "mua do", "dat hang", "giao hang", "ship", "quan ao", "giay", "tui xach"], emojis: ["🛍️", "📦", "💳", "✨"] },
+    { ko: ["선물", "꽃", "장미", "반지", "목걸이", "서프라이즈"], vi: ["qua tang", "tang qua", "hoa hong", "tang hoa", "deo nhan"], viExact: ["quà", "nhẫn"], emojis: ["🎁", "💐", "💍", "🥰"] },
+    { ko: ["돈", "월급", "보너스", "비싸", "할인", "공짜", "결제", "계좌", "환전", "부자", "로또"], vi: ["tien", "luong", "tien thuong", "dat qua", "gia re", "giam gia", "chuyen khoan", "giau"], emojis: ["💰", "💸", "🤑", "💳"] },
+    { ko: ["생일", "축하", "기념일", "파티", "크리스마스", "새해", "명절", "설날"], vi: ["sinh nhat", "chuc mung", "ky niem", "tiec", "giang sinh", "nam moi", "tet"], emojis: ["🎂", "🎉", "🥳", "🎊"] },
+    { ko: ["화이팅", "파이팅", "힘내", "응원", "잘할", "성공", "할 수 있", "최선"], vi: ["co len", "co gang", "fighting", "thanh cong", "ung ho"], emojis: ["💪", "🔥", "👏", "✨"] },
+
+    // 일상 · 생활 · 대화 반응
+    { ko: ["알겠", "알았", "오케이", "ㅇㅋ", "그래", "응응", "당연", "좋아", "맞아", "인정", "찬성"], vi: ["ok", "okay", "duoc", "dong y", "dung roi", "chac chan", "vang", "da vang"], viExact: ["dạ"], emojis: ["👌", "👍", "😊", "✅"] },
+    { ko: ["안녕", "하이", "ㅎㅇ", "반가", "오랜만"], vi: ["xin chao", "chao", "hello", "hi"], emojis: ["👋", "😊", "🥰", "✨"] },
+    { ko: ["잘가", "잘 가", "바이", "ㅂㅂ", "이따 봐", "내일 봐", "또 봐", "조심히"], vi: ["tam biet", "bye", "hen gap lai", "ve can than", "di can than"], emojis: ["👋", "😘", "🫶", "💛"] },
+    { ko: ["전화", "통화", "영통", "영상통화", "목소리", "연락", "카톡", "문자"], vi: ["goi dien", "goi video", "nghe may", "giong noi", "nhan tin", "lien lac"], emojis: ["📞", "📹", "📱", "💬"] },
+    { ko: ["사진", "셀카", "동영상", "영상", "찍었", "찍어", "앨범"], vi: ["chup anh", "gui anh", "xem anh", "hinh anh", "hinh", "video", "quay video", "selfie"], viExact: ["ảnh"], emojis: ["📸", "🎬", "✨", "😍"] },
+    { ko: ["노래", "음악", "영화", "드라마", "유튜브", "넷플", "콘서트", "게임", "겜"], vi: ["nhac", "nghe nhac", "ca hat", "di hat", "phim", "xem phim", "youtube", "game", "choi game"], viExact: ["hát"], emojis: ["🎵", "🎬", "🎮", "🎧"] },
+    { ko: ["운동", "헬스", "산책", "걷기", "뛰", "달리", "수영", "다이어트", "요가"], vi: ["the duc", "gym", "di bo", "chay bo", "boi", "giam can"], emojis: ["💪", "🏃", "💦", "🔥"] },
+    { ko: ["샤워", "씻고", "씻을", "씻었", "목욕", "머리 감", "양치"], vi: ["di tam", "tam rua", "tam xong", "goi dau"], emojis: ["🚿", "🛁", "🫧", "✨"] },
+    { ko: ["고양이", "냥이", "야옹", "강아지", "멍멍", "댕댕", "고양"], vi: ["con meo", "meo", "con cho", "cun"], emojis: ["🐱", "🐾", "🐶", "🥰"] },
+    { ko: ["집에", "집이", "집 도착", "청소", "빨래", "요리", "설거지", "방에서"], vi: ["o nha", "ve nha", "don dep", "giat do", "nau an"], emojis: ["🏠", "🍳", "🧹", "🛋️"] },
+    { ko: ["시간", "몇 시", "기다려", "기다리", "잠깐", "잠시", "늦었", "빨리", "곧", "금방"], vi: ["may gio", "doi chut", "cho ty", "cho anh", "cho em", "muon roi", "tre roi", "di tre", "nhanh", "sap den"], emojis: ["⏰", "⏳", "🏃", "💨"] },
+    { ko: ["뭐해", "뭐 해", "어디야", "어디", "왜", "궁금", "어때", "어떻게", "?"], vi: ["lam gi", "dang lam gi", "o dau", "tai sao", "sao vay", "the nao", "?"], emojis: ["🤔", "👀", "❓", "💬"] }
+  ];
+
+  function normalizeAsciiForEmojiMatch(str) {
+    try {
+      return String(str || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/đ/g, "d");
+    } catch {
+      return String(str || "").toLowerCase();
+    }
+  }
+
+  function isLatinWordChar(ch) {
+    if (!ch) return false;
+    return /[a-z0-9\u00c0-\u024f\u1e00-\u1eff]/i.test(ch);
+  }
+
+  function findLastWordBoundMatch(haystack, needle) {
+    if (!haystack || !needle) return -1;
+    if (needle === "?") return haystack.lastIndexOf("?");
+    let idx = haystack.lastIndexOf(needle);
+    while (idx !== -1) {
+      const beforeOk = idx === 0 || !isLatinWordChar(haystack[idx - 1]);
+      const afterPos = idx + needle.length;
+      const afterOk = afterPos >= haystack.length || !isLatinWordChar(haystack[afterPos]);
+      if (beforeOk && afterOk) return idx;
+      idx = idx > 0 ? haystack.lastIndexOf(needle, idx - 1) : -1;
+    }
+    return -1;
+  }
+
+  function getContextualEmojiSuggestions(rawText, excludeKeys, maxCount = 3) {
+    const trimmed = String(rawText || "").trim();
+    if (!trimmed || maxCount <= 0) return [];
+    const lower = trimmed.toLowerCase();
+    const ascii = normalizeAsciiForEmojiMatch(trimmed);
+    const lenKo = Math.max(1, lower.length);
+    const lenVi = Math.max(1, ascii.length);
+    const scoreMap = new Map();
+
+    for (const rule of CONTEXT_EMOJI_RULES) {
+      let bestPosRatio = -1;
+      let hitCount = 0;
+      let matchedNonQuestion = false;
+
+      if (rule.ko) {
+        for (const kw of rule.ko) {
+          if (kw instanceof RegExp) {
+            const m = lower.match(kw);
+            if (m && typeof m.index === "number") {
+              hitCount++;
+              matchedNonQuestion = true;
+              const ratio = (m.index + m[0].length) / lenKo;
+              if (ratio > bestPosRatio) bestPosRatio = ratio;
+            }
+          } else {
+            const idx = lower.lastIndexOf(kw);
+            if (idx !== -1) {
+              hitCount++;
+              if (kw !== "?") matchedNonQuestion = true;
+              const ratio = (idx + kw.length) / lenKo;
+              if (ratio > bestPosRatio) bestPosRatio = ratio;
+            }
+          }
+        }
+      }
+
+      if (rule.vi) {
+        for (const kw of rule.vi) {
+          const idx = findLastWordBoundMatch(ascii, kw);
+          if (idx !== -1) {
+            hitCount++;
+            if (kw !== "?") matchedNonQuestion = true;
+            const ratio = (idx + kw.length) / lenVi;
+            if (ratio > bestPosRatio) bestPosRatio = ratio;
+          }
+        }
+      }
+
+      if (rule.viExact) {
+        for (const kw of rule.viExact) {
+          const idx = findLastWordBoundMatch(lower, kw);
+          if (idx !== -1) {
+            hitCount++;
+            matchedNonQuestion = true;
+            const ratio = (idx + kw.length) / lenKo;
+            if (ratio > bestPosRatio) bestPosRatio = ratio;
+          }
+        }
+      }
+
+      if (hitCount > 0) {
+        const isOnlyQuestion = !matchedNonQuestion;
+        const baseScore = (isOnlyQuestion ? 4 : 10) + bestPosRatio * 14 + Math.min(4, (hitCount - 1) * 2);
+        rule.emojis.forEach((em, rank) => {
+          const norm = normalizeEmojiForStats(em);
+          if (!norm || (excludeKeys && excludeKeys.has(norm.key))) return;
+          const add = baseScore * (1 - rank * 0.14);
+          const prev = scoreMap.get(norm.key);
+          if (!prev || add > prev.score) {
+            scoreMap.set(norm.key, { display: norm.display, score: (prev ? prev.score * 0.35 : 0) + add });
+          } else {
+            prev.score += add * 0.35;
+          }
+        });
+      }
+    }
+
+    return Array.from(scoreMap.values())
+      .sort((a, b) => b.score - a.score)
+      .slice(0, maxCount)
+      .map(x => x.display);
+  }
+
   function updateDynamicEmojiBar() {
     if (!emojiBar) return;
     syncEmojiStatsFromMessages();
@@ -12475,33 +12664,57 @@ ${getHonorificRule(myRole)}
       .sort((a, b) => (b.c - a.c) || (b.t - a.t))
       .map(x => x.d);
 
-    const finalList = ["❤️"];
+    const inFullscreenCall = (callState === "active" || callState === "test" || callState === "outgoing") && isVideoFull;
+    const typingText = (!inFullscreenCall && textInput) ? textInput.value.trim() : "";
+
+    const finalItems = [{ em: "❤️", suggested: false }];
     const usedKeys = new Set(["❤"]);
-    for (const em of sorted) {
-      if (finalList.length >= EMOJI_BAR_MAX_ITEMS) break;
-      const norm = normalizeEmojiForStats(em);
-      if (!norm || usedKeys.has(norm.key)) continue;
-      usedKeys.add(norm.key);
-      finalList.push(norm.display);
-    }
-    for (const defEm of DEFAULT_QUICK_EMOJIS) {
-      if (finalList.length >= EMOJI_BAR_MAX_ITEMS) break;
-      const norm = normalizeEmojiForStats(defEm);
-      if (!norm || usedKeys.has(norm.key)) continue;
-      usedKeys.add(norm.key);
-      finalList.push(norm.display);
+    const baseTarget = typingText ? EMOJI_FIXED_TYPING_COUNT : EMOJI_BAR_MAX_ITEMS;
+
+    const pushFrequentUntil = (limit) => {
+      for (const em of sorted) {
+        if (finalItems.length >= limit) break;
+        const norm = normalizeEmojiForStats(em);
+        if (!norm || usedKeys.has(norm.key)) continue;
+        usedKeys.add(norm.key);
+        finalItems.push({ em: norm.display, suggested: false });
+      }
+      for (const defEm of DEFAULT_QUICK_EMOJIS) {
+        if (finalItems.length >= limit) break;
+        const norm = normalizeEmojiForStats(defEm);
+        if (!norm || usedKeys.has(norm.key)) continue;
+        usedKeys.add(norm.key);
+        finalItems.push({ em: norm.display, suggested: false });
+      }
+    };
+
+    pushFrequentUntil(baseTarget);
+
+    if (typingText) {
+      const needSug = EMOJI_BAR_MAX_ITEMS - finalItems.length;
+      const suggestions = getContextualEmojiSuggestions(typingText, usedKeys, needSug);
+      for (const sugEm of suggestions) {
+        if (finalItems.length >= EMOJI_BAR_MAX_ITEMS) break;
+        const norm = normalizeEmojiForStats(sugEm);
+        if (!norm || usedKeys.has(norm.key)) continue;
+        usedKeys.add(norm.key);
+        finalItems.push({ em: norm.display, suggested: true });
+      }
+      if (finalItems.length < EMOJI_BAR_MAX_ITEMS) {
+        pushFrequentUntil(EMOJI_BAR_MAX_ITEMS);
+      }
     }
 
-    const sig = finalList.join("|");
+    const sig = finalItems.map(it => `${it.em}${it.suggested ? "*" : ""}`).join("|");
     if (sig === lastEmojiBarSig) return;
     lastEmojiBarSig = sig;
     emojiBar.innerHTML = "";
-    finalList.forEach(em => {
+    finalItems.forEach(it => {
       const btn = document.createElement("button");
-      btn.className = "emoji-quick-btn";
-      btn.textContent = em;
+      btn.className = it.suggested ? "emoji-quick-btn suggested" : "emoji-quick-btn";
+      btn.textContent = it.em;
       btn.onmousedown = (e) => { if (isComposingTextForEmoji()) e.preventDefault(); };
-      btn.onclick = () => sendQuickEmoji(em);
+      btn.onclick = () => sendQuickEmoji(it.em);
       emojiBar.appendChild(btn);
     });
   }
@@ -17569,6 +17782,7 @@ ${getHonorificRule(myRole)}
     if (!spokenText || isProcessing || !apiKey) return;
 
     textInput.value = "";
+    updateDynamicEmojiBar();
     if (typingClearTimer) clearTimeout(typingClearTimer);
     patchRoom({ [`typing/${myRole}`]: 0 });
 
@@ -17681,6 +17895,7 @@ ${getHonorificRule(myRole)}
     } catch (err) {
       if (!textInput.value.trim()) {
         textInput.value = spokenText;
+        updateDynamicEmojiBar();
       }
       const isNetErr = (err && (err.message === "network_save_failed" || err.name === "TypeError"));
       alert(isNetErr ? t().errNetworkSend : t().errTranslateFail);
