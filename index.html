@@ -2317,7 +2317,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v151</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v152</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2345,6 +2345,15 @@
       <input id="pushRelayInput" type="url" placeholder="https://...workers.dev" />
       <button id="pushRelaySaveBtn" onclick="savePushRelayUrl()">저장</button>
     </div>
+  </div>
+  <div id="koCarBoostBox" class="push-settings-box hidden">
+    <div class="setting-row">
+      <span>🚗 차량 음량 부스트</span>
+      <div class="setting-btns">
+        <button id="carBoostToggleBtn" onclick="toggleCarVoiceBoost()">OFF</button>
+      </div>
+    </div>
+    <div class="usage-sub-note">음악 재생 중 음성메세지 증폭 (미사용 1시간·재실행 시 자동 OFF)</div>
   </div>
   <div id="koHonorificBox" class="ko-honorific-box hidden">
     <div class="setting-row">
@@ -2476,7 +2485,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 151;
+  const APP_VERSION = 152;
   const CLOUDINARY_CLOUD_NAME = "fcovkyoe";
   const CLOUDINARY_UPLOAD_PRESET = "anhem_video";
   const CLOUDINARY_MAX_BYTES = 100 * 1024 * 1024;
@@ -4301,6 +4310,10 @@
   let currentAudioObjectUrl = null;
   let audioSafetyTimer = null;
   let currentPlayingTs = null;
+  const CAR_BOOST_IDLE_MS = 60 * 60 * 1000;
+  let carVoiceBoostEnabled = false;
+  let carVoiceBoostLastActiveAt = 0;
+  let carVoiceBoostTimer = null;
   const audioCache = {};
   const audioDurationCache = {};
   const photoCache = {};
@@ -4659,6 +4672,8 @@
   function toggleSettingsMenu(e) {
     if (e) e.stopPropagation();
     if (settingsMenu.classList.contains("hidden")) {
+      checkCarVoiceBoostExpiry();
+      updateCarVoiceBoostUI();
       settingsMenu.classList.remove("hidden");
       ensureModalHistory();
     } else {
@@ -4861,6 +4876,10 @@
     updatePwaInstallUI();
     if (typeof updatePushSettingsUI === "function") updatePushSettingsUI();
     if (unmuteAudioBadge) unmuteAudioBadge.textContent = text.unmuteAudioBadge;
+    const cbBox = document.getElementById("koCarBoostBox");
+    if (cbBox) cbBox.classList.toggle("hidden", myRole !== "ko");
+    if (myRole !== "ko" && carVoiceBoostEnabled) setCarVoiceBoost(false);
+    updateCarVoiceBoostUI();
     const khBox = document.getElementById("koHonorificBox");
     const khInp = document.getElementById("koHonorificInput");
     if (khBox) khBox.classList.toggle("hidden", myRole !== "ko");
@@ -6162,6 +6181,7 @@
     flushPendingCallAudios();
     releaseMyLocks(true);
     stopCurrentAudio();
+    setCarVoiceBoost(false);
     clearReplyTarget();
     localStorage.removeItem("wt_pass");
     roomPass = "";
@@ -12756,18 +12776,52 @@ ${getHonorificRule(myRole)}
     }, maxWaitMs);
   }
 
-  async function isExternalAudioOutputConnected() {
-    try {
-      if (navigator.mediaDevices && typeof navigator.mediaDevices.enumerateDevices === "function") {
-        const devices = await navigator.mediaDevices.enumerateDevices();
-        return (devices || []).some(d =>
-          d && (d.kind === "audiooutput" || d.kind === "audioinput") &&
-          d.label && (EXTERNAL_MIC_REGEX.test(d.label) || /headphone|earphone|a2dp|car\s*audio/i.test(d.label)) &&
-          !BUILTIN_MIC_REGEX.test(d.label)
-        );
-      }
-    } catch {}
+  function updateCarVoiceBoostUI() {
+    const btn = document.getElementById("carBoostToggleBtn");
+    if (!btn) return;
+    const isOn = (myRole === "ko") && carVoiceBoostEnabled;
+    btn.textContent = isOn ? "ON" : "OFF";
+    btn.classList.toggle("active", isOn);
+  }
+
+  function refreshCarVoiceBoostTimer() {
+    if (carVoiceBoostTimer) {
+      clearTimeout(carVoiceBoostTimer);
+      carVoiceBoostTimer = null;
+    }
+    if (!carVoiceBoostEnabled) return;
+    carVoiceBoostLastActiveAt = Date.now();
+    carVoiceBoostTimer = setTimeout(() => {
+      setCarVoiceBoost(false);
+    }, CAR_BOOST_IDLE_MS);
+  }
+
+  function checkCarVoiceBoostExpiry() {
+    if (!carVoiceBoostEnabled) return false;
+    if (myRole !== "ko" || (carVoiceBoostLastActiveAt > 0 && (Date.now() - carVoiceBoostLastActiveAt >= CAR_BOOST_IDLE_MS))) {
+      setCarVoiceBoost(false);
+      return true;
+    }
     return false;
+  }
+
+  function setCarVoiceBoost(enabled) {
+    carVoiceBoostEnabled = Boolean(enabled) && (myRole === "ko");
+    if (carVoiceBoostEnabled) {
+      refreshCarVoiceBoostTimer();
+    } else {
+      if (carVoiceBoostTimer) {
+        clearTimeout(carVoiceBoostTimer);
+        carVoiceBoostTimer = null;
+      }
+      carVoiceBoostLastActiveAt = 0;
+    }
+    updateCarVoiceBoostUI();
+  }
+
+  function toggleCarVoiceBoost() {
+    if (myRole !== "ko") return;
+    setCarVoiceBoost(!carVoiceBoostEnabled);
   }
 
   async function buildExternalNormalizedVoiceBlobUrl(b64Data) {
@@ -12970,7 +13024,6 @@ ${getHonorificRule(myRole)}
       currentPlayingTs = null;
       updatePlayButtonVisual(prevTs, false);
     }
-    setMediaSessionState("none");
   }
 
   async function toggleAudio(msg) {
@@ -12981,19 +13034,26 @@ ${getHonorificRule(myRole)}
     }
     stopCurrentAudio();
 
+    checkCarVoiceBoostExpiry();
+    const useCarBoost = (myRole === "ko") && carVoiceBoostEnabled;
+
     const targetTs = msg.ts;
     currentPlayingTs = targetTs;
 
-    // 클릭 제스처 안에서 <audio>를 먼저 생성·잠금 해제해 비동기 디코딩 후에도 모바일 자동재생 차단 방지
     const audio = new Audio();
     audio.preload = "auto";
     audio.volume = 1.0;
     currentAudioEl = audio;
-    try {
-      audio.src = SILENT_WAV_DATA_URL;
-      const unlockP = audio.play();
-      if (unlockP && typeof unlockP.catch === "function") unlockP.catch(() => {});
-    } catch {}
+
+    // iOS Safari에서만 비동기 대기 전 <audio> 잠금 해제 실행 (안드로이드 중복 오디오 포커스 요청 방지)
+    const needsAsyncPrep = !audioCache[targetTs] || useCarBoost;
+    if (isIOSDevice() && needsAsyncPrep) {
+      try {
+        audio.src = SILENT_WAV_DATA_URL;
+        const unlockP = audio.play();
+        if (unlockP && typeof unlockP.catch === "function") unlockP.catch(() => {});
+      } catch {}
+    }
 
     try {
       let cached = audioCache[targetTs];
@@ -13034,13 +13094,11 @@ ${getHonorificRule(myRole)}
 
       if (currentPlayingTs !== targetTs || currentAudioEl !== audio) return;
 
-      // 외부 출력(안드로이드 오토·블루투스·이어폰) 연결 시에만 음악과 비슷한 음압으로 자동 평준화 후 일반 <audio>로 재생
-      // 폰 스피커에서는 원본 그대로 재생
-      const isExtOut = await isExternalAudioOutputConnected();
-      if (currentPlayingTs !== targetTs || currentAudioEl !== audio) return;
-
+      // 설정에서 '🚗 차량 음량 부스트'가 ON일 때만 -10 dBFS + 2.6kHz 명료도 평준화 적용
+      // OFF일 때는 무조건 원본 그대로 재생 (조용한 곳 오인식 0%)
       let mediaUrl = null;
-      if (isExtOut) {
+      if (useCarBoost) {
+        refreshCarVoiceBoostTimer();
         mediaUrl = await buildExternalNormalizedVoiceBlobUrl(cached.data);
       }
       if (currentPlayingTs !== targetTs || currentAudioEl !== audio) {
@@ -13054,12 +13112,13 @@ ${getHonorificRule(myRole)}
       }
       currentAudioObjectUrl = mediaUrl;
 
-      try { audio.pause(); } catch {}
+      if (isIOSDevice() && needsAsyncPrep) {
+        try { audio.pause(); } catch {}
+      }
       audio.src = mediaUrl;
 
       const knownDur = msg.audioDuration || audioDurationCache[targetTs] || 0;
       updatePlayButtonVisual(targetTs, true, knownDur);
-      setMediaSessionState("playing", "Voice Message");
       scheduleAudioSafetyTimeout(targetTs, knownDur);
 
       audio.onloadedmetadata = () => {
@@ -13558,6 +13617,7 @@ ${getHonorificRule(myRole)}
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
       clearAllAppNotifications();
+      checkCarVoiceBoostExpiry();
       if (callState === "active" || callState === "test" || callState === "outgoing") {
         requestWakeLock();
       }
