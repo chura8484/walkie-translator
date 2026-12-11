@@ -2317,7 +2317,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v159</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v160</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2485,7 +2485,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 159;
+  const APP_VERSION = 160;
   const CLOUDINARY_CLOUD_NAME = "fcovkyoe";
   const CLOUDINARY_UPLOAD_PRESET = "anhem_video";
   const CLOUDINARY_MAX_BYTES = 100 * 1024 * 1024;
@@ -6970,7 +6970,9 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
         contents,
         generationConfig: {
           temperature: 0.1,
-          maxOutputTokens: 340
+          maxOutputTokens: 380,
+          responseMimeType: "application/json",
+          responseSchema: TRANSLATE_WITH_EMOJIS_SCHEMA
         }
       }, {
         baseTimeoutMs: 6000,
@@ -7343,7 +7345,12 @@ ${editedOrig}`;
         const data = await callGeminiWithFallback({
           system_instruction: { parts: [{ text: systemInstruction }] },
           contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-          generationConfig: { temperature: 0.1, maxOutputTokens: 340 }
+          generationConfig: {
+            temperature: 0.1,
+            maxOutputTokens: 380,
+            responseMimeType: "application/json",
+            responseSchema: TRANSLATE_WITH_EMOJIS_SCHEMA
+          }
         }, { baseTimeoutMs: 6000, fallbackTimeoutMs: 8000 });
         const parts = data.candidates?.[0]?.content?.parts || [];
         for (const p of parts) {
@@ -7462,7 +7469,9 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
           }],
           generationConfig: {
             temperature: 0.15,
-            maxOutputTokens: 340
+            maxOutputTokens: 380,
+            responseMimeType: "application/json",
+            responseSchema: TRANSLATE_WITH_EMOJIS_SCHEMA
           }
         }, { baseTimeoutMs: 5500, fallbackTimeoutMs: 7500 });
 
@@ -12536,10 +12545,23 @@ ${getHonorificRule(myRole)}
     }
   }
 
+  const TRANSLATE_WITH_EMOJIS_SCHEMA = {
+    type: "OBJECT",
+    properties: {
+      translated: { type: "STRING" },
+      emojis: {
+        type: "ARRAY",
+        items: { type: "STRING" }
+      }
+    },
+    required: ["translated", "emojis"]
+  };
+
   function buildReplyEmojiOutputInstruction(targetLang) {
-    return `- 출력 형식은 반드시 아래 2줄로만 작성해.
-1줄: 간결하고 자연스러운 구어체 ${targetLang} 번역문
-2줄: EMOJI: 이 메시지를 받은 상대방이 답장·반응할 때 바로 누를 표정·감정 이모티콘 6개 (공백 구분, 사물·음식·장소·기호 금지, ❤️ 제외)`;
+    return `- 반드시 아래 JSON 형식으로만 응답해. (설명·코드블록 금지)
+{"translated": "간결하고 자연스러운 구어체 ${targetLang} 번역문", "emojis": ["표정1", "표정2", "표정3", "표정4", "표정5", "표정6"]}
+- "translated"에는 원문에 없던 이모티콘이나 답장·위로 문구(힘내요, 힘들었겠다 등)를 절대 넣지 말고 오직 순수 번역문만 넣어.
+- "emojis"에는 이 메시지를 받은 상대방이 답장·반응할 때 바로 누를 표정·감정 이모티콘 6개만 1개씩 넣어 (글자·단어·사물·음식·장소·기호 금지, ❤️ 제외).`;
   }
 
   function extractSanitizedReplyEmojis(rawInput, maxCount = 6) {
@@ -12563,30 +12585,89 @@ ${getHonorificRule(myRole)}
     return out;
   }
 
+  function stripLeakedTrailingEmojisFromTranslation(transText, sourceText, existingEmojis) {
+    let text = String(transText || "").trim();
+    let emojis = Array.isArray(existingEmojis) ? existingEmojis.slice() : [];
+    const rx = getEmojiScanRegex();
+    if (!text || !rx) return { text, emojis };
+
+    const srcMatches = String(sourceText || "").match(rx) || [];
+    const transMatches = text.match(rx) || [];
+    if (transMatches.length === 0) return { text, emojis };
+
+    // 원문에 없던 추천 이모티콘(및 그 사이에 끼어든 '힘내요' 같은 반응 문구)이 번역문 끝에 섞였으면 깔끔하게 잘라냄
+    if (transMatches.length >= 2 && transMatches.length >= srcMatches.length + 2) {
+      const firstLeakIdx = text.search(rx);
+      if (firstLeakIdx > 0) {
+        const before = text.slice(0, firstLeakIdx).trim();
+        const tail = text.slice(firstLeakIdx).trim();
+        if (before.length >= 2) {
+          if (emojis.length === 0) {
+            emojis = extractSanitizedReplyEmojis(tail, 6);
+          }
+          text = before;
+        }
+      }
+    }
+
+    // 원문에 이모티콘이 아예 없었는데 번역문에 낱개 이모티콘이 섞였으면 제거
+    if (srcMatches.length === 0) {
+      const cleaned = text.replace(rx, "").replace(/\s{2,}/g, " ").trim();
+      if (cleaned.length >= 1) {
+        if (emojis.length === 0) {
+          emojis = extractSanitizedReplyEmojis(text, 6);
+        }
+        text = cleaned;
+      }
+    }
+
+    return { text, emojis };
+  }
+
   function parseTranslationWithEmojis(rawText, sourceText = "", targetLangCode = "") {
     let raw = String(rawText || "").trim();
     if (!raw) return { text: "", emojis: [] };
 
-    // 혹시 코드블록으로 감싸졌으면 제거
     raw = raw.replace(/^```(?:text|json)?\s*/i, "").replace(/\s*```$/i, "").trim();
 
-    // 혹시 JSON으로 응답한 경우 안전 파싱
-    if (raw.startsWith("{") && raw.endsWith("}")) {
+    // 1) JSON 형식 응답 우선 파싱 (Structured Output + Groq JSON 폴백)
+    const jsonStart = raw.indexOf("{");
+    const jsonEnd = raw.lastIndexOf("}");
+    if (jsonStart !== -1 && jsonEnd > jsonStart) {
       try {
-        const obj = JSON.parse(raw);
+        const obj = JSON.parse(raw.slice(jsonStart, jsonEnd + 1));
         if (obj && typeof obj.translated === "string" && obj.translated.trim()) {
+          const parsedEmojis = extractSanitizedReplyEmojis(obj.emojis || obj.replyEmojis || [], 6);
+          const cleaned = stripLeakedTrailingEmojisFromTranslation(obj.translated.trim(), sourceText, parsedEmojis);
           return {
-            text: sanitizeTranslatedText(obj.translated.trim(), sourceText, targetLangCode),
-            emojis: extractSanitizedReplyEmojis(obj.emojis || obj.replyEmojis || "", 6)
+            text: sanitizeTranslatedText(cleaned.text, sourceText, targetLangCode),
+            emojis: cleaned.emojis
           };
         }
-      } catch {}
+      } catch {
+        // 혹시 max_tokens로 JSON 끝부분이 잘렸을 때 "translated" 문자열만 안전 복구
+        const trMatch = raw.match(/"translated"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+        if (trMatch && trMatch[1]) {
+          try {
+            const recovered = JSON.parse(`"${trMatch[1]}"`);
+            const emPart = raw.slice(trMatch.index + trMatch[0].length);
+            const recoveredEmojis = extractSanitizedReplyEmojis(emPart, 6);
+            const cleaned = stripLeakedTrailingEmojisFromTranslation(recovered, sourceText, recoveredEmojis);
+            return {
+              text: sanitizeTranslatedText(cleaned.text, sourceText, targetLangCode),
+              emojis: cleaned.emojis
+            };
+          } catch {}
+        }
+      }
     }
 
+    // 2) 일반 텍스트 폴백 파싱 (구버전/비정형 응답 대응)
     let extractedEmojis = [];
     const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
     const keptLines = [];
     const tagLineRe = /^(?:2줄\s*[:：]\s*)?(?:\[?EMOJI\]?|이모티콘|이모지)\s*[:：]\s*(.*)$/i;
+    const rx = getEmojiScanRegex();
 
     for (let i = 0; i < lines.length; i++) {
       let line = lines[i];
@@ -12596,28 +12677,23 @@ ${getHonorificRule(myRole)}
         if (found.length > 0) extractedEmojis = found;
         continue;
       }
-      // 같은 줄 끝에 EMOJI: ...가 붙어 나온 경우 분리
       const inlineMatch = line.match(/^(.*?)\s*(?:2줄\s*[:：]\s*)?(?:\[?EMOJI\]?|이모티콘|이모지)\s*[:：]\s*(.+)$/i);
       if (inlineMatch && inlineMatch[1].trim()) {
         const found = extractSanitizedReplyEmojis(inlineMatch[2], 6);
         if (found.length > 0) extractedEmojis = found;
         line = inlineMatch[1].trim();
       }
-      // 모델이 실수로 붙인 "1줄:" / "번역:" 머리말 제거
       line = line.replace(/^(?:1줄|번역문?|translation)\s*[:：]\s*/i, "").trim();
       if (line) keptLines.push(line);
     }
 
-    // 태그 없이 마지막 줄 전체가 이모티콘 3개 이상으로만 채워진 경우 자동 분리
-    if (extractedEmojis.length === 0 && keptLines.length >= 2) {
+    // 태그 없이 마지막 줄에 이모티콘이 2개 이상 몰려 있으면(사이에 반응 단어가 섞여 있어도) 추천 줄로 분리
+    if (extractedEmojis.length === 0 && keptLines.length >= 2 && rx) {
       const lastLine = keptLines[keptLines.length - 1];
-      const rx = getEmojiScanRegex();
-      if (rx && !/[a-zA-Z0-9가-힣À-ỹ]/.test(lastLine)) {
-        const found = extractSanitizedReplyEmojis(lastLine, 6);
-        if (found.length >= 3) {
-          extractedEmojis = found;
-          keptLines.pop();
-        }
+      const lastEmojis = lastLine.match(rx) || [];
+      if (lastEmojis.length >= 2) {
+        extractedEmojis = extractSanitizedReplyEmojis(lastLine, 6);
+        keptLines.pop();
       }
     }
 
@@ -12625,9 +12701,10 @@ ${getHonorificRule(myRole)}
     if (!finalText) {
       finalText = raw.replace(tagLineRe, "").trim();
     }
+    const cleaned = stripLeakedTrailingEmojisFromTranslation(finalText, sourceText, extractedEmojis);
     return {
-      text: sanitizeTranslatedText(finalText, sourceText, targetLangCode),
-      emojis: extractedEmojis
+      text: sanitizeTranslatedText(cleaned.text, sourceText, targetLangCode),
+      emojis: cleaned.emojis
     };
   }
 
@@ -15756,7 +15833,7 @@ ${getHonorificRule(myRole)}
         body: JSON.stringify({
           model: GROQ_TRANSLATE_MODEL,
           temperature: 0.1,
-          max_tokens: 340,
+          max_tokens: 380,
           messages: [
             { role: "system", content: systemInstruction },
             { role: "user", content: userPrompt }
@@ -17912,7 +17989,19 @@ ${getHonorificRule(msgLang)}
       generationConfig: {
         temperature: 0.1,
         maxOutputTokens: 1024,
-        responseMimeType: "application/json"
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: "OBJECT",
+          properties: {
+            original: { type: "STRING" },
+            translated: { type: "STRING" },
+            emojis: {
+              type: "ARRAY",
+              items: { type: "STRING" }
+            }
+          },
+          required: ["original", "translated", "emojis"]
+        }
       }
     }, {
       preferredModels: MEDIA_VISION_MODELS,
@@ -17931,12 +18020,13 @@ ${getHonorificRule(msgLang)}
     rawJson = rawJson.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
     const parsed = JSON.parse(rawJson);
     const outOrig = (parsed.original || "").trim();
-    const outTrans = sanitizeTranslatedText((parsed.translated || "").trim(), outOrig, msgLang === "ko" ? "vi" : "ko");
-    const outEmojis = outOrig ? extractSanitizedReplyEmojis(parsed.emojis || parsed.replyEmojis || [], 6) : [];
+    const rawEmojis = outOrig ? extractSanitizedReplyEmojis(parsed.emojis || parsed.replyEmojis || [], 6) : [];
+    const cleaned = stripLeakedTrailingEmojisFromTranslation((parsed.translated || "").trim(), outOrig, rawEmojis);
+    const outTrans = sanitizeTranslatedText(cleaned.text, outOrig, msgLang === "ko" ? "vi" : "ko");
     return {
       orig: outOrig,
       trans: outTrans,
-      replyEmojis: outEmojis
+      replyEmojis: cleaned.emojis
     };
   }
 
@@ -17978,7 +18068,9 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
             contents,
             generationConfig: {
               temperature: 0.1,
-              maxOutputTokens: 340
+              maxOutputTokens: 380,
+              responseMimeType: "application/json",
+              responseSchema: TRANSLATE_WITH_EMOJIS_SCHEMA
             }
           }, {
             baseTimeoutMs: 6000,
@@ -18197,7 +18289,9 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
             contents,
             generationConfig: {
               temperature: 0.1,
-              maxOutputTokens: 340
+              maxOutputTokens: 380,
+              responseMimeType: "application/json",
+              responseSchema: TRANSLATE_WITH_EMOJIS_SCHEMA
             }
           }, {
             baseTimeoutMs: 6000,
