@@ -2317,7 +2317,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v154</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v155</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2485,7 +2485,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 154;
+  const APP_VERSION = 155;
   const CLOUDINARY_CLOUD_NAME = "fcovkyoe";
   const CLOUDINARY_UPLOAD_PRESET = "anhem_video";
   const CLOUDINARY_MAX_BYTES = 100 * 1024 * 1024;
@@ -4310,6 +4310,10 @@
   let currentAudioObjectUrl = null;
   let voicePlaybackCtx = null;
   let voicePlaybackSource = null;
+  let carDuckWavUrl = "";
+  let carDuckAudioEls = [];
+  let carDuckInterval = null;
+  let carDuckSlotIdx = 0;
   let currentPlayToken = 0;
   let audioSafetyTimer = null;
   let currentPlayingTs = null;
@@ -13048,8 +13052,97 @@ ${getHonorificRule(myRole)}
     }
   }
 
+  function getCarDuckPulseWavUrl() {
+    if (carDuckWavUrl) return carDuckWavUrl;
+    try {
+      // Chrome의 5초 미만 one-shot 덕킹(AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK) 유지용 4.2초 초저주파 펄스 WAV
+      // 18Hz(비가청 대역) · -36.2 dBFS(Chrome 무음 판정 회피) · 40ms 페이드(클릭 노이즈 차단)
+      const sr = 8000;
+      const durSec = 4.2;
+      const len = Math.round(sr * durSec);
+      const fadeSamples = Math.round(sr * 0.04);
+      const buf = new Float32Array(len);
+      const amp = 0.022;
+      const omega = (2 * Math.PI * 18) / sr;
+      for (let i = 0; i < len; i++) {
+        let env = 1.0;
+        if (i < fadeSamples) {
+          env = 0.5 * (1 - Math.cos((Math.PI * i) / fadeSamples));
+        } else if (i >= len - fadeSamples) {
+          env = 0.5 * (1 - Math.cos((Math.PI * (len - 1 - i)) / fadeSamples));
+        }
+        buf[i] = Math.sin(omega * i) * amp * env;
+      }
+      carDuckWavUrl = encodeMonoPcmToWavBlobUrl(buf, sr);
+      return carDuckWavUrl;
+    } catch {
+      return "";
+    }
+  }
+
+  function stopCarDuckKeeper() {
+    if (carDuckInterval) {
+      clearInterval(carDuckInterval);
+      carDuckInterval = null;
+    }
+    if (carDuckAudioEls.length > 0) {
+      carDuckAudioEls.forEach(el => {
+        try {
+          el.onended = null;
+          el.onerror = null;
+          el.pause();
+          el.removeAttribute("src");
+          el.load();
+        } catch {}
+      });
+      carDuckAudioEls = [];
+    }
+    carDuckSlotIdx = 0;
+  }
+
+  function startCarDuckKeeper(expectedPlayToken) {
+    stopCarDuckKeeper();
+    const duckUrl = getCarDuckPulseWavUrl();
+    if (!duckUrl) return;
+
+    const elA = new Audio();
+    const elB = new Audio();
+    [elA, elB].forEach(el => {
+      el.preload = "auto";
+      el.loop = false;
+      el.volume = 1.0;
+    });
+    carDuckAudioEls = [elA, elB];
+    carDuckSlotIdx = 0;
+
+    const triggerSlot = (slot) => {
+      if (expectedPlayToken !== currentPlayToken) return;
+      const el = carDuckAudioEls[slot];
+      if (!el) return;
+      try {
+        el.pause();
+        el.src = duckUrl;
+        el.currentTime = 0;
+        const p = el.play();
+        if (p && typeof p.catch === "function") p.catch(() => {});
+      } catch {}
+    };
+
+    // 4.2초 클립을 3.3초마다 교차 겹침(0.9초 오버랩) 재생해 포커스 이탈 없이 덕킹 상태 연속 유지
+    triggerSlot(0);
+    carDuckInterval = setInterval(() => {
+      if (expectedPlayToken !== currentPlayToken) {
+        stopCarDuckKeeper();
+        return;
+      }
+      carDuckSlotIdx = 1 - carDuckSlotIdx;
+      triggerSlot(carDuckSlotIdx);
+    }, 3300);
+  }
+
   function stopCurrentAudio() {
     currentPlayToken++;
+    stopCarDuckKeeper();
     if (audioSafetyTimer) {
       clearTimeout(audioSafetyTimer);
       audioSafetyTimer = null;
@@ -13186,8 +13279,11 @@ ${getHonorificRule(myRole)}
       }
       if (playToken !== currentPlayToken || currentPlayingTs !== targetTs) return;
 
-      // 1) 차량 음량 부스트 ON + AudioContext 직접 재생 경로 (5초 이상 긴 음성도 음악 정지 우회)
-      if (playCtx && boostedPcm && boostedPcm.samples && boostedPcm.samples.length > 0) {
+      // 1) 차량 음량 부스트 ON (안드로이드) 덕킹 분기:
+      //    - 4.5초 이하: 부스트 WAV를 <audio>로 직접 재생 -> Chrome이 5초 미만 one-shot으로 인식해 자동 음악 덕킹 후 복귀
+      //    - 4.5초 초과: AudioContext로 끊김 없이 재생 + 4.2초 교차 겹침 덕킹 펄스로 음악 정지 없이 덕킹 유지
+      const useShortNativeDuck = Boolean(boostedPcm && boostedPcm.duration > 0 && boostedPcm.duration <= 4.5);
+      if (playCtx && boostedPcm && boostedPcm.samples && boostedPcm.samples.length > 0 && !useShortNativeDuck) {
         try {
           if (playCtx.state === "suspended") {
             await playCtx.resume();
@@ -13215,9 +13311,12 @@ ${getHonorificRule(myRole)}
               stopCurrentAudio();
             }
           };
-          srcNode.start(0);
+          // 4.2초 덕킹 펄스를 80ms 먼저 시작해 첫 음절이 나오기 전에 배경 음악 볼륨이 내려가도록 유도
+          startCarDuckKeeper(playToken);
+          srcNode.start(playCtx.currentTime + 0.08);
           return;
         } catch {
+          stopCarDuckKeeper();
           if (voicePlaybackCtx === playCtx) voicePlaybackCtx = null;
           try { playCtx.close().catch(() => {}); } catch {}
           playCtx = null;
