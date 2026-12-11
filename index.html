@@ -2317,7 +2317,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v152</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v153</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2485,7 +2485,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 152;
+  const APP_VERSION = 153;
   const CLOUDINARY_CLOUD_NAME = "fcovkyoe";
   const CLOUDINARY_UPLOAD_PRESET = "anhem_video";
   const CLOUDINARY_MAX_BYTES = 100 * 1024 * 1024;
@@ -12885,17 +12885,17 @@ ${getHonorificRule(myRole)}
         outRate = Math.round(outRate / 2);
       }
 
-      // 100Hz 하이패스 필터로 차량 저역 울림·DC 오프셋 제거 + 2.6kHz(+2.8dB) 목소리 명료도 보강
+      // 120Hz 하이패스 필터로 차량 저역 울림·DC 오프셋 제거 + 2.6kHz(+3.4dB) 목소리 명료도 보강
       const filtered = new Float32Array(samples.length);
-      const rc = 1 / (2 * Math.PI * 100);
+      const rc = 1 / (2 * Math.PI * 120);
       const alpha = rc / (rc + (1 / outRate));
       const usePresenceEq = outRate >= 12000;
       let b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
       if (usePresenceEq) {
-        const eqA = Math.pow(10, 2.8 / 40);
+        const eqA = Math.pow(10, 3.4 / 40);
         const w0 = (2 * Math.PI * 2600) / outRate;
         const cosW0 = Math.cos(w0);
-        const eqAlpha = Math.sin(w0) / (2 * 1.0);
+        const eqAlpha = Math.sin(w0) / (2 * 0.9);
         const a0 = 1 + eqAlpha / eqA;
         b0 = (1 + eqAlpha * eqA) / a0;
         b1 = (-2 * cosW0) / a0;
@@ -12920,38 +12920,68 @@ ${getHonorificRule(myRole)}
         }
       }
 
-      // 20ms 프레임 단위 활성 발화 구간 RMS 측정 -> 음악과 균형 잡힌 음압(약 -10 dBFS)으로 자동 정규화
+      // 1단계: 20ms 프레임 활성 발화 RMS 측정 -> 컴프레서 입력 기준 레벨(0.28)로 프리-레벨링
       const frameSize = Math.max(160, Math.round(outRate * 0.02));
-      const frameRmsList = [];
-      let maxFrameRms = 0;
-      for (let start = 0; start < filtered.length; start += frameSize) {
-        const end = Math.min(filtered.length, start + frameSize);
-        let sumSq = 0;
-        for (let j = start; j < end; j++) {
-          const v = filtered[j];
-          sumSq += v * v;
+      const measureActiveRms = (buf, gateRatio, minGate) => {
+        const list = [];
+        let maxRms = 0;
+        for (let start = 0; start < buf.length; start += frameSize) {
+          const end = Math.min(buf.length, start + frameSize);
+          let sumSq = 0;
+          for (let j = start; j < end; j++) {
+            const v = buf[j];
+            sumSq += v * v;
+          }
+          const rms = Math.sqrt(sumSq / Math.max(1, end - start));
+          list.push(rms);
+          if (rms > maxRms) maxRms = rms;
         }
-        const rms = Math.sqrt(sumSq / Math.max(1, end - start));
-        frameRmsList.push(rms);
-        if (rms > maxFrameRms) maxFrameRms = rms;
-      }
-      if (maxFrameRms < 0.002) return null;
+        if (maxRms < 0.002) return { rms: 0, maxRms };
+        const gate = Math.max(minGate, maxRms * gateRatio);
+        let activeSq = 0;
+        let activeCnt = 0;
+        for (let i = 0; i < list.length; i++) {
+          if (list[i] >= gate) {
+            activeSq += list[i] * list[i];
+            activeCnt++;
+          }
+        }
+        return {
+          rms: activeCnt > 0 ? Math.sqrt(activeSq / activeCnt) : (maxRms * 0.5),
+          maxRms
+        };
+      };
 
-      const gate = Math.max(0.004, maxFrameRms * 0.20);
-      let activeSq = 0;
-      let activeFrames = 0;
-      for (let i = 0; i < frameRmsList.length; i++) {
-        if (frameRmsList[i] >= gate) {
-          activeSq += frameRmsList[i] * frameRmsList[i];
-          activeFrames++;
+      const preStats = measureActiveRms(filtered, 0.18, 0.004);
+      if (preStats.maxRms < 0.002) return null;
+      const preGain = Math.min(14.0, Math.max(0.6, 0.28 / Math.max(preStats.rms, 0.004)));
+
+      // 2단계: 방송용 다이나믹 보컬 컴프레서 (큰 음절·작은 말끝 격차 축소 -> 찢어짐 없이 체감 음량 대폭 향상)
+      const attCoef = Math.exp(-1 / (outRate * 0.005));
+      const relCoef = Math.exp(-1 / (outRate * 0.075));
+      const compTh = 0.18;
+      const invRatio = 1 / 3.8;
+      let envVal = 0;
+      for (let i = 0; i < filtered.length; i++) {
+        const v = filtered[i] * preGain;
+        const av = Math.abs(v);
+        envVal = av > envVal
+          ? (attCoef * envVal + (1 - attCoef) * av)
+          : (relCoef * envVal + (1 - relCoef) * av);
+        if (envVal > compTh) {
+          const g = (compTh * Math.pow(envVal / compTh, invRatio)) / envVal;
+          filtered[i] = v * g;
+        } else {
+          filtered[i] = v;
         }
       }
-      const speechRms = activeFrames > 0 ? Math.sqrt(activeSq / activeFrames) : (maxFrameRms * 0.5);
-      const TARGET_MUSIC_RMS = 0.32;
-      const totalGain = Math.min(11.0, Math.max(1.0, TARGET_MUSIC_RMS / Math.max(speechRms, 0.005)));
-      if (totalGain <= 1.05) return null;
 
-      // 부드러운 소프트-니 리미터(tanh) + 16-bit PCM WAV 인코딩 -> 일반 <audio>로 100% 호환 재생
+      // 3단계: 컴프레서 후 활성 RMS 재측정 -> 차량 음악과 맞먹는 -7.3 dBFS(0.43)로 메이크업 게인 적용
+      const postStats = measureActiveRms(filtered, 0.20, 0.005);
+      const TARGET_CAR_VOICE_RMS = 0.43;
+      const makeupGain = Math.min(3.2, Math.max(1.0, TARGET_CAR_VOICE_RMS / Math.max(postStats.rms, 0.01)));
+
+      // 4단계: 클린 소프트-니 리미터(tanh) + 16-bit PCM WAV 인코딩 -> 일반 <audio>로 100% 호환 재생
       const dataBytes = filtered.length * 2;
       const wavBuf = new ArrayBuffer(44 + dataBytes);
       const view = new DataView(wavBuf);
@@ -12972,12 +13002,12 @@ ${getHonorificRule(myRole)}
       writeStr(36, "data");
       view.setUint32(40, dataBytes, true);
 
-      const threshold = 0.56;
-      const ceiling = 0.97;
+      const threshold = 0.72;
+      const ceiling = 0.98;
       const span = ceiling - threshold;
       let p = 44;
       for (let i = 0; i < filtered.length; i++) {
-        const x = filtered[i] * totalGain;
+        const x = filtered[i] * makeupGain;
         const ax = Math.abs(x);
         let y = x;
         if (ax > threshold) {
