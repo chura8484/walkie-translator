@@ -2317,7 +2317,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v153</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v154</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2485,7 +2485,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 153;
+  const APP_VERSION = 154;
   const CLOUDINARY_CLOUD_NAME = "fcovkyoe";
   const CLOUDINARY_UPLOAD_PRESET = "anhem_video";
   const CLOUDINARY_MAX_BYTES = 100 * 1024 * 1024;
@@ -4308,6 +4308,9 @@
 
   let currentAudioEl = null;
   let currentAudioObjectUrl = null;
+  let voicePlaybackCtx = null;
+  let voicePlaybackSource = null;
+  let currentPlayToken = 0;
   let audioSafetyTimer = null;
   let currentPlayingTs = null;
   const CAR_BOOST_IDLE_MS = 60 * 60 * 1000;
@@ -12824,12 +12827,44 @@ ${getHonorificRule(myRole)}
     setCarVoiceBoost(!carVoiceBoostEnabled);
   }
 
-  async function buildExternalNormalizedVoiceBlobUrl(b64Data) {
+  function encodeMonoPcmToWavBlobUrl(samples, outRate) {
+    const dataBytes = samples.length * 2;
+    const wavBuf = new ArrayBuffer(44 + dataBytes);
+    const view = new DataView(wavBuf);
+    const writeStr = (pos, str) => {
+      for (let i = 0; i < str.length; i++) view.setUint8(pos + i, str.charCodeAt(i));
+    };
+    writeStr(0, "RIFF");
+    view.setUint32(4, 36 + dataBytes, true);
+    writeStr(8, "WAVE");
+    writeStr(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, outRate, true);
+    view.setUint32(28, outRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, "data");
+    view.setUint32(40, dataBytes, true);
+
+    let p = 44;
+    for (let i = 0; i < samples.length; i++) {
+      let y = samples[i];
+      if (y > 1) y = 1;
+      else if (y < -1) y = -1;
+      view.setInt16(p, y < 0 ? Math.round(y * 0x8000) : Math.round(y * 0x7fff), true);
+      p += 2;
+    }
+    return URL.createObjectURL(new Blob([wavBuf], { type: "audio/wav" }));
+  }
+
+  async function buildExternalNormalizedVoicePcm(b64Data, decodeCtxHint = null) {
     try {
       if (!b64Data) return null;
       const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!OfflineCtx && !AudioCtx) return null;
+      if (!OfflineCtx && !AudioCtx && !decodeCtxHint) return null;
 
       const bin = atob(b64Data);
       const byteLen = bin.length;
@@ -12844,6 +12879,11 @@ ${getHonorificRule(myRole)}
           // 하드웨어 오디오 경로(블루투스·안드로이드 오토)를 건드리지 않고 오프라인 디코딩
           const decCtx = new OfflineCtx(1, 16000, 16000);
           decoded = await decCtx.decodeAudioData(arrBuf.slice(0));
+        } catch {}
+      }
+      if (!decoded && decodeCtxHint && decodeCtxHint.state !== "closed") {
+        try {
+          decoded = await decodeCtxHint.decodeAudioData(arrBuf.slice(0));
         } catch {}
       }
       if (!decoded && AudioCtx) {
@@ -12872,7 +12912,7 @@ ${getHonorificRule(myRole)}
         }
       }
 
-      // 44.1/48kHz 원본은 2:1 평균 다운샘플링(22~24kHz)으로 음성 선명도는 유지하면서 인코딩 속도 향상
+      // 44.1/48kHz 원본은 2:1 평균 다운샘플링(22~24kHz)으로 음성 선명도는 유지하면서 처리 속도 향상
       let samples = mono;
       let outRate = decoded.sampleRate || 24000;
       if (outRate >= 44100 && samples.length >= 2) {
@@ -12981,31 +13021,10 @@ ${getHonorificRule(myRole)}
       const TARGET_CAR_VOICE_RMS = 0.43;
       const makeupGain = Math.min(3.2, Math.max(1.0, TARGET_CAR_VOICE_RMS / Math.max(postStats.rms, 0.01)));
 
-      // 4단계: 클린 소프트-니 리미터(tanh) + 16-bit PCM WAV 인코딩 -> 일반 <audio>로 100% 호환 재생
-      const dataBytes = filtered.length * 2;
-      const wavBuf = new ArrayBuffer(44 + dataBytes);
-      const view = new DataView(wavBuf);
-      const writeStr = (pos, str) => {
-        for (let i = 0; i < str.length; i++) view.setUint8(pos + i, str.charCodeAt(i));
-      };
-      writeStr(0, "RIFF");
-      view.setUint32(4, 36 + dataBytes, true);
-      writeStr(8, "WAVE");
-      writeStr(12, "fmt ");
-      view.setUint32(16, 16, true);
-      view.setUint16(20, 1, true);
-      view.setUint16(22, 1, true);
-      view.setUint32(24, outRate, true);
-      view.setUint32(28, outRate * 2, true);
-      view.setUint16(32, 2, true);
-      view.setUint16(34, 16, true);
-      writeStr(36, "data");
-      view.setUint32(40, dataBytes, true);
-
+      // 4단계: 클린 소프트-니 리미터(tanh) 적용
       const threshold = 0.72;
       const ceiling = 0.98;
       const span = ceiling - threshold;
-      let p = 44;
       for (let i = 0; i < filtered.length; i++) {
         const x = filtered[i] * makeupGain;
         const ax = Math.abs(x);
@@ -13016,21 +13035,35 @@ ${getHonorificRule(myRole)}
         }
         if (y > 1) y = 1;
         else if (y < -1) y = -1;
-        view.setInt16(p, y < 0 ? Math.round(y * 0x8000) : Math.round(y * 0x7fff), true);
-        p += 2;
+        filtered[i] = y;
       }
 
-      const wavBlob = new Blob([wavBuf], { type: "audio/wav" });
-      return URL.createObjectURL(wavBlob);
+      return {
+        samples: filtered,
+        sampleRate: outRate,
+        duration: filtered.length / outRate
+      };
     } catch {
       return null;
     }
   }
 
   function stopCurrentAudio() {
+    currentPlayToken++;
     if (audioSafetyTimer) {
       clearTimeout(audioSafetyTimer);
       audioSafetyTimer = null;
+    }
+    if (voicePlaybackSource) {
+      voicePlaybackSource.onended = null;
+      try { voicePlaybackSource.stop(); } catch {}
+      try { voicePlaybackSource.disconnect(); } catch {}
+      voicePlaybackSource = null;
+    }
+    if (voicePlaybackCtx) {
+      const ctxToClose = voicePlaybackCtx;
+      voicePlaybackCtx = null;
+      try { ctxToClose.close().catch(() => {}); } catch {}
     }
     if (currentAudioEl) {
       currentAudioEl.onloadedmetadata = null;
@@ -13066,23 +13099,43 @@ ${getHonorificRule(myRole)}
 
     checkCarVoiceBoostExpiry();
     const useCarBoost = (myRole === "ko") && carVoiceBoostEnabled;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    // 안드로이드 등 비-iOS에서 차량 음량 부스트 ON일 때는 AudioContext 직접 출력으로 5초 이상 음악 정지 우회
+    const tryWebAudioDirect = useCarBoost && !isIOSDevice() && Boolean(AudioCtx);
 
+    const playToken = ++currentPlayToken;
     const targetTs = msg.ts;
     currentPlayingTs = targetTs;
 
-    const audio = new Audio();
-    audio.preload = "auto";
-    audio.volume = 1.0;
-    currentAudioEl = audio;
-
-    // iOS Safari에서만 비동기 대기 전 <audio> 잠금 해제 실행 (안드로이드 중복 오디오 포커스 요청 방지)
+    let playCtx = null;
+    let audio = null;
     const needsAsyncPrep = !audioCache[targetTs] || useCarBoost;
-    if (isIOSDevice() && needsAsyncPrep) {
+
+    if (tryWebAudioDirect) {
       try {
-        audio.src = SILENT_WAV_DATA_URL;
-        const unlockP = audio.play();
-        if (unlockP && typeof unlockP.catch === "function") unlockP.catch(() => {});
-      } catch {}
+        playCtx = new AudioCtx();
+        voicePlaybackCtx = playCtx;
+        if (playCtx.state === "suspended") {
+          playCtx.resume().catch(() => {});
+        }
+      } catch {
+        playCtx = null;
+        voicePlaybackCtx = null;
+      }
+    }
+
+    if (!playCtx) {
+      audio = new Audio();
+      audio.preload = "auto";
+      audio.volume = 1.0;
+      currentAudioEl = audio;
+      if (isIOSDevice() && needsAsyncPrep) {
+        try {
+          audio.src = SILENT_WAV_DATA_URL;
+          const unlockP = audio.play();
+          if (unlockP && typeof unlockP.catch === "function") unlockP.catch(() => {});
+        } catch {}
+      }
     }
 
     try {
@@ -13106,7 +13159,7 @@ ${getHonorificRule(myRole)}
         if (!res.ok) throw new Error("audio fetch failed");
         cached = await readJsonAndTrackFirebase(res);
         if (!cached || !cached.data) {
-          if (currentPlayingTs === targetTs) stopCurrentAudio();
+          if (playToken === currentPlayToken && currentPlayingTs === targetTs) stopCurrentAudio();
           if (callState === "idle" && (Date.now() - targetTs > 15000)) {
             const b = subtitlesEl.querySelector(`.play-btn[data-ts="${targetTs}"]`);
             if (b) b.classList.add("hidden");
@@ -13122,20 +13175,70 @@ ${getHonorificRule(myRole)}
         }
       }
 
-      if (currentPlayingTs !== targetTs || currentAudioEl !== audio) return;
+      if (playToken !== currentPlayToken || currentPlayingTs !== targetTs) return;
 
-      // 설정에서 '🚗 차량 음량 부스트'가 ON일 때만 -10 dBFS + 2.6kHz 명료도 평준화 적용
+      // 설정에서 '🚗 차량 음량 부스트'가 ON일 때만 방송용 컴프레서 + -7.3 dBFS 평준화 적용
       // OFF일 때는 무조건 원본 그대로 재생 (조용한 곳 오인식 0%)
-      let mediaUrl = null;
+      let boostedPcm = null;
       if (useCarBoost) {
         refreshCarVoiceBoostTimer();
-        mediaUrl = await buildExternalNormalizedVoiceBlobUrl(cached.data);
+        boostedPcm = await buildExternalNormalizedVoicePcm(cached.data, playCtx);
       }
-      if (currentPlayingTs !== targetTs || currentAudioEl !== audio) {
-        if (mediaUrl && mediaUrl.startsWith("blob:")) {
-          try { URL.revokeObjectURL(mediaUrl); } catch {}
+      if (playToken !== currentPlayToken || currentPlayingTs !== targetTs) return;
+
+      // 1) 차량 음량 부스트 ON + AudioContext 직접 재생 경로 (5초 이상 긴 음성도 음악 정지 우회)
+      if (playCtx && boostedPcm && boostedPcm.samples && boostedPcm.samples.length > 0) {
+        try {
+          if (playCtx.state === "suspended") {
+            await playCtx.resume();
+          }
+          if (playToken !== currentPlayToken || currentPlayingTs !== targetTs) return;
+
+          const audioBuf = playCtx.createBuffer(1, boostedPcm.samples.length, boostedPcm.sampleRate);
+          if (typeof audioBuf.copyToChannel === "function") {
+            audioBuf.copyToChannel(boostedPcm.samples, 0);
+          } else {
+            audioBuf.getChannelData(0).set(boostedPcm.samples);
+          }
+          const srcNode = playCtx.createBufferSource();
+          srcNode.buffer = audioBuf;
+          srcNode.connect(playCtx.destination);
+          voicePlaybackSource = srcNode;
+
+          const sec = Math.max(1, Math.round(boostedPcm.duration || msg.audioDuration || audioDurationCache[targetTs] || 1));
+          audioDurationCache[targetTs] = sec;
+          updatePlayButtonVisual(targetTs, true, sec);
+          scheduleAudioSafetyTimeout(targetTs, sec);
+
+          srcNode.onended = () => {
+            if (playToken === currentPlayToken && currentPlayingTs === targetTs) {
+              stopCurrentAudio();
+            }
+          };
+          srcNode.start(0);
+          return;
+        } catch {
+          if (voicePlaybackCtx === playCtx) voicePlaybackCtx = null;
+          try { playCtx.close().catch(() => {}); } catch {}
+          playCtx = null;
         }
-        return;
+      } else if (playCtx) {
+        if (voicePlaybackCtx === playCtx) voicePlaybackCtx = null;
+        try { playCtx.close().catch(() => {}); } catch {}
+        playCtx = null;
+      }
+
+      // 2) 일반 <audio> 재생 경로 (부스트 OFF 원본 재생 / iOS / AudioContext 폴백)
+      if (!audio) {
+        audio = new Audio();
+        audio.preload = "auto";
+        audio.volume = 1.0;
+        currentAudioEl = audio;
+      }
+
+      let mediaUrl = null;
+      if (boostedPcm && boostedPcm.samples && boostedPcm.samples.length > 0) {
+        mediaUrl = encodeMonoPcmToWavBlobUrl(boostedPcm.samples, boostedPcm.sampleRate);
       }
       if (!mediaUrl) {
         mediaUrl = base64ToBlobUrl(cached.data, cached.mime);
@@ -13155,7 +13258,7 @@ ${getHonorificRule(myRole)}
         if (isFinite(audio.duration) && audio.duration > 0) {
           const sec = Math.max(1, Math.round(audio.duration));
           audioDurationCache[targetTs] = sec;
-          if (currentPlayingTs === targetTs) {
+          if (playToken === currentPlayToken && currentPlayingTs === targetTs) {
             updatePlayButtonVisual(targetTs, true, sec);
             scheduleAudioSafetyTimeout(targetTs, sec);
           }
@@ -13163,10 +13266,10 @@ ${getHonorificRule(myRole)}
       };
 
       audio.onended = () => {
-        if (currentPlayingTs === targetTs) stopCurrentAudio();
+        if (playToken === currentPlayToken && currentPlayingTs === targetTs) stopCurrentAudio();
       };
       audio.onerror = () => {
-        if (currentPlayingTs === targetTs) stopCurrentAudio();
+        if (playToken === currentPlayToken && currentPlayingTs === targetTs) stopCurrentAudio();
       };
 
       await audio.play();
@@ -13174,7 +13277,7 @@ ${getHonorificRule(myRole)}
       if (err && err.name !== "AbortError") {
         logAppError("audio_play", err.message || err.name || "play_failed");
       }
-      if (currentPlayingTs === targetTs) stopCurrentAudio();
+      if (playToken === currentPlayToken && currentPlayingTs === targetTs) stopCurrentAudio();
     }
   }
 
