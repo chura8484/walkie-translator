@@ -2317,7 +2317,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v160</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v162</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2485,7 +2485,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 160;
+  const APP_VERSION = 162;
   const CLOUDINARY_CLOUD_NAME = "fcovkyoe";
   const CLOUDINARY_UPLOAD_PRESET = "anhem_video";
   const CLOUDINARY_MAX_BYTES = 100 * 1024 * 1024;
@@ -6942,10 +6942,16 @@
   }
 
   async function translateTextForLang(text, msgLang) {
+    const emojiSplit = splitSourceTextAndEmojis(text);
+    if (emojiSplit.isEmojiOnly) {
+      return { text: emojiSplit.original, emojis: [] };
+    }
+
     const sourceLang = msgLang === "ko" ? "한국어" : "베트남어";
     const targetLang = msgLang === "ko" ? "베트남어" : "한국어";
     const slCode = msgLang === "ko" ? "ko" : "vi";
     const tlCode = msgLang === "ko" ? "vi" : "ko";
+    const srcForAi = emojiSplit.cleanText || emojiSplit.original;
 
     const systemInstruction = `너는 한국어와 베트남어 실시간 전문 통역사야.
 [규칙]
@@ -6954,7 +6960,7 @@ ${getHonorificRule(msgLang)}
 ${buildReplyEmojiOutputInstruction(targetLang)}`;
 
     const contextText = buildContextReference();
-    const userPrompt = `${contextText}[${sourceLang} → ${targetLang} 번역]\n${text}`;
+    const userPrompt = `${contextText}[${sourceLang} → ${targetLang} 번역]\n${srcForAi}${emojiSplit.toneHint}`;
     const contents = [
       {
         role: "user",
@@ -6982,17 +6988,29 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
       const parts = data.candidates?.[0]?.content?.parts || [];
       for (const p of parts) {
         if (p.thought) continue;
-        if (p.text && p.text.trim()) return parseTranslationWithEmojis(p.text.trim(), text, tlCode);
+        if (p.text && p.text.trim()) {
+          const parsed = parseTranslationWithEmojis(p.text.trim(), srcForAi, tlCode);
+          if (parsed.text) {
+            return { text: reattachOriginalEmojis(parsed.text, emojiSplit), emojis: parsed.emojis };
+          }
+        }
       }
     } catch {}
 
     try {
       const groqOut = await translateWithGroq(systemInstruction, userPrompt);
-      if (groqOut) return parseTranslationWithEmojis(groqOut, text, tlCode);
+      if (groqOut) {
+        const parsed = parseTranslationWithEmojis(groqOut, srcForAi, tlCode);
+        if (parsed.text) {
+          return { text: reattachOriginalEmojis(parsed.text, emojiSplit), emojis: parsed.emojis };
+        }
+      }
     } catch {}
 
-    const freeText = sanitizeTranslatedText(await translateWithFreeGoogle(text, slCode, tlCode), text, tlCode);
-    return { text: freeText, emojis: [] };
+    const freeRaw = await translateWithFreeGoogle(srcForAi, slCode, tlCode);
+    const freeClean = stripAllEmojisFromTranslation(freeRaw, []).text;
+    const freeText = sanitizeTranslatedText(freeClean || freeRaw, srcForAi, tlCode);
+    return { text: reattachOriginalEmojis(freeText, emojiSplit), emojis: [] };
   }
 
   async function translateIncomingMessageByTs(msgTs, isManual = false) {
@@ -7325,57 +7343,71 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
 
     try {
       const msgLang = target.lang || myRole;
-      const sourceLang = msgLang === "ko" ? "한국어" : "베트남어";
-      const targetLang = msgLang === "ko" ? "베트남어" : "한국어";
-      const slCode = msgLang === "ko" ? "ko" : "vi";
-      const tlCode = msgLang === "ko" ? "vi" : "ko";
-      const contextText = buildContextBeforeTs(msgTs);
+      const emojiSplit = splitSourceTextAndEmojis(editedOrig);
+      let newTrans = "";
+      let newReplyEmojis = [];
 
-      const systemInstruction = `너는 한국어와 베트남어 실시간 전문 통역사야.
+      if (emojiSplit.isEmojiOnly) {
+        newTrans = emojiSplit.original;
+      } else {
+        const sourceLang = msgLang === "ko" ? "한국어" : "베트남어";
+        const targetLang = msgLang === "ko" ? "베트남어" : "한국어";
+        const slCode = msgLang === "ko" ? "ko" : "vi";
+        const tlCode = msgLang === "ko" ? "vi" : "ko";
+        const contextText = buildContextBeforeTs(msgTs);
+        const srcForAi = emojiSplit.cleanText || emojiSplit.original;
+
+        const systemInstruction = `너는 한국어와 베트남어 실시간 전문 통역사야.
 [규칙]
 ${getHonorificRule(msgLang)}
 - 원문의 뜻을 바꾸거나 없는 말을 덧붙이지 말고, 원문과 비슷한 길이의 간결하고 자연스러운 구어체 ${targetLang}로 번역해. (설명 금지)
 ${buildReplyEmojiOutputInstruction(targetLang)}`;
-      const userPrompt = `${contextText}[${sourceLang} → ${targetLang} 번역]
-${editedOrig}`;
+        const userPrompt = `${contextText}[${sourceLang} → ${targetLang} 번역]
+${srcForAi}${emojiSplit.toneHint}`;
 
-      let newTrans = "";
-      let newReplyEmojis = [];
-      try {
-        const data = await callGeminiWithFallback({
-          system_instruction: { parts: [{ text: systemInstruction }] },
-          contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-          generationConfig: {
-            temperature: 0.1,
-            maxOutputTokens: 380,
-            responseMimeType: "application/json",
-            responseSchema: TRANSLATE_WITH_EMOJIS_SCHEMA
-          }
-        }, { baseTimeoutMs: 6000, fallbackTimeoutMs: 8000 });
-        const parts = data.candidates?.[0]?.content?.parts || [];
-        for (const p of parts) {
-          if (p.thought) continue;
-          if (p.text && p.text.trim()) {
-            const parsedTr = parseTranslationWithEmojis(p.text.trim(), editedOrig, tlCode);
-            newTrans = parsedTr.text;
-            newReplyEmojis = parsedTr.emojis;
-            break;
-          }
-        }
-      } catch {}
-
-      if (!newTrans) {
         try {
-          const gRaw = await translateWithGroq(systemInstruction, userPrompt);
-          if (gRaw) {
-            const parsedTr = parseTranslationWithEmojis(gRaw, editedOrig, tlCode);
-            newTrans = parsedTr.text;
-            newReplyEmojis = parsedTr.emojis;
+          const data = await callGeminiWithFallback({
+            system_instruction: { parts: [{ text: systemInstruction }] },
+            contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+            generationConfig: {
+              temperature: 0.1,
+              maxOutputTokens: 380,
+              responseMimeType: "application/json",
+              responseSchema: TRANSLATE_WITH_EMOJIS_SCHEMA
+            }
+          }, { baseTimeoutMs: 6000, fallbackTimeoutMs: 8000 });
+          const parts = data.candidates?.[0]?.content?.parts || [];
+          for (const p of parts) {
+            if (p.thought) continue;
+            if (p.text && p.text.trim()) {
+              const parsedTr = parseTranslationWithEmojis(p.text.trim(), srcForAi, tlCode);
+              if (parsedTr.text) {
+                newTrans = reattachOriginalEmojis(parsedTr.text, emojiSplit);
+                newReplyEmojis = parsedTr.emojis;
+                break;
+              }
+            }
           }
         } catch {}
-      }
-      if (!newTrans) {
-        newTrans = sanitizeTranslatedText(await translateWithFreeGoogle(editedOrig, slCode, tlCode), editedOrig, tlCode);
+
+        if (!newTrans) {
+          try {
+            const gRaw = await translateWithGroq(systemInstruction, userPrompt);
+            if (gRaw) {
+              const parsedTr = parseTranslationWithEmojis(gRaw, srcForAi, tlCode);
+              if (parsedTr.text) {
+                newTrans = reattachOriginalEmojis(parsedTr.text, emojiSplit);
+                newReplyEmojis = parsedTr.emojis;
+              }
+            }
+          } catch {}
+        }
+        if (!newTrans) {
+          const freeRaw = await translateWithFreeGoogle(srcForAi, slCode, tlCode);
+          const freeClean = stripAllEmojisFromTranslation(freeRaw, []).text;
+          const freeText = sanitizeTranslatedText(freeClean || freeRaw, srcForAi, tlCode);
+          if (freeText) newTrans = reattachOriginalEmojis(freeText, emojiSplit);
+        }
       }
 
       if (newTrans) {
@@ -7454,35 +7486,43 @@ ${editedOrig}`;
           newReplyEmojis = crossRes.replyEmojis;
         }
       } else {
-        // 텍스트 메시지인 경우: 원문 의미를 벗어나지 않고 문맥에 맞게 정확히 재번역
-        const systemInstruction = `너는 한국어와 베트남어 실시간 전문 통역사야.
+        // 텍스트 메시지인 경우: 이모티콘 분리 후 원문 의미를 벗어나지 않고 문맥에 맞게 재번역
+        const emojiSplit = splitSourceTextAndEmojis(target.original);
+        if (emojiSplit.isEmojiOnly) {
+          newTrans = emojiSplit.original;
+        } else {
+          const srcForAi = emojiSplit.cleanText || emojiSplit.original;
+          const systemInstruction = `너는 한국어와 베트남어 실시간 전문 통역사야.
 [규칙]
 ${getHonorificRule(msgLang)}
 - 원문의 뜻을 바꾸거나 없는 말을 덧붙이지 말고, 원문과 비슷한 길이의 간결하고 자연스러운 구어체 ${targetLang}로 번역해. (설명 금지)
 ${buildReplyEmojiOutputInstruction(targetLang)}`;
 
-        const data = await callGeminiWithFallback({
-          system_instruction: { parts: [{ text: systemInstruction }] },
-          contents: [{
-            role: "user",
-            parts: [{ text: `${contextText}[${sourceLang} → ${targetLang} 재번역]\n${target.original}` }]
-          }],
-          generationConfig: {
-            temperature: 0.15,
-            maxOutputTokens: 380,
-            responseMimeType: "application/json",
-            responseSchema: TRANSLATE_WITH_EMOJIS_SCHEMA
-          }
-        }, { baseTimeoutMs: 5500, fallbackTimeoutMs: 7500 });
+          const data = await callGeminiWithFallback({
+            system_instruction: { parts: [{ text: systemInstruction }] },
+            contents: [{
+              role: "user",
+              parts: [{ text: `${contextText}[${sourceLang} → ${targetLang} 재번역]\n${srcForAi}${emojiSplit.toneHint}` }]
+            }],
+            generationConfig: {
+              temperature: 0.15,
+              maxOutputTokens: 380,
+              responseMimeType: "application/json",
+              responseSchema: TRANSLATE_WITH_EMOJIS_SCHEMA
+            }
+          }, { baseTimeoutMs: 5500, fallbackTimeoutMs: 7500 });
 
-        const parts = data.candidates?.[0]?.content?.parts || [];
-        for (const p of parts) {
-          if (p.thought) continue;
-          if (p.text && p.text.trim()) {
-            const parsedTr = parseTranslationWithEmojis(p.text.trim(), target.original, msgLang === "ko" ? "vi" : "ko");
-            newTrans = parsedTr.text;
-            newReplyEmojis = parsedTr.emojis;
-            break;
+          const parts = data.candidates?.[0]?.content?.parts || [];
+          for (const p of parts) {
+            if (p.thought) continue;
+            if (p.text && p.text.trim()) {
+              const parsedTr = parseTranslationWithEmojis(p.text.trim(), srcForAi, msgLang === "ko" ? "vi" : "ko");
+              if (parsedTr.text) {
+                newTrans = reattachOriginalEmojis(parsedTr.text, emojiSplit);
+                newReplyEmojis = parsedTr.emojis;
+                break;
+              }
+            }
           }
         }
       }
@@ -12275,8 +12315,14 @@ ${getHonorificRule(myRole)}
             origDiv.textContent = t().untranslatedHint;
           }
         } else {
+          const isPureEmojiSame = Boolean(
+            m.translated && m.original &&
+            m.translated.trim() === m.original.trim() &&
+            splitSourceTextAndEmojis(m.original).isEmojiOnly
+          );
           transDiv.textContent = m.translated || "";
-          origDiv.textContent = m.original || "";
+          origDiv.textContent = isPureEmojiSame ? "" : (m.original || "");
+          if (isPureEmojiSame) origDiv.classList.add("hidden");
         }
         topDiv.appendChild(transDiv);
 
@@ -12537,12 +12583,106 @@ ${getHonorificRule(myRole)}
     "📚", "🔍", "⚙", "🔔", "🔇", "🔊", "📷", "📸", "🎬", "📹", "🎵", "🎮", "🎧"
   ]);
 
+  const EMOJI_UNIT_PATTERN = "(?:[\\u{1F1E6}-\\u{1F1FF}]{2}|[#*0-9]\\uFE0F?\\u20E3|\\p{Extended_Pictographic}(?:\\p{Emoji_Modifier}|\\uFE0F|\\u200D\\p{Extended_Pictographic})*)";
+
   function getEmojiScanRegex() {
     try {
-      return new RegExp("\\p{Extended_Pictographic}(?:\\p{Emoji_Modifier}|\\uFE0F|\\u200D\\p{Extended_Pictographic})*", "gu");
+      return new RegExp(EMOJI_UNIT_PATTERN, "gu");
     } catch {
-      return null;
+      try {
+        return new RegExp("\\p{Extended_Pictographic}(?:\\p{Emoji_Modifier}|\\uFE0F|\\u200D\\p{Extended_Pictographic})*", "gu");
+      } catch {
+        return null;
+      }
     }
+  }
+
+  function hasTranslatableLetterOrDigit(str) {
+    const s = String(str || "");
+    if (!s) return false;
+    try {
+      return new RegExp("[\\p{L}\\p{N}]", "u").test(s);
+    } catch {
+      return /[a-zA-Z0-9가-힣ㄱ-ㅎㅏ-ㅣÀ-ỹ]/.test(s);
+    }
+  }
+
+  // 번역 API에 보내기 전 원문에서 이모티콘을 코드 레벨로 정확히 분리 (이모티콘은 번역하지 않고 원본 그대로 보존)
+  function splitSourceTextAndEmojis(rawText) {
+    const original = String(rawText || "").trim();
+    const empty = {
+      original,
+      cleanText: original,
+      leading: "",
+      middle: "",
+      trailing: "",
+      allEmojis: [],
+      hasEmojis: false,
+      isEmojiOnly: false,
+      toneHint: ""
+    };
+    if (!original) return empty;
+    const rx = getEmojiScanRegex();
+    if (!rx) return empty;
+    const allEmojis = original.match(rx) || [];
+    if (allEmojis.length === 0) return empty;
+
+    let rest = original;
+    let leading = "";
+    let trailing = "";
+    try {
+      const leadRe = new RegExp(`^(?:${EMOJI_UNIT_PATTERN}\\s*)+`, "u");
+      const trailRe = new RegExp(`(?:\\s*${EMOJI_UNIT_PATTERN})+$`, "u");
+      const leadM = rest.match(leadRe);
+      if (leadM) {
+        leading = leadM[0].trim();
+        rest = rest.slice(leadM[0].length).trim();
+      }
+      if (rest) {
+        const trailM = rest.match(trailRe);
+        if (trailM) {
+          trailing = trailM[0].trim();
+          rest = rest.slice(0, rest.length - trailM[0].length).trim();
+        }
+      }
+    } catch {}
+
+    const middleList = rest ? (rest.match(rx) || []) : [];
+    const middle = middleList.join("");
+    const cleanText = rest
+      ? rest.replace(rx, " ").replace(/\s{2,}/g, " ").replace(/\s+([.,!?~])/g, "$1").trim()
+      : "";
+    const isEmojiOnly = !hasTranslatableLetterOrDigit(cleanText);
+    const toneHint = (!isEmojiOnly && allEmojis.length > 0)
+      ? `\n(참고: 화자가 문장에 함께 쓴 이모티콘은 "${allEmojis.join("")}" 이므로 이 감정·분위기만 반영하고, translated에는 이모티콘을 절대 넣지 말 것)`
+      : "";
+
+    return {
+      original,
+      cleanText,
+      leading,
+      middle,
+      trailing,
+      allEmojis,
+      hasEmojis: true,
+      isEmojiOnly,
+      toneHint
+    };
+  }
+
+  // 번역 완료된 순수 텍스트에 원문의 이모티콘을 원래 위치(앞/뒤) 그대로 결정론적으로 재부착
+  function reattachOriginalEmojis(cleanTranslated, emojiSplit) {
+    const base = String(cleanTranslated || "").trim();
+    if (!emojiSplit || !emojiSplit.hasEmojis) return base;
+    if (emojiSplit.isEmojiOnly) return emojiSplit.original;
+    if (!base) return emojiSplit.original;
+
+    const parts = [];
+    if (emojiSplit.leading) parts.push(emojiSplit.leading);
+    parts.push(base);
+    const tailCombined = [emojiSplit.middle, emojiSplit.trailing].filter(Boolean).join(" ").trim();
+    if (tailCombined) parts.push(tailCombined);
+    return parts.join(" ").trim();
   }
 
   const TRANSLATE_WITH_EMOJIS_SCHEMA = {
@@ -12560,7 +12700,7 @@ ${getHonorificRule(myRole)}
   function buildReplyEmojiOutputInstruction(targetLang) {
     return `- 반드시 아래 JSON 형식으로만 응답해. (설명·코드블록 금지)
 {"translated": "간결하고 자연스러운 구어체 ${targetLang} 번역문", "emojis": ["표정1", "표정2", "표정3", "표정4", "표정5", "표정6"]}
-- "translated"에는 원문에 없던 이모티콘이나 답장·위로 문구(힘내요, 힘들었겠다 등)를 절대 넣지 말고 오직 순수 번역문만 넣어.
+- "translated"에는 어떤 이모티콘이나 답장·위로 문구(힘내요, 힘들었겠다 등)도 절대 넣지 말고 오직 순수 텍스트 번역문만 넣어. (원문 이모티콘은 시스템이 자동 부착함)
 - "emojis"에는 이 메시지를 받은 상대방이 답장·반응할 때 바로 누를 표정·감정 이모티콘 6개만 1개씩 넣어 (글자·단어·사물·음식·장소·기호 금지, ❤️ 제외).`;
   }
 
@@ -12585,23 +12725,24 @@ ${getHonorificRule(myRole)}
     return out;
   }
 
-  function stripLeakedTrailingEmojisFromTranslation(transText, sourceText, existingEmojis) {
+  // AI가 반환한 translated에서는 어떤 이모티콘도 남지 않도록 무조건 정리 (원본 이모티콘은 reattachOriginalEmojis가 책임)
+  function stripAllEmojisFromTranslation(transText, existingEmojis) {
     let text = String(transText || "").trim();
     let emojis = Array.isArray(existingEmojis) ? existingEmojis.slice() : [];
     const rx = getEmojiScanRegex();
     if (!text || !rx) return { text, emojis };
 
-    const srcMatches = String(sourceText || "").match(rx) || [];
     const transMatches = text.match(rx) || [];
     if (transMatches.length === 0) return { text, emojis };
 
-    // 원문에 없던 추천 이모티콘(및 그 사이에 끼어든 '힘내요' 같은 반응 문구)이 번역문 끝에 섞였으면 깔끔하게 잘라냄
-    if (transMatches.length >= 2 && transMatches.length >= srcMatches.length + 2) {
+    // 폴백 모델이 번역문 끝에 추천 이모티콘 3개 이상(사이에 '힘내요' 같은 짧은 반응어 포함)을 붙였으면 끝부분 절단
+    if (transMatches.length >= 3) {
       const firstLeakIdx = text.search(rx);
       if (firstLeakIdx > 0) {
         const before = text.slice(0, firstLeakIdx).trim();
         const tail = text.slice(firstLeakIdx).trim();
-        if (before.length >= 2) {
+        const tailWordsOnly = tail.replace(rx, "").replace(/\s+/g, "").trim();
+        if (before.length >= 2 && tailWordsOnly.length <= transMatches.length * 6) {
           if (emojis.length === 0) {
             emojis = extractSanitizedReplyEmojis(tail, 6);
           }
@@ -12610,17 +12751,10 @@ ${getHonorificRule(myRole)}
       }
     }
 
-    // 원문에 이모티콘이 아예 없었는데 번역문에 낱개 이모티콘이 섞였으면 제거
-    if (srcMatches.length === 0) {
-      const cleaned = text.replace(rx, "").replace(/\s{2,}/g, " ").trim();
-      if (cleaned.length >= 1) {
-        if (emojis.length === 0) {
-          emojis = extractSanitizedReplyEmojis(text, 6);
-        }
-        text = cleaned;
-      }
+    if (emojis.length === 0) {
+      emojis = extractSanitizedReplyEmojis(text, 6);
     }
-
+    text = text.replace(rx, " ").replace(/\s{2,}/g, " ").replace(/\s+([.,!?~])/g, "$1").trim();
     return { text, emojis };
   }
 
@@ -12638,7 +12772,7 @@ ${getHonorificRule(myRole)}
         const obj = JSON.parse(raw.slice(jsonStart, jsonEnd + 1));
         if (obj && typeof obj.translated === "string" && obj.translated.trim()) {
           const parsedEmojis = extractSanitizedReplyEmojis(obj.emojis || obj.replyEmojis || [], 6);
-          const cleaned = stripLeakedTrailingEmojisFromTranslation(obj.translated.trim(), sourceText, parsedEmojis);
+          const cleaned = stripAllEmojisFromTranslation(obj.translated.trim(), parsedEmojis);
           return {
             text: sanitizeTranslatedText(cleaned.text, sourceText, targetLangCode),
             emojis: cleaned.emojis
@@ -12652,7 +12786,7 @@ ${getHonorificRule(myRole)}
             const recovered = JSON.parse(`"${trMatch[1]}"`);
             const emPart = raw.slice(trMatch.index + trMatch[0].length);
             const recoveredEmojis = extractSanitizedReplyEmojis(emPart, 6);
-            const cleaned = stripLeakedTrailingEmojisFromTranslation(recovered, sourceText, recoveredEmojis);
+            const cleaned = stripAllEmojisFromTranslation(recovered, recoveredEmojis);
             return {
               text: sanitizeTranslatedText(cleaned.text, sourceText, targetLangCode),
               emojis: cleaned.emojis
@@ -12662,7 +12796,7 @@ ${getHonorificRule(myRole)}
       }
     }
 
-    // 2) 일반 텍스트 폴백 파싱 (구버전/비정형 응답 대응)
+    // 2) 일반 텍스트 폴백 파싱 (비정형 응답 대응)
     let extractedEmojis = [];
     const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
     const keptLines = [];
@@ -12701,7 +12835,7 @@ ${getHonorificRule(myRole)}
     if (!finalText) {
       finalText = raw.replace(tagLineRe, "").trim();
     }
-    const cleaned = stripLeakedTrailingEmojisFromTranslation(finalText, sourceText, extractedEmojis);
+    const cleaned = stripAllEmojisFromTranslation(finalText, extractedEmojis);
     return {
       text: sanitizeTranslatedText(cleaned.text, sourceText, targetLangCode),
       emojis: cleaned.emojis
@@ -18019,9 +18153,9 @@ ${getHonorificRule(msgLang)}
     }
     rawJson = rawJson.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
     const parsed = JSON.parse(rawJson);
-    const outOrig = (parsed.original || "").trim();
+    const outOrig = stripAllEmojisFromTranslation((parsed.original || "").trim(), []).text;
     const rawEmojis = outOrig ? extractSanitizedReplyEmojis(parsed.emojis || parsed.replyEmojis || [], 6) : [];
-    const cleaned = stripLeakedTrailingEmojisFromTranslation((parsed.translated || "").trim(), outOrig, rawEmojis);
+    const cleaned = stripAllEmojisFromTranslation((parsed.translated || "").trim(), rawEmojis);
     const outTrans = sanitizeTranslatedText(cleaned.text, outOrig, msgLang === "ko" ? "vi" : "ko");
     return {
       orig: outOrig,
@@ -18258,13 +18392,19 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
       let replyEmojis = [];
       let isUntranslated = false;
 
-      if (sendRawWithoutTranslate) {
+      const emojiSplit = splitSourceTextAndEmojis(spokenText);
+
+      if (emojiSplit.isEmojiOnly) {
+        // 이모티콘만 보낸 경우 번역 API 호출 없이 즉시 전송
+        translated = emojiSplit.original;
+      } else if (sendRawWithoutTranslate) {
         isUntranslated = true;
       } else {
         const sourceLang = myRole === "ko" ? "한국어" : "베트남어";
         const targetLang = myRole === "ko" ? "베트남어" : "한국어";
         const slCode = myRole === "ko" ? "ko" : "vi";
         const tlCode = myRole === "ko" ? "vi" : "ko";
+        const srcForAi = emojiSplit.cleanText || emojiSplit.original;
 
         const systemInstruction = `너는 한국어와 베트남어 실시간 전문 통역사야.
 [규칙]
@@ -18273,7 +18413,7 @@ ${getHonorificRule(myRole)}
 ${buildReplyEmojiOutputInstruction(targetLang)}`;
 
         const contextText = buildContextReference();
-        const userPrompt = `${contextText}[${sourceLang} → ${targetLang} 번역]\n${spokenText}`;
+        const userPrompt = `${contextText}[${sourceLang} → ${targetLang} 번역]\n${srcForAi}${emojiSplit.toneHint}`;
         const contents = [
           {
             role: "user",
@@ -18283,6 +18423,7 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
           }
         ];
 
+        let translatedClean = "";
         try {
           const data = await callGeminiWithFallback({
             system_instruction: { parts: [{ text: systemInstruction }] },
@@ -18303,27 +18444,30 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
           for (const p of parts) {
             if (p.thought) continue;
             if (p.text && p.text.trim()) {
-              const parsedTr = parseTranslationWithEmojis(p.text.trim(), spokenText, tlCode);
-              translated = parsedTr.text;
-              replyEmojis = parsedTr.emojis;
-              break;
+              const parsedTr = parseTranslationWithEmojis(p.text.trim(), srcForAi, tlCode);
+              if (parsedTr.text) {
+                translatedClean = parsedTr.text;
+                replyEmojis = parsedTr.emojis;
+                break;
+              }
             }
           }
-          if (!translated) throw new Error("empty");
+          if (!translatedClean) throw new Error("empty");
         } catch {
           try {
             setProcessingStage("retrying");
             const groqRaw = await translateWithGroq(systemInstruction, userPrompt);
             if (!groqRaw) throw new Error("empty");
-            const parsedTr = parseTranslationWithEmojis(groqRaw, spokenText, tlCode);
-            translated = parsedTr.text;
+            const parsedTr = parseTranslationWithEmojis(groqRaw, srcForAi, tlCode);
+            if (!parsedTr.text) throw new Error("empty");
+            translatedClean = parsedTr.text;
             replyEmojis = parsedTr.emojis;
-            if (!translated) throw new Error("empty");
           } catch {
             try {
-              const freeRaw = await translateWithFreeGoogle(spokenText, slCode, tlCode);
+              const freeRaw = await translateWithFreeGoogle(srcForAi, slCode, tlCode);
               if (!freeRaw) throw new Error("empty");
-              translated = sanitizeTranslatedText(freeRaw, spokenText, tlCode);
+              const freeClean = stripAllEmojisFromTranslation(freeRaw, []).text;
+              translatedClean = sanitizeTranslatedText(freeClean || freeRaw, srcForAi, tlCode);
               replyEmojis = [];
             } catch {
               if (myRole === "vi") {
@@ -18334,6 +18478,10 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
               }
             }
           }
+        }
+
+        if (translatedClean && !isUntranslated) {
+          translated = reattachOriginalEmojis(translatedClean, emojiSplit);
         }
       }
 
