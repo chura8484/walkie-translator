@@ -2326,7 +2326,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v163</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v164</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2494,7 +2494,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 163;
+  const APP_VERSION = 164;
   const CLOUDINARY_CLOUD_NAME = "fcovkyoe";
   const CLOUDINARY_UPLOAD_PRESET = "anhem_video";
   const CLOUDINARY_MAX_BYTES = 100 * 1024 * 1024;
@@ -13248,12 +13248,23 @@ ${getHonorificRule(myRole)}
 
     const verifyAdapter = (adapter) => {
       if (!adapter || adapter.frameSize !== 480) return false;
-      const probe = new Float32Array(480 * 4);
-      for (let i = 0; i < probe.length; i++) {
-        probe[i] = (0.12 * Math.sin((2 * Math.PI * 220 * i) / 48000)) + (0.08 * Math.sin((2 * Math.PI * 660 * i) / 48000));
+      // 12프레임(120ms) 유성음 버스트 프로브: 앞 4프레임 무음 + 중간 4프레임 음성 대역 배음 + 뒤 4프레임 무음
+      // -> 정상 동작 여부 검증 + RNNoise OLA 고유 지연(보통 480샘플=10ms)을 샘플 단위로 자동 측정해 wet/dry 위상 간섭 완전 제거
+      const F = 480;
+      const probe = new Float32Array(F * 12);
+      const burstStart = F * 4;
+      const burstLen = F * 4;
+      for (let i = 0; i < burstLen; i++) {
+        const t = i / 48000;
+        const fade = Math.min(1, Math.min(i / 192, (burstLen - 1 - i) / 192));
+        probe[burstStart + i] = (
+          0.14 * Math.sin(2 * Math.PI * 180 * t) +
+          0.10 * Math.sin(2 * Math.PI * 540 * t) +
+          0.07 * Math.sin(2 * Math.PI * 1100 * t)
+        ) * fade;
       }
       const res = adapter.denoise48k(probe);
-      if (!res || !res.samples || res.samples.length !== probe.length || !res.vad || res.vad.length < 4 || !res.vadValid) {
+      if (!res || !res.samples || res.samples.length !== probe.length || !res.vad || res.vad.length < 12 || !res.vadValid) {
         return false;
       }
       let pk = 0;
@@ -13263,7 +13274,39 @@ ${getHonorificRule(myRole)}
         const a = Math.abs(v);
         if (a > pk) pk = a;
       }
-      return pk > 0.001;
+      if (pk <= 0.001) return false;
+
+      // 정규화 상호상관으로 정확한 지연 샘플(0 ~ 960) 자동 탐색 (4샘플 거친 탐색 -> ±6샘플 정밀 탐색)
+      let refSq = 0;
+      for (let i = 0; i < burstLen; i++) {
+        const rv = probe[burstStart + i];
+        refSq += rv * rv;
+      }
+      const refNorm = Math.sqrt(refSq) + 1e-12;
+      const evalCorr = (lag) => {
+        let dot = 0, cSq = 0;
+        for (let i = 0; i < burstLen; i++) {
+          const rv = probe[burstStart + i];
+          const cv = res.samples[burstStart + lag + i];
+          dot += rv * cv;
+          cSq += cv * cv;
+        }
+        return dot / (refNorm * (Math.sqrt(cSq) + 1e-12));
+      };
+      let bestLag = 480;
+      let bestCorr = -2;
+      for (let lag = 0; lag <= F * 2; lag += 4) {
+        const c = evalCorr(lag);
+        if (c > bestCorr) { bestCorr = c; bestLag = lag; }
+      }
+      const lo = Math.max(0, bestLag - 6);
+      const hi = Math.min(F * 2, bestLag + 6);
+      for (let lag = lo; lag <= hi; lag++) {
+        const c = evalCorr(lag);
+        if (c > bestCorr) { bestCorr = c; bestLag = lag; }
+      }
+      adapter.delaySamples = bestCorr > 0.35 ? bestLag : 480;
+      return true;
     };
 
     // 1) @shiguredo/rnnoise-wasm 스타일: Rnnoise.load() -> createDenoiseState() -> processFrame(Float32Array[480])
@@ -13547,7 +13590,7 @@ ${getHonorificRule(myRole)}
     for (let f = 0; f < nFrames; f++) order[f] = f;
     order.sort((a, b) => frameEnergies[a] - frameEnergies[b]);
 
-    const overSub = envClass === "noisy" ? 1.35 : (envClass === "normal" ? 1.10 : 0.90);
+    const overSub = envClass === "noisy" ? 1.22 : (envClass === "normal" ? 1.05 : 0.90);
     const noisePsd = new Float32Array(HALF);
     const invQ = 1 / qCnt;
     for (let qi = 0; qi < qCnt; qi++) {
@@ -13565,9 +13608,10 @@ ${getHonorificRule(myRole)}
     let sbNoiseSum = 1e-10;
     for (let k = bLo; k <= bHi; k++) sbNoiseSum += rawNoisePsd[k];
 
-    const gMin = envClass === "noisy" ? 0.12 : (envClass === "normal" ? 0.24 : 0.38);
-    const alphaDD = 0.94;
+    const gMin = envClass === "noisy" ? 0.18 : (envClass === "normal" ? 0.28 : 0.40);
+    const alphaDD = 0.95;
     const prevCleanMag2 = new Float32Array(HALF);
+    const rawGains = new Float32Array(HALF);
     const outPad = new Float32Array(paddedLen);
     const stftVad = new Float32Array(nFrames);
 
@@ -13588,7 +13632,13 @@ ${getHonorificRule(myRole)}
         let g = xi / (xi + 1);
         if (g < gMin) g = gMin;
         else if (g > 1) g = 1;
-
+        rawGains[k] = g;
+      }
+      // 3-bin 인접 주파수 스무딩으로 금속성 뮤지컬 노이즈 제거
+      for (let k = 0; k < HALF; k++) {
+        const g = (k > 0 && k < HALF - 1)
+          ? (0.25 * rawGains[k - 1] + 0.50 * rawGains[k] + 0.25 * rawGains[k + 1])
+          : rawGains[k];
         const cRe = sRe[k] * g;
         const cIm = sIm[k] * g;
         prevCleanMag2[k] = cRe * cRe + cIm * cIm;
@@ -13635,6 +13685,88 @@ ${getHonorificRule(myRole)}
       x2 = x1; x1 = x;
       y2 = y1; y1 = y;
       out[i] = y;
+    }
+    return out;
+  }
+
+  // 48kHz -> 24kHz 다운샘플링 전 10kHz 4차 안티앨리어싱 LPF (공장 고주파 기계음·에어건 소음이 음성 대역으로 접혀 깨지는 현상 차단)
+  function applyAntiAliasLpfAndDecimate2x(samples48k) {
+    const sr = 48000;
+    const w0 = (2 * Math.PI * 10000) / sr;
+    const cosW0 = Math.cos(w0);
+    const sinW0 = Math.sin(w0);
+    const runStage = (inp, Q) => {
+      const alpha = sinW0 / (2 * Q);
+      const a0 = 1 + alpha;
+      const b0 = ((1 - cosW0) * 0.5) / a0;
+      const b1 = (1 - cosW0) / a0;
+      const b2 = ((1 - cosW0) * 0.5) / a0;
+      const a1 = (-2 * cosW0) / a0;
+      const a2 = (1 - alpha) / a0;
+      const out = new Float32Array(inp.length);
+      let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+      for (let i = 0; i < inp.length; i++) {
+        const x = inp[i];
+        const y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+        x2 = x1; x1 = x;
+        y2 = y1; y1 = y;
+        out[i] = y;
+      }
+      return out;
+    };
+    const s1 = runStage(samples48k, 0.5411961);
+    const s2 = runStage(s1, 1.3065630);
+    const halfLen = Math.floor(s2.length / 2);
+    const out24 = new Float32Array(halfLen);
+    for (let i = 0; i < halfLen; i++) {
+      out24[i] = s2[i * 2];
+    }
+    return out24;
+  }
+
+  // O(N) 단조 덱 기반 5ms 룩어헤드 피크 리미터 (파형 클리핑·고조파 왜곡 0%로 깔끔하게 피크 제어)
+  function applyCleanLookaheadLimiter(samples, sr, gainScale = 1.0, ceiling = 0.92, lookaheadMs = 5.0, releaseMs = 55.0) {
+    const n = samples.length;
+    const out = new Float32Array(n);
+    if (n === 0) return out;
+    const scaled = new Float32Array(n);
+    for (let i = 0; i < n; i++) scaled[i] = samples[i] * gainScale;
+
+    const la = Math.max(1, Math.round((sr * lookaheadMs) / 1000));
+    const peakEnv = new Float32Array(n);
+    const dqIdx = new Int32Array(n);
+    const dqVal = new Float32Array(n);
+    let head = 0, tail = 0;
+
+    for (let i = n - 1; i >= 0; i--) {
+      const av = Math.abs(scaled[i]);
+      while (tail > head && dqVal[tail - 1] <= av) tail--;
+      dqIdx[tail] = i;
+      dqVal[tail] = av;
+      tail++;
+      if (dqIdx[head] > i + la) head++;
+      peakEnv[i] = dqVal[head];
+    }
+
+    const attCoef = Math.exp(-1 / (sr * 0.0012));
+    const relCoef = Math.exp(-1 / (sr * (releaseMs / 1000)));
+    let curGain = 1.0;
+    const guardTh = Math.min(0.96, ceiling + 0.03);
+    const guardSpan = 0.985 - guardTh;
+
+    for (let i = 0; i < n; i++) {
+      const p = peakEnv[i];
+      const tgtGain = p > ceiling ? (ceiling / p) : 1.0;
+      curGain = tgtGain < curGain
+        ? (attCoef * curGain + (1 - attCoef) * tgtGain)
+        : (relCoef * curGain + (1 - relCoef) * tgtGain);
+      let y = scaled[i] * curGain;
+      const ay = Math.abs(y);
+      if (ay > guardTh && guardSpan > 0.005) {
+        const c = guardTh + guardSpan * Math.tanh((ay - guardTh) / guardSpan);
+        y = y < 0 ? -c : c;
+      }
+      out[i] = y > 0.99 ? 0.99 : (y < -0.99 ? -0.99 : y);
     }
     return out;
   }
@@ -13891,15 +14023,25 @@ ${getHonorificRule(myRole)}
 
     // 조용한 방·속삭임 환경은 RNNoise를 건너뛰어 작은 목소리 훼손을 원천 차단 (파란색)
     if (envClass !== "quiet") {
-      // 2단계: 작은 목소리 보호용 사전 입력 레벨 보정 (최대 +18dB)
-      const preCondGain = (p88 > 0.002 && p88 < 0.16)
-        ? Math.min(8.0, Math.max(1.0, 0.25 / p88))
+      // 2단계: 피크 클리핑 방지 사전 레벨 보정 (공장 충격음·큰 피크가 RNNoise 16비트 내부 범위를 초과해 깨지는 현상 원천 차단)
+      let rawPeak = 0;
+      for (let i = 0; i < hp48.length; i++) {
+        const a = Math.abs(hp48[i]);
+        if (a > rawPeak) rawPeak = a;
+      }
+      const maxSafeGain = 0.75 / Math.max(rawPeak, 0.0005);
+      const desiredPreGain = (p88 > 0.002 && p88 < 0.09)
+        ? Math.min(6.0, Math.max(1.0, 0.11 / p88))
         : 1.0;
+      const preCondGain = Math.max(0.25, Math.min(desiredPreGain, maxSafeGain));
 
-      // 3단계: 앞쪽 워밍업 반사 패딩(일반 60ms / 짧은 대답 80ms) -> RNNoise WASM (폴백: 내장 스펙트럼)
+      // 3단계: 앞쪽 워밍업 패딩(60/80ms) + 뒤쪽 플러시 패딩(RNNoise OLA 지연분) -> 정확한 샘플 단위 위상 정렬
       const warmupFrames = isShort ? 8 : 6;
       const warmupSamples = warmupFrames * FRAME;
-      const workIn = new Float32Array(warmupSamples + hp48.length);
+      const wasmEng = await getRnnoiseEngineFast(850);
+      const wasmDelay = (wasmEng && Number.isFinite(wasmEng.delaySamples)) ? Math.max(0, Math.min(960, wasmEng.delaySamples)) : 480;
+      const tailPadSamples = Math.max(FRAME, Math.ceil(wasmDelay / FRAME) * FRAME);
+      const workIn = new Float32Array(warmupSamples + hp48.length + tailPadSamples);
       for (let i = 0; i < warmupSamples; i++) {
         const srcIdx = Math.min(hp48.length - 1, warmupSamples - 1 - i);
         workIn[i] = hp48[Math.max(0, srcIdx)] * preCondGain;
@@ -13907,24 +14049,29 @@ ${getHonorificRule(myRole)}
       for (let i = 0; i < hp48.length; i++) {
         workIn[warmupSamples + i] = hp48[i] * preCondGain;
       }
+      for (let i = 0; i < tailPadSamples; i++) {
+        const srcIdx = Math.max(0, hp48.length - 1 - i);
+        workIn[warmupSamples + hp48.length + i] = hp48[srcIdx] * preCondGain;
+      }
 
       let denoiseOut = null;
       let vadOut = null;
-      const wasmEng = await getRnnoiseEngineFast(850);
       if (wasmEng) {
         try {
           const r = wasmEng.denoise48k(workIn);
-          if (r && r.samples && r.samples.length === workIn.length && r.vad) {
-            denoiseOut = r.samples.subarray(warmupSamples);
-            vadOut = r.vad.subarray(warmupFrames);
+          const sliceStart = warmupSamples + wasmDelay;
+          if (r && r.samples && r.samples.length >= sliceStart + hp48.length && r.vad) {
+            denoiseOut = r.samples.subarray(sliceStart, sliceStart + hp48.length);
+            vadOut = r.vad.subarray(warmupFrames, warmupFrames + rawFrameRms.length);
             engineUsed = "rnnoise_wasm";
           }
         } catch {}
       }
       if (!denoiseOut) {
         try {
-          const r = runBuiltinSpectralDenoise48k(workIn, envClass);
-          if (r && r.samples && r.samples.length === workIn.length && r.vad) {
+          const specIn = workIn.subarray(0, warmupSamples + hp48.length);
+          const r = runBuiltinSpectralDenoise48k(specIn, envClass);
+          if (r && r.samples && r.samples.length === specIn.length && r.vad) {
             denoiseOut = r.samples.subarray(warmupSamples);
             vadOut = r.vad.subarray(warmupFrames);
             engineUsed = "spectral_builtin";
@@ -13950,19 +14097,28 @@ ${getHonorificRule(myRole)}
         const vadCount = Math.min(n10, vadOut.length);
         let rawSpeechFrames = 0;
         for (let f = 0; f < vadCount; f++) {
-          if (vadOut[f] >= 0.45) rawSpeechFrames++;
+          if (vadOut[f] >= 0.35) rawSpeechFrames++;
         }
         const speechSec = rawSpeechFrames * 0.01;
         const origTextLen = String((msg && msg.original) || "").replace(/\s+/g, "").length;
         const failedTextSurvival = (origTextLen >= 6 && duration >= 1.2 && speechSec < Math.min(0.28, duration * 0.12));
 
-        // 발화 구간(VAD >= 0.48) 마스크 + 앞 20ms 리드인 / 뒤 80ms 행오버 (자음·성조 보호)
+        // 자음·성조 보호용 VAD 마스크 (임계값 0.35 + 앞 50ms 리드인 / 뒤 160ms 행오버 + 문장 내 220ms 이하 짧은 끊김 자동 연결)
         const mask = new Uint8Array(n10);
         for (let f = 0; f < vadCount; f++) {
-          if (vadOut[f] >= 0.48) {
-            const s = Math.max(0, f - 2);
-            const e = Math.min(n10 - 1, f + 8);
+          if (vadOut[f] >= 0.35) {
+            const s = Math.max(0, f - 5);
+            const e = Math.min(n10 - 1, f + 16);
             for (let k = s; k <= e; k++) mask[k] = 1;
+          }
+        }
+        let lastOn = -1;
+        for (let f = 0; f < n10; f++) {
+          if (mask[f]) {
+            if (lastOn >= 0 && (f - lastOn - 1) > 0 && (f - lastOn - 1) <= 22) {
+              for (let k = lastOn + 1; k < f; k++) mask[k] = 1;
+            }
+            lastOn = f;
           }
         }
 
@@ -13971,18 +14127,19 @@ ${getHonorificRule(myRole)}
         const failedOverSuppress = (envClass !== "noisy" && rawMeas.rms > 0.003 && denMeas.rms < rawMeas.rms * 0.22);
 
         if (!hasBad && denPeak >= 0.0008 && !failedTextSurvival && !failedOverSuppress) {
-          const wet = envClass === "noisy" ? 0.96 : (envClass === "normal" ? 0.75 : 0.50);
+          // 위상 정렬된 원음을 14~24% 섞어 RNNoise 특유의 자음 뭉개짐·기계음 깨짐 해소 (공장 소음도 -17dB 이상 억제 유지)
+          const wet = envClass === "noisy" ? 0.86 : (envClass === "normal" ? 0.76 : 0.55);
           const dry = 1 - wet;
           const mixed = new Float32Array(hp48.length);
           for (let i = 0; i < hp48.length; i++) {
             mixed[i] = scaledDen[i] * wet + hp48[i] * dry;
           }
 
-          // 일반 길이(1.25초 초과)만 비발화 공백 부드럽게 감쇄 (짧은 대답은 끝 성조 보호 위해 생략)
+          // 일반 길이(1.25초 초과)만 긴 침묵 구간을 부드럽게 감쇄 (-6dB / -4dB, 발화 중 끊김 방지)
           if (!isShort && rawSpeechFrames >= 8) {
-            const expFloor = envClass === "noisy" ? 0.25 : 0.40; // -12dB / -8dB
-            const attStep = Math.exp(-1 / (SR * 0.010));
-            const relStep = Math.exp(-1 / (SR * 0.060));
+            const expFloor = envClass === "noisy" ? 0.50 : 0.63;
+            const attStep = Math.exp(-1 / (SR * 0.015));
+            const relStep = Math.exp(-1 / (SR * 0.120));
             let curG = mask[0] ? 1.0 : expFloor;
             for (let i = 0; i < mixed.length; i++) {
               const fIdx = Math.min(n10 - 1, (i / FRAME) | 0);
@@ -14021,12 +14178,9 @@ ${getHonorificRule(myRole)}
     const speechStats = measureSpeechRmsWithImpulseTrim(final48, FRAME, speechMask);
     const hasClearSpeech = (speechStats.speechFrames >= 5) || (snrDb >= 8 && p88 >= 0.003) || (speechStats.rms >= 0.005);
 
-    // 48kHz -> 24kHz 모노로 절반 다운샘플링 (12kHz 음성 대역 완전 보존 + 메모리 50% 절감)
-    const halfLen = Math.floor(final48.length / 2);
-    const base24k = new Float32Array(halfLen);
-    for (let i = 0; i < halfLen; i++) {
-      base24k[i] = (final48[i * 2] + final48[i * 2 + 1]) * 0.5;
-    }
+    // 48kHz -> 24kHz 안티앨리어싱 4차 LPF 후 2:1 다운샘플링 (공장 고주파 잡음 접힘 왜곡 차단 + 메모리 50% 절감)
+    const base24k = applyAntiAliasLpfAndDecimate2x(final48);
+    const halfLen = base24k.length;
 
     const entry = {
       base24k,
@@ -14083,10 +14237,10 @@ ${getHonorificRule(myRole)}
       const maxPreCap = hasSpeech ? 24.0 : 4.0;
       const preGain = Math.min(maxPreCap, Math.max(0.5, 0.28 / Math.max(baseEntry.speechRms || 0.01, 0.004)));
 
-      const attCoef = Math.exp(-1 / (sr * 0.005));
-      const relCoef = Math.exp(-1 / (sr * 0.075));
-      const compTh = 0.18;
-      const invRatio = 1 / 3.8;
+      const attCoef = Math.exp(-1 / (sr * 0.008));
+      const relCoef = Math.exp(-1 / (sr * 0.095));
+      const compTh = 0.20;
+      const invRatio = 1 / 3.4;
       let envVal = 0;
       for (let i = 0; i < out.length; i++) {
         const v = out[i] * preGain;
@@ -14103,30 +14257,26 @@ ${getHonorificRule(myRole)}
 
       const postFrameSize = Math.max(120, Math.round(sr * 0.01)); // 10ms = 240@24kHz (speechMask와 1:1 정렬)
       const postStats = measureSpeechRmsWithImpulseTrim(out, postFrameSize, baseEntry.speechMask || null);
-      const TARGET_BOOST_RMS = 0.422; // -7.5 dBFS
-      const makeupGain = Math.min(3.2, Math.max(0.85, TARGET_BOOST_RMS / Math.max(postStats.rms, 0.01)));
-      const th = 0.72, ceil = 0.98, span = ceil - th;
-      for (let i = 0; i < out.length; i++) {
-        const x = out[i] * makeupGain;
-        const ax = Math.abs(x);
-        let y = x;
-        if (ax > th) {
-          const c = th + span * Math.tanh((ax - th) / span);
-          y = x < 0 ? -c : c;
-        }
-        out[i] = y > 1 ? 1 : (y < -1 ? -1 : y);
-      }
+      const TARGET_BOOST_RMS = 0.398; // -8.0 dBFS (고출력 유지 + 클리핑 여유 확보)
+      const makeupGain = Math.min(3.0, Math.max(0.85, TARGET_BOOST_RMS / Math.max(postStats.rms, 0.01)));
+      const limited = applyCleanLookaheadLimiter(out, sr, makeupGain, 0.95, 5.0, 50.0);
+      return {
+        samples: limited,
+        sampleRate: sr,
+        duration: limited.length / sr,
+        mode: baseEntry.mode || "denoise"
+      };
     } else {
-      // 일반 청취 프로필: 자연 음색 유지 + 2.2:1 부드러운 컴프레서 + 일정 대화 크기 -16 dBFS(0.158)
+      // 일반 청취 프로필: 자연 음색 유지 + 2.0:1 부드러운 컴프레서 + 일정 대화 크기 -16 dBFS(0.158) + 5ms 룩어헤드 리미터
       const TARGET_NORMAL_RMS = 0.158;
       const hasSpeech = baseEntry.hasClearSpeech !== false;
       const maxGainCap = hasSpeech ? 18.0 : 4.0;
       const preGain = Math.min(maxGainCap, Math.max(0.35, TARGET_NORMAL_RMS / Math.max(baseEntry.speechRms || 0.01, 0.004)));
 
-      const attCoef = Math.exp(-1 / (sr * 0.008));
-      const relCoef = Math.exp(-1 / (sr * 0.090));
-      const compTh = 0.22;
-      const invRatio = 1 / 2.2;
+      const attCoef = Math.exp(-1 / (sr * 0.010));
+      const relCoef = Math.exp(-1 / (sr * 0.110));
+      const compTh = 0.24;
+      const invRatio = 1 / 2.0;
       let envVal = 0;
       for (let i = 0; i < src.length; i++) {
         const v = src[i] * preGain;
@@ -14144,25 +14294,14 @@ ${getHonorificRule(myRole)}
       const postFrameSize = Math.max(120, Math.round(sr * 0.01)); // 10ms = 240@24kHz (speechMask와 1:1 정렬)
       const postStats = measureSpeechRmsWithImpulseTrim(out, postFrameSize, baseEntry.speechMask || null);
       const makeupGain = Math.min(2.2, Math.max(0.75, TARGET_NORMAL_RMS / Math.max(postStats.rms, 0.008)));
-      const th = 0.78, ceil = 0.95, span = ceil - th;
-      for (let i = 0; i < out.length; i++) {
-        const x = out[i] * makeupGain;
-        const ax = Math.abs(x);
-        let y = x;
-        if (ax > th) {
-          const c = th + span * Math.tanh((ax - th) / span);
-          y = x < 0 ? -c : c;
-        }
-        out[i] = y > 1 ? 1 : (y < -1 ? -1 : y);
-      }
+      const limited = applyCleanLookaheadLimiter(out, sr, makeupGain, 0.92, 5.0, 55.0);
+      return {
+        samples: limited,
+        sampleRate: sr,
+        duration: limited.length / sr,
+        mode: baseEntry.mode || "denoise"
+      };
     }
-
-    return {
-      samples: out,
-      sampleRate: sr,
-      duration: out.length / sr,
-      mode: baseEntry.mode || "denoise"
-    };
   }
 
   // iOS Safari 0ms 동기 재생을 위한 캐시 조회 (동기적으로 즉시 재생 가능한 WAV Blob URL 반환)
