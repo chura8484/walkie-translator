@@ -1698,8 +1698,17 @@
       justify-content: center;
       gap: 5px;
       cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: manipulation;
+      transition: background 0.14s ease, box-shadow 0.14s ease;
     }
-    .play-btn.playing { background: #4caf50; color: #fff; }
+    .play-btn.playing,
+    .play-btn.playing.mode-denoise { background: #4caf50; color: #fff; }
+    .play-btn.playing.mode-clean { background: #1e88e5; color: #fff; }
+    .play-btn.playing.mode-raw { background: #ef6c00; color: #fff; }
+    .play-btn.orig-hold { box-shadow: 0 0 0 2px #ff9800; background: rgba(239, 108, 0, 0.38); color: #fff; }
     .play-btn.uploading {
       background: rgba(66, 165, 245, 0.16);
       border: 1px solid rgba(66, 165, 245, 0.45);
@@ -2317,7 +2326,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v162</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v163</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2485,7 +2494,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 162;
+  const APP_VERSION = 163;
   const CLOUDINARY_CLOUD_NAME = "fcovkyoe";
   const CLOUDINARY_UPLOAD_PRESET = "anhem_video";
   const CLOUDINARY_MAX_BYTES = 100 * 1024 * 1024;
@@ -4308,6 +4317,7 @@
 
   let currentAudioEl = null;
   let currentAudioObjectUrl = null;
+  let currentAudioObjectUrlOwned = false;
   let voicePlaybackCtx = null;
   let voicePlaybackSource = null;
   let carDuckWavUrl = "";
@@ -4317,6 +4327,16 @@
   let currentPlayToken = 0;
   let audioSafetyTimer = null;
   let currentPlayingTs = null;
+  let currentPlayingMode = "denoise"; // "denoise"(초록) | "clean"(파랑) | "raw"(주황)
+  const VOICE_PROCESSED_CACHE_MAX = 16;
+  const VOICE_ENV_HISTORY_TTL_MS = 5 * 60 * 1000;
+  const voiceProcessedCache = new Map();
+  const voicePrefetchInFlight = new Set();
+  let voicePrefetchTimer = null;
+  const speakerEnvHistory = {};
+  let rnnoiseEngine = null;
+  let rnnoiseLoadPromise = null;
+  let rnnoiseEngineStatus = "idle"; // "idle" | "loading" | "rnnoise_wasm" | "spectral_builtin"
   const CAR_BOOST_IDLE_MS = 60 * 60 * 1000;
   let carVoiceBoostEnabled = false;
   let carVoiceBoostLastActiveAt = 0;
@@ -6187,6 +6207,7 @@
     flushPendingCallAudios();
     releaseMyLocks(true);
     stopCurrentAudio();
+    clearAllVoiceProcessedCache();
     setCarVoiceBoost(false);
     clearReplyTarget();
     localStorage.removeItem("wt_pass");
@@ -6648,6 +6669,11 @@
     restorePendingVideoQueueFromIdb();
     flushPendingAudioQueue();
     pollRoom();
+    setTimeout(() => {
+      if (roomPass && callState === "idle") {
+        ensureRnnoiseEngineLoaded().catch(() => {});
+      }
+    }, 1500);
     heartbeatTimer = setInterval(() => {
       if (document.hidden && callState === "idle") return;
       sendHeartbeat();
@@ -7083,7 +7109,7 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
     const visibleSlice = msgs.slice(startIdx);
     const otherReadTs = Number(roomState.readReceipt?.[getOtherRole()] || 0);
     const srvTotal = (serverCountsCache && serverCountsCache.msgs !== null) ? serverCountsCache.msgs : total;
-    return `${startIdx}|${hasMoreOlderMsgs ? 1 : 0}|${srvTotal}|${myRole}|${currentPlayingTs}|${otherReadTs}|` + visibleSlice.map(m => {
+    return `${startIdx}|${hasMoreOlderMsgs ? 1 : 0}|${srvTotal}|${myRole}|${currentPlayingTs}:${currentPlayingMode}|${otherReadTs}|` + visibleSlice.map(m => {
       const vSt = videoJobStatusMap[m.ts];
       const vSig = vSt ? `${vSt.state}_${vSt.progress}` : "";
       const maText = (m.mediaAnalysis && m.mediaAnalysis[myRole]) ? m.mediaAnalysis[myRole] : "";
@@ -7149,6 +7175,7 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
     if (target.hasAudio) {
       pendingCallAudios = pendingCallAudios.filter(a => a.ts !== msgTs);
       delete audioCache[msgTs];
+      evictVoiceProcessedCacheEntry(msgTs);
       idbDelete("audios", msgTs);
       idbDelete("audio_queue", msgTs);
       fetch(`${getAudioBaseUrl()}/${msgTs}.json`, { method: "DELETE" }).catch(() => {});
@@ -12330,12 +12357,13 @@ ${getHonorificRule(myRole)}
           const durSec = m.audioDuration || audioDurationCache[m.ts] || 0;
           const isUploading = isAudioStillUploading(m);
           const playBtn = document.createElement("button");
-          playBtn.className = "play-btn" + (isPlayingThis ? " playing" : "") + (isUploading ? " uploading" : "");
+          const playModeCls = isPlayingThis ? (` playing mode-${currentPlayingMode || "denoise"}`) : "";
+          playBtn.className = "play-btn" + playModeCls + (isUploading ? " uploading" : "");
           playBtn.disabled = isUploading;
           playBtn.dataset.ts = String(m.ts);
           playBtn.dataset.dur = String(durSec);
           playBtn.innerHTML = buildPlayBtnHTML(isPlayingThis, durSec, isUploading);
-          playBtn.onclick = () => { if (!isUploading) toggleAudio(m); };
+          attachPlayButtonGestures(playBtn, m, isUploading);
           topDiv.appendChild(playBtn);
         }
 
@@ -12432,6 +12460,7 @@ ${getHonorificRule(myRole)}
       }
     }
     scheduleAudioUploadingRefresh(visibleSlice);
+    scheduleLatestVoicePrefetch(visibleSlice);
     updateDynamicEmojiBar();
   }
 
@@ -12935,12 +12964,110 @@ ${getHonorificRule(myRole)}
     });
   }
 
-  function updatePlayButtonVisual(ts, isPlaying, durSecOverride) {
+  const PLAY_BTN_LONG_PRESS_MS = 1000;
+
+  function attachPlayButtonGestures(btn, msg, isUploading) {
+    if (!btn || isUploading) return;
+    btn.oncontextmenu = (e) => e.preventDefault();
+    let holdTimer = null;
+    let activePointerId = null;
+    let downAt = 0;
+    let downX = 0;
+    let downY = 0;
+    let moved = false;
+    let holdReady = false;
+    let suppressClickUntil = 0;
+
+    const clearHold = () => {
+      if (holdTimer) {
+        clearTimeout(holdTimer);
+        holdTimer = null;
+      }
+      holdReady = false;
+      btn.classList.remove("orig-hold");
+    };
+
+    const resetPress = () => {
+      activePointerId = null;
+      downAt = 0;
+      clearHold();
+    };
+
+    btn.addEventListener("pointerdown", (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      if (activePointerId !== null) return;
+      clearHold();
+      activePointerId = e.pointerId !== undefined ? e.pointerId : 0;
+      downAt = Date.now();
+      downX = e.clientX || 0;
+      downY = e.clientY || 0;
+      moved = false;
+      holdTimer = setTimeout(() => {
+        holdTimer = null;
+        if (!btn.isConnected) {
+          resetPress();
+          return;
+        }
+        if (!moved && downAt > 0 && activePointerId !== null) {
+          holdReady = true;
+          btn.classList.add("orig-hold");
+          try { if (navigator.vibrate) navigator.vibrate(25); } catch {}
+        }
+      }, PLAY_BTN_LONG_PRESS_MS);
+    });
+
+    btn.addEventListener("pointermove", (e) => {
+      if (activePointerId === null || (e.pointerId !== undefined && e.pointerId !== activePointerId)) return;
+      if (Math.hypot((e.clientX || 0) - downX, (e.clientY || 0) - downY) > 16) {
+        moved = true;
+        clearHold();
+      }
+    });
+
+    btn.addEventListener("pointercancel", (e) => {
+      if (activePointerId !== null && (e.pointerId === undefined || e.pointerId === activePointerId)) {
+        resetPress();
+      }
+    });
+
+    btn.addEventListener("pointerleave", (e) => {
+      if (activePointerId !== null && (e.pointerId === undefined || e.pointerId === activePointerId)) {
+        resetPress();
+      }
+    });
+
+    btn.addEventListener("pointerup", (e) => {
+      if (activePointerId === null || (e.pointerId !== undefined && e.pointerId !== activePointerId)) return;
+      const wasLong = holdReady || (!moved && downAt > 0 && (Date.now() - downAt >= PLAY_BTN_LONG_PRESS_MS));
+      resetPress();
+      if (wasLong) {
+        // release 시점(직접 사용자 제스처)에 원본 재생 실행 -> iOS Safari에서도 자동재생 차단 없음
+        suppressClickUntil = Date.now() + 650;
+        try { e.preventDefault(); } catch {}
+        toggleAudio(msg, { forceOriginal: true });
+      }
+    });
+
+    btn.onclick = (e) => {
+      if (Date.now() < suppressClickUntil) {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        return;
+      }
+      toggleAudio(msg, { forceOriginal: false });
+    };
+  }
+
+  function updatePlayButtonVisual(ts, isPlaying, durSecOverride, playModeOverride) {
     const btn = subtitlesEl.querySelector(`.play-btn[data-ts="${ts}"]`);
     if (!btn) return;
     const dur = durSecOverride !== undefined ? durSecOverride : Number(btn.dataset.dur || audioDurationCache[ts] || 0);
     if (dur > 0) btn.dataset.dur = String(dur);
+    const mode = playModeOverride || currentPlayingMode || "denoise";
+    btn.classList.remove("orig-hold", "mode-denoise", "mode-clean", "mode-raw");
     btn.classList.toggle("playing", isPlaying);
+    if (isPlaying) {
+      btn.classList.add(`mode-${mode}`);
+    }
     btn.innerHTML = buildPlayBtnHTML(isPlaying, dur);
   }
 
@@ -13052,6 +13179,535 @@ ${getHonorificRule(myRole)}
     return URL.createObjectURL(new Blob([wavBuf], { type: "audio/wav" }));
   }
 
+  /* ================= 음성메세지 RNNoise(WASM) + 내장 스펙트럼 노이즈 제거 & VAD 음량 평준화 ================= */
+
+  function evictVoiceProcessedCacheEntry(ts) {
+    if (!ts || !voiceProcessedCache.has(ts)) return;
+    const entry = voiceProcessedCache.get(ts);
+    voiceProcessedCache.delete(ts);
+    if (!entry) return;
+    ["wavNormalUrl", "wavBoostUrl", "wavRawUrl"].forEach(k => {
+      const u = entry[k];
+      if (!u || !u.startsWith("blob:")) return;
+      if (u === currentAudioObjectUrl) {
+        // 현재 재생 중인 URL이면 stopCurrentAudio()에서 해제하도록 소유권 이전
+        currentAudioObjectUrlOwned = true;
+      } else {
+        try { URL.revokeObjectURL(u); } catch {}
+      }
+    });
+  }
+
+  function clearAllVoiceProcessedCache() {
+    if (voicePrefetchTimer) {
+      clearTimeout(voicePrefetchTimer);
+      voicePrefetchTimer = null;
+    }
+    voicePrefetchInFlight.clear();
+    Array.from(voiceProcessedCache.keys()).forEach(ts => evictVoiceProcessedCacheEntry(ts));
+    Object.keys(speakerEnvHistory).forEach(k => { delete speakerEnvHistory[k]; });
+  }
+
+  function setVoiceProcessedCacheEntry(ts, entry) {
+    if (!ts || !entry) return;
+    if (voiceProcessedCache.has(ts)) {
+      evictVoiceProcessedCacheEntry(ts);
+    }
+    voiceProcessedCache.set(ts, entry);
+    while (voiceProcessedCache.size > VOICE_PROCESSED_CACHE_MAX) {
+      const oldestKey = voiceProcessedCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      evictVoiceProcessedCacheEntry(oldestKey);
+    }
+  }
+
+  function importModuleWithTimeout(url, timeoutMs = 4000) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        reject(new Error("import_timeout"));
+      }, timeoutMs);
+      import(url).then(mod => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(mod);
+      }).catch(err => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(err);
+      });
+    });
+  }
+
+  async function buildRnnoiseAdapterFromModule(mod) {
+    if (!mod) return null;
+
+    const verifyAdapter = (adapter) => {
+      if (!adapter || adapter.frameSize !== 480) return false;
+      const probe = new Float32Array(480 * 4);
+      for (let i = 0; i < probe.length; i++) {
+        probe[i] = (0.12 * Math.sin((2 * Math.PI * 220 * i) / 48000)) + (0.08 * Math.sin((2 * Math.PI * 660 * i) / 48000));
+      }
+      const res = adapter.denoise48k(probe);
+      if (!res || !res.samples || res.samples.length !== probe.length || !res.vad || res.vad.length < 4 || !res.vadValid) {
+        return false;
+      }
+      let pk = 0;
+      for (let i = 0; i < res.samples.length; i++) {
+        const v = res.samples[i];
+        if (!isFinite(v)) return false;
+        const a = Math.abs(v);
+        if (a > pk) pk = a;
+      }
+      return pk > 0.001;
+    };
+
+    // 1) @shiguredo/rnnoise-wasm 스타일: Rnnoise.load() -> createDenoiseState() -> processFrame(Float32Array[480])
+    const RnnoiseClass = mod.Rnnoise || (mod.default && mod.default.Rnnoise) ||
+      (mod.default && typeof mod.default.load === "function" ? mod.default : null);
+    if (RnnoiseClass && typeof RnnoiseClass.load === "function") {
+      const inst = await RnnoiseClass.load();
+      if (inst && typeof inst.createDenoiseState === "function") {
+        const frameSize = Number(inst.frameSize) || 480;
+        const adapter = {
+          name: "rnnoise_wasm",
+          frameSize,
+          denoise48k(input48k) {
+            const st = inst.createDenoiseState();
+            try {
+              const total = input48k.length;
+              const nFrames = Math.ceil(total / frameSize);
+              const out = new Float32Array(total);
+              const vad = new Float32Array(nFrames);
+              const frame = new Float32Array(frameSize);
+              let vadValid = true;
+              for (let f = 0; f < nFrames; f++) {
+                const start = f * frameSize;
+                const avail = Math.min(frameSize, total - start);
+                for (let j = 0; j < avail; j++) frame[j] = input48k[start + j] * 32768.0;
+                for (let j = avail; j < frameSize; j++) frame[j] = 0;
+                const rawProb = st.processFrame(frame);
+                if (typeof rawProb === "number" && isFinite(rawProb) && rawProb >= 0 && rawProb <= 1) {
+                  vad[f] = rawProb;
+                } else {
+                  vadValid = false;
+                  vad[f] = 0;
+                }
+                for (let j = 0; j < avail; j++) out[start + j] = frame[j] / 32768.0;
+              }
+              return { samples: out, vad, vadValid };
+            } finally {
+              try { if (typeof st.destroy === "function") st.destroy(); } catch {}
+            }
+          }
+        };
+        if (verifyAdapter(adapter)) return adapter;
+      }
+    }
+
+    // 2) @jitsi/rnnoise-wasm 스타일: createRNNWasmModuleSync() / createRNNWasmModule()
+    const factory = mod.createRNNWasmModuleSync || mod.createRNNWasmModule ||
+      (typeof mod.default === "function" ? mod.default : null);
+    if (factory) {
+      const wasmMod = await factory();
+      if (wasmMod && wasmMod.ready) await wasmMod.ready;
+      if (
+        wasmMod &&
+        typeof wasmMod._rnnoise_create === "function" &&
+        typeof wasmMod._rnnoise_process_frame === "function" &&
+        typeof wasmMod._rnnoise_destroy === "function" &&
+        typeof wasmMod._malloc === "function" &&
+        typeof wasmMod._free === "function" &&
+        wasmMod.HEAPF32
+      ) {
+        const frameSize = 480;
+        const adapter = {
+          name: "rnnoise_wasm",
+          frameSize,
+          denoise48k(input48k) {
+            const st = wasmMod._rnnoise_create();
+            const ptr = wasmMod._malloc(frameSize * 4);
+            if (!st || !ptr) {
+              if (ptr) try { wasmMod._free(ptr); } catch {}
+              if (st) try { wasmMod._rnnoise_destroy(st); } catch {}
+              throw new Error("rnnoise_alloc_fail");
+            }
+            try {
+              const total = input48k.length;
+              const nFrames = Math.ceil(total / frameSize);
+              const out = new Float32Array(total);
+              const vad = new Float32Array(nFrames);
+              const frame = new Float32Array(frameSize);
+              let vadValid = true;
+              for (let f = 0; f < nFrames; f++) {
+                const start = f * frameSize;
+                const avail = Math.min(frameSize, total - start);
+                for (let j = 0; j < avail; j++) frame[j] = input48k[start + j] * 32768.0;
+                for (let j = avail; j < frameSize; j++) frame[j] = 0;
+                const baseIdx = ptr >> 2;
+                wasmMod.HEAPF32.set(frame, baseIdx);
+                const rawProb = wasmMod._rnnoise_process_frame(st, ptr, ptr);
+                if (typeof rawProb === "number" && isFinite(rawProb) && rawProb >= 0 && rawProb <= 1) {
+                  vad[f] = rawProb;
+                } else {
+                  vadValid = false;
+                  vad[f] = 0;
+                }
+                const heapView = wasmMod.HEAPF32;
+                for (let j = 0; j < avail; j++) out[start + j] = heapView[baseIdx + j] / 32768.0;
+              }
+              return { samples: out, vad, vadValid };
+            } finally {
+              try { wasmMod._free(ptr); } catch {}
+              try { wasmMod._rnnoise_destroy(st); } catch {}
+            }
+          }
+        };
+        if (verifyAdapter(adapter)) return adapter;
+      }
+    }
+    return null;
+  }
+
+  function ensureRnnoiseEngineLoaded() {
+    if (rnnoiseEngine) return Promise.resolve(rnnoiseEngine);
+    if (rnnoiseLoadPromise) return rnnoiseLoadPromise;
+    rnnoiseEngineStatus = "loading";
+    rnnoiseLoadPromise = (async () => {
+      const candidates = [
+        "./rnnoise.mjs",
+        "https://cdn.jsdelivr.net/npm/@shiguredo/rnnoise-wasm/+esm",
+        "https://cdn.jsdelivr.net/npm/@jitsi/rnnoise-wasm/+esm",
+        "https://esm.sh/@shiguredo/rnnoise-wasm"
+      ];
+      for (let i = 0; i < candidates.length; i++) {
+        try {
+          const mod = await importModuleWithTimeout(candidates[i], i === 0 ? 1500 : 4000);
+          const adapter = await buildRnnoiseAdapterFromModule(mod);
+          if (adapter) {
+            rnnoiseEngine = adapter;
+            rnnoiseEngineStatus = "rnnoise_wasm";
+            return adapter;
+          }
+        } catch {}
+      }
+      rnnoiseEngineStatus = "spectral_builtin";
+      return null;
+    })();
+    return rnnoiseLoadPromise;
+  }
+
+  async function getRnnoiseEngineFast(maxWaitMs = 900) {
+    if (rnnoiseEngine) return rnnoiseEngine;
+    if (rnnoiseEngineStatus === "spectral_builtin") return null;
+    const p = ensureRnnoiseEngineLoaded();
+    if (maxWaitMs <= 0) return null;
+    return await Promise.race([
+      p,
+      new Promise(resolve => setTimeout(() => resolve(null), maxWaitMs))
+    ]);
+  }
+
+  // Tier-2 내장 오프라인 스펙트럼 노이즈 제거 (1024-pt STFT + sqrt-Hann COLA + Decision-Directed Wiener + Speech-Band VAD)
+  const SPECTRAL_FFT_N = 1024;
+  let spectralFftTables = null;
+
+  function getSpectralFftTables() {
+    if (spectralFftTables) return spectralFftTables;
+    const N = SPECTRAL_FFT_N;
+    const bitRev = new Uint16Array(N);
+    const bits = 10; // log2(1024)
+    for (let i = 0; i < N; i++) {
+      let x = i, r = 0;
+      for (let b = 0; b < bits; b++) {
+        r = (r << 1) | (x & 1);
+        x >>= 1;
+      }
+      bitRev[i] = r;
+    }
+    const cosTab = new Float32Array(N / 2);
+    const sinTab = new Float32Array(N / 2);
+    for (let i = 0; i < N / 2; i++) {
+      const ang = (-2 * Math.PI * i) / N;
+      cosTab[i] = Math.cos(ang);
+      sinTab[i] = Math.sin(ang);
+    }
+    const win = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      win[i] = Math.sqrt(0.5 * (1 - Math.cos((2 * Math.PI * i) / N)));
+    }
+    spectralFftTables = { bitRev, cosTab, sinTab, win };
+    return spectralFftTables;
+  }
+
+  function radix2FftInPlace(re, im, inverse = false) {
+    const N = SPECTRAL_FFT_N;
+    const { bitRev, cosTab, sinTab } = getSpectralFftTables();
+    for (let i = 0; i < N; i++) {
+      const j = bitRev[i];
+      if (j > i) {
+        const tr = re[i]; re[i] = re[j]; re[j] = tr;
+        const ti = im[i]; im[i] = im[j]; im[j] = ti;
+      }
+    }
+    const sign = inverse ? -1 : 1;
+    for (let size = 2; size <= N; size <<= 1) {
+      const half = size >> 1;
+      const step = N / size;
+      for (let i = 0; i < N; i += size) {
+        for (let k = 0; k < half; k++) {
+          const idx = k * step;
+          const wr = cosTab[idx];
+          const wi = sign * sinTab[idx];
+          const a = i + k;
+          const b = a + half;
+          const tr = wr * re[b] - wi * im[b];
+          const ti = wr * im[b] + wi * re[b];
+          re[b] = re[a] - tr;
+          im[b] = im[a] - ti;
+          re[a] += tr;
+          im[a] += ti;
+        }
+      }
+    }
+    if (inverse) {
+      const invN = 1 / N;
+      for (let i = 0; i < N; i++) {
+        re[i] *= invN;
+        im[i] *= invN;
+      }
+    }
+  }
+
+  function runBuiltinSpectralDenoise48k(input48k, envClass = "noisy") {
+    const N = SPECTRAL_FFT_N;
+    const HOP = 512;
+    const HALF = N / 2 + 1;
+    const SR = 48000;
+    const { win } = getSpectralFftTables();
+    const origLen = input48k.length;
+    const pad = N;
+    const paddedLen = origLen + pad * 2;
+    const padded = new Float32Array(paddedLen);
+
+    // 반사 패딩으로 시작/끝 클릭 잡음 방지
+    for (let i = 0; i < pad; i++) {
+      const srcIdx = Math.min(origLen - 1, pad - 1 - i);
+      padded[i] = input48k[Math.max(0, srcIdx)];
+    }
+    padded.set(input48k, pad);
+    for (let i = 0; i < pad; i++) {
+      const srcIdx = Math.max(0, origLen - 1 - i);
+      padded[pad + origLen + i] = input48k[srcIdx];
+    }
+
+    const nFrames = Math.max(1, Math.floor((paddedLen - N) / HOP) + 1);
+    const frameSpecsRe = new Array(nFrames);
+    const frameSpecsIm = new Array(nFrames);
+    const frameMag2 = new Array(nFrames);
+    const frameEnergies = new Float32Array(nFrames);
+    const re = new Float32Array(N);
+    const im = new Float32Array(N);
+
+    for (let f = 0; f < nFrames; f++) {
+      const offset = f * HOP;
+      for (let j = 0; j < N; j++) {
+        re[j] = padded[offset + j] * win[j];
+        im[j] = 0;
+      }
+      radix2FftInPlace(re, im, false);
+      const sRe = new Float32Array(HALF);
+      const sIm = new Float32Array(HALF);
+      const m2 = new Float32Array(HALF);
+      let eSum = 0;
+      for (let k = 0; k < HALF; k++) {
+        const rv = re[k];
+        const iv = im[k];
+        sRe[k] = rv;
+        sIm[k] = iv;
+        const p = rv * rv + iv * iv;
+        m2[k] = p;
+        eSum += p;
+      }
+      frameSpecsRe[f] = sRe;
+      frameSpecsIm[f] = sIm;
+      frameMag2[f] = m2;
+      frameEnergies[f] = eSum;
+    }
+
+    // 전체 프레임 중 가장 조용한 하위 구간(22% / 짧은 발화 14%)의 평균 스펙트럼으로 비편향 배경 소음 PSD 추정
+    const isShort = (origLen / SR) <= 1.25;
+    const qFrac = isShort ? 0.14 : 0.22;
+    const qCnt = Math.max(2, Math.min(nFrames, Math.round(nFrames * qFrac)));
+    const order = new Array(nFrames);
+    for (let f = 0; f < nFrames; f++) order[f] = f;
+    order.sort((a, b) => frameEnergies[a] - frameEnergies[b]);
+
+    const overSub = envClass === "noisy" ? 1.35 : (envClass === "normal" ? 1.10 : 0.90);
+    const noisePsd = new Float32Array(HALF);
+    const invQ = 1 / qCnt;
+    for (let qi = 0; qi < qCnt; qi++) {
+      const m2 = frameMag2[order[qi]];
+      for (let k = 0; k < HALF; k++) noisePsd[k] += m2[k] * invQ;
+    }
+    const rawNoisePsd = new Float32Array(noisePsd);
+    for (let k = 0; k < HALF; k++) {
+      noisePsd[k] = noisePsd[k] * overSub + 1e-10;
+    }
+
+    const binHz = SR / N;
+    const bLo = Math.max(1, Math.round(250 / binHz));
+    const bHi = Math.min(HALF - 1, Math.round(3400 / binHz));
+    let sbNoiseSum = 1e-10;
+    for (let k = bLo; k <= bHi; k++) sbNoiseSum += rawNoisePsd[k];
+
+    const gMin = envClass === "noisy" ? 0.12 : (envClass === "normal" ? 0.24 : 0.38);
+    const alphaDD = 0.94;
+    const prevCleanMag2 = new Float32Array(HALF);
+    const outPad = new Float32Array(paddedLen);
+    const stftVad = new Float32Array(nFrames);
+
+    for (let f = 0; f < nFrames; f++) {
+      const sRe = frameSpecsRe[f];
+      const sIm = frameSpecsIm[f];
+      const m2 = frameMag2[f];
+      let sbSigSum = 1e-10;
+      for (let k = bLo; k <= bHi; k++) sbSigSum += m2[k];
+      const sbSnrDb = 10 * Math.log10(sbSigSum / sbNoiseSum);
+      stftVad[f] = Math.max(0, Math.min(1, (sbSnrDb - 2.0) / 8.0));
+
+      for (let k = 0; k < HALF; k++) {
+        const gamma = m2[k] / noisePsd[k];
+        const xi = f === 0
+          ? Math.max(gamma - 1, 0)
+          : (alphaDD * (prevCleanMag2[k] / noisePsd[k]) + (1 - alphaDD) * Math.max(gamma - 1, 0));
+        let g = xi / (xi + 1);
+        if (g < gMin) g = gMin;
+        else if (g > 1) g = 1;
+
+        const cRe = sRe[k] * g;
+        const cIm = sIm[k] * g;
+        prevCleanMag2[k] = cRe * cRe + cIm * cIm;
+        re[k] = cRe;
+        im[k] = cIm;
+        if (k > 0 && k < HALF - 1) {
+          re[N - k] = cRe;
+          im[N - k] = -cIm;
+        }
+      }
+      radix2FftInPlace(re, im, true);
+      const offset = f * HOP;
+      for (let j = 0; j < N; j++) {
+        outPad[offset + j] += re[j] * win[j];
+      }
+    }
+
+    const denoised = outPad.subarray(pad, pad + origLen).slice();
+    const n10ms = Math.max(1, Math.ceil(origLen / 480));
+    const vad10ms = new Float32Array(n10ms);
+    for (let f = 0; f < n10ms; f++) {
+      const tSamp = f * 480 + pad + 240;
+      const stIdx = Math.max(0, Math.min(nFrames - 1, Math.round((tSamp - N / 2) / HOP)));
+      vad10ms[f] = stftVad[stIdx];
+    }
+    return { samples: denoised, vad: vad10ms };
+  }
+
+  function applyBiquadHpf90(samples, sr = 48000) {
+    const w0 = (2 * Math.PI * 90) / sr;
+    const cosW0 = Math.cos(w0);
+    const alpha = Math.sin(w0) / (2 * 0.70710678);
+    const a0 = 1 + alpha;
+    const b0 = ((1 + cosW0) * 0.5) / a0;
+    const b1 = -(1 + cosW0) / a0;
+    const b2 = ((1 + cosW0) * 0.5) / a0;
+    const a1 = (-2 * cosW0) / a0;
+    const a2 = (1 - alpha) / a0;
+    const out = new Float32Array(samples.length);
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    for (let i = 0; i < samples.length; i++) {
+      const x = samples[i];
+      const y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+      x2 = x1; x1 = x;
+      y2 = y1; y1 = y;
+      out[i] = y;
+    }
+    return out;
+  }
+
+  function computeFrameRmsArray(samples, frameSize) {
+    const nFrames = Math.max(1, Math.ceil(samples.length / frameSize));
+    const rmsArr = new Float32Array(nFrames);
+    for (let f = 0; f < nFrames; f++) {
+      const s = f * frameSize;
+      const e = Math.min(samples.length, s + frameSize);
+      let sumSq = 0;
+      for (let i = s; i < e; i++) {
+        const v = samples[i];
+        sumSq += v * v;
+      }
+      rmsArr[f] = Math.sqrt(sumSq / Math.max(1, e - s));
+    }
+    return rmsArr;
+  }
+
+  function percentileFromFloatArray(arr, pct) {
+    if (!arr || arr.length === 0) return 0;
+    const sorted = Array.from(arr).sort((a, b) => a - b);
+    const idx = Math.max(0, Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * (pct / 100))));
+    return sorted[idx];
+  }
+
+  function resampleLinearMono(samples, fromRate, toRate) {
+    if (!samples || samples.length === 0 || !fromRate || !toRate || Math.abs(fromRate - toRate) < 1) {
+      return samples;
+    }
+    const outLen = Math.max(1, Math.round((samples.length * toRate) / fromRate));
+    const out = new Float32Array(outLen);
+    const ratio = (samples.length - 1) / Math.max(1, outLen - 1);
+    for (let i = 0; i < outLen; i++) {
+      const pos = i * ratio;
+      const i0 = Math.floor(pos);
+      const i1 = Math.min(samples.length - 1, i0 + 1);
+      const frac = pos - i0;
+      out[i] = samples[i0] * (1 - frac) + samples[i1] * frac;
+    }
+    return out;
+  }
+
+  function extractActiveMonoFromAudioBuffer(decoded) {
+    const numCh = decoded.numberOfChannels || 1;
+    const srcLen = decoded.length;
+    if (numCh === 1) return new Float32Array(decoded.getChannelData(0));
+
+    // 스테레오 중 한쪽 채널이 무음인 경우 음량 반감(-6dB)을 막기 위해 활성 채널만 평균
+    const activeChannels = [];
+    for (let ch = 0; ch < numCh; ch++) {
+      const chData = decoded.getChannelData(ch);
+      let chPeak = 0;
+      const step = Math.max(1, Math.floor(srcLen / 512));
+      for (let i = 0; i < srcLen; i += step) {
+        const a = Math.abs(chData[i]);
+        if (a > chPeak) chPeak = a;
+      }
+      if (chPeak > 0.0005) activeChannels.push(chData);
+    }
+    const useCh = activeChannels.length > 0 ? activeChannels : [decoded.getChannelData(0)];
+    if (useCh.length === 1) return new Float32Array(useCh[0]);
+
+    const mono = new Float32Array(srcLen);
+    const invCh = 1 / useCh.length;
+    for (let c = 0; c < useCh.length; c++) {
+      const chData = useCh[c];
+      for (let i = 0; i < srcLen; i++) mono[i] += chData[i] * invCh;
+    }
+    return mono;
+  }
+
   async function decodeVoiceToMonoPcm(b64Data, targetRate = 24000, decodeCtxHint = null) {
     try {
       if (!b64Data) return null;
@@ -13066,27 +13722,39 @@ ${getHonorificRule(myRole)}
       for (let i = 0; i < byteLen; i++) bytes[i] = bin.charCodeAt(i);
       const arrBuf = bytes.buffer;
 
+      const decodeCompat = (ctx, buf) => new Promise((resolve, reject) => {
+        let done = false;
+        const ok = (ab) => { if (!done) { done = true; resolve(ab); } };
+        const ng = (e) => { if (!done) { done = true; reject(e || new Error("decode_fail")); } };
+        try {
+          const p = ctx.decodeAudioData(buf, ok, ng);
+          if (p && typeof p.then === "function") p.then(ok, ng);
+        } catch (err) {
+          ng(err);
+        }
+      });
+
       let decoded = null;
       if (OfflineCtx) {
-        const tryRates = targetRate === 16000 ? [16000] : [targetRate, 16000];
+        const tryRates = Array.from(new Set([targetRate || 48000, 48000, 24000, 16000]));
         for (const r of tryRates) {
           try {
             // 라이브 playCtx 하드웨어 경로를 건드리지 않고 독립 OfflineAudioContext에서 안전 디코딩
-            const decCtx = new OfflineCtx(1, r, r);
-            decoded = await decCtx.decodeAudioData(arrBuf.slice(0));
+            const decCtx = new OfflineCtx(1, Math.min(r, 16000), r);
+            decoded = await decodeCompat(decCtx, arrBuf.slice(0));
             if (decoded && decoded.length > 0) break;
           } catch {}
         }
       }
       if (!decoded && decodeCtxHint && decodeCtxHint.state !== "closed") {
         try {
-          decoded = await decodeCtxHint.decodeAudioData(arrBuf.slice(0));
+          decoded = await decodeCompat(decodeCtxHint, arrBuf.slice(0));
         } catch {}
       }
       if (!decoded && AudioCtx) {
         const tmpCtx = new AudioCtx();
         try {
-          decoded = await tmpCtx.decodeAudioData(arrBuf.slice(0));
+          decoded = await decodeCompat(tmpCtx, arrBuf.slice(0));
         } finally {
           tmpCtx.close().catch(() => {});
         }
@@ -13095,40 +13763,12 @@ ${getHonorificRule(myRole)}
         return null;
       }
 
-      const numCh = decoded.numberOfChannels || 1;
-      const srcLen = decoded.length;
-      let mono;
-      if (numCh === 1) {
-        mono = new Float32Array(decoded.getChannelData(0));
-      } else {
-        // 스테레오 중 한쪽 채널이 무음인 경우 음량 반감(-6dB)을 막기 위해 활성 채널만 평균
-        const activeChannels = [];
-        for (let ch = 0; ch < numCh; ch++) {
-          const chData = decoded.getChannelData(ch);
-          let chPeak = 0;
-          const step = Math.max(1, Math.floor(srcLen / 512));
-          for (let i = 0; i < srcLen; i += step) {
-            const a = Math.abs(chData[i]);
-            if (a > chPeak) chPeak = a;
-          }
-          if (chPeak > 0.0005) activeChannels.push(chData);
-        }
-        const useCh = activeChannels.length > 0 ? activeChannels : [decoded.getChannelData(0)];
-        if (useCh.length === 1) {
-          mono = new Float32Array(useCh[0]);
-        } else {
-          mono = new Float32Array(srcLen);
-          const invCh = 1 / useCh.length;
-          for (let c = 0; c < useCh.length; c++) {
-            const chData = useCh[c];
-            for (let i = 0; i < srcLen; i++) mono[i] += chData[i] * invCh;
-          }
-        }
-      }
-
-      let samples = mono;
+      let samples = extractActiveMonoFromAudioBuffer(decoded);
       let outRate = decoded.sampleRate || targetRate || 24000;
-      if (outRate >= 44100 && samples.length >= 2) {
+      if (targetRate === 48000 && outRate !== 48000) {
+        samples = resampleLinearMono(samples, outRate, 48000);
+        outRate = 48000;
+      } else if (targetRate !== 48000 && outRate >= 44100 && samples.length >= 2) {
         const halfLen = Math.floor(samples.length / 2);
         const ds = new Float32Array(halfLen);
         for (let i = 0; i < halfLen; i++) {
@@ -13138,7 +13778,7 @@ ${getHonorificRule(myRole)}
         outRate = Math.round(outRate / 2);
       }
 
-      // 디코딩 결과가 완전 무음(0 채움)이면 null 반환해 <audio> 원본 재생으로 안전 폴백
+      // 디코딩 결과가 완전 무음(0 채움)이면 null 반환해 원본 <audio> 재생으로 안전 폴백
       let peakAbs = 0;
       for (let i = 0; i < samples.length; i++) {
         const a = Math.abs(samples[i]);
@@ -13156,134 +13796,450 @@ ${getHonorificRule(myRole)}
     }
   }
 
-  async function buildExternalNormalizedVoicePcm(b64Data, decodeCtxHint = null) {
-    try {
-      const base = await decodeVoiceToMonoPcm(b64Data, 16000, decodeCtxHint);
-      if (!base || !base.samples || !base.samples.length) return null;
-      const samples = base.samples;
-      const outRate = base.sampleRate;
-
-      // 120Hz 하이패스 필터로 차량 저역 울림·DC 오프셋 제거 + 2.6kHz(+3.4dB) 목소리 명료도 보강
-      const filtered = new Float32Array(samples.length);
-      const rc = 1 / (2 * Math.PI * 120);
-      const alpha = rc / (rc + (1 / outRate));
-      const usePresenceEq = outRate >= 12000;
-      let b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
-      if (usePresenceEq) {
-        const eqA = Math.pow(10, 3.4 / 40);
-        const w0 = (2 * Math.PI * 2600) / outRate;
-        const cosW0 = Math.cos(w0);
-        const eqAlpha = Math.sin(w0) / (2 * 0.9);
-        const a0 = 1 + eqAlpha / eqA;
-        b0 = (1 + eqAlpha * eqA) / a0;
-        b1 = (-2 * cosW0) / a0;
-        b2 = (1 - eqAlpha * eqA) / a0;
-        a1 = (-2 * cosW0) / a0;
-        a2 = (1 - eqAlpha / eqA) / a0;
+  function measureSpeechRmsWithImpulseTrim(samples, frameSize, isSpeechMask) {
+    const rmsArr = computeFrameRmsArray(samples, frameSize);
+    const nFrames = rmsArr.length;
+    const picked = [];
+    if (isSpeechMask && isSpeechMask.length > 0) {
+      const lim = Math.min(nFrames, isSpeechMask.length);
+      for (let f = 0; f < lim; f++) {
+        if (isSpeechMask[f]) picked.push(rmsArr[f]);
       }
-      let prevX = 0, prevY = 0;
-      let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
-      for (let i = 0; i < samples.length; i++) {
-        const curX = samples[i];
-        const hpY = alpha * (prevY + curX - prevX);
-        prevX = curX;
-        prevY = hpY;
-        if (usePresenceEq) {
-          const eqY = b0 * hpY + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
-          x2 = x1; x1 = hpY;
-          y2 = y1; y1 = eqY;
-          filtered[i] = eqY;
+    }
+    let useList = picked;
+    let speechFrames = picked.length;
+    // VAD 마스크가 없거나 프레임이 적으면(조용한 방 속삭임·긴 무음 포함 녹음) 에너지 임계값으로 실제 발화 구간만 정밀 선별
+    if (useList.length < 12) {
+      const mP15 = percentileFromFloatArray(rmsArr, 15);
+      const mP88 = percentileFromFloatArray(rmsArr, 88);
+      const engTh = Math.max(mP15 * 2.5, mP88 * 0.28, 0.0018);
+      const engPicked = [];
+      for (let f = 0; f < nFrames; f++) {
+        if (rmsArr[f] >= engTh) engPicked.push(rmsArr[f]);
+      }
+      if (engPicked.length >= 6) {
+        useList = engPicked;
+        speechFrames = engPicked.length;
+      } else {
+        const sorted = Array.from(rmsArr).sort((a, b) => a - b);
+        const startIdx = Math.max(0, Math.floor(sorted.length * 0.70));
+        useList = sorted.slice(startIdx);
+      }
+    }
+    if (useList.length === 0) return { rms: 0, speechFrames: 0 };
+
+    // 공장 쇠 부딪히는 충격음·기침 피크(상위 5%)를 제외해 목소리 평균 크기가 왜곡되지 않게 보호
+    useList.sort((a, b) => a - b);
+    const trimEnd = useList.length >= 20 ? Math.max(1, Math.floor(useList.length * 0.95)) : useList.length;
+    let sumSq = 0;
+    for (let i = 0; i < trimEnd; i++) sumSq += useList[i] * useList[i];
+    return {
+      rms: Math.sqrt(sumSq / trimEnd),
+      speechFrames
+    };
+  }
+
+  // 1~4단계: 48kHz 디코딩 -> 환경 자동 판별(짧은 대답 5분 상속 포함) -> RNNoise/스펙트럼 제거 -> 0ms 자가 검증 -> 24kHz 베이스 캐시
+  async function prepareProcessedVoiceBase(msg, b64Data, decodeCtxHint = null) {
+    const ts = msg && msg.ts ? msg.ts : 0;
+    if (ts && voiceProcessedCache.has(ts)) {
+      const hit = voiceProcessedCache.get(ts);
+      if (hit && hit.base24k && hit.base24k.length > 0) return hit;
+    }
+
+    const decoded48 = await decodeVoiceToMonoPcm(b64Data, 48000, decodeCtxHint);
+    if (!decoded48 || !decoded48.samples || decoded48.samples.length < 480) return null;
+
+    const SR = 48000;
+    const FRAME = 480; // 10ms
+    const duration = decoded48.samples.length / SR;
+    const isShort = duration <= 1.25;
+    const speakerKey = (msg && msg.lang) ? msg.lang : "unknown";
+
+    // 1단계: 90Hz 2차 버터워스 HPF + 바닥 소음·SNR 측정
+    const hp48 = applyBiquadHpf90(decoded48.samples, SR);
+    const rawFrameRms = computeFrameRmsArray(hp48, FRAME);
+    const p15 = percentileFromFloatArray(rawFrameRms, 15);
+    const p88 = percentileFromFloatArray(rawFrameRms, 88);
+    const snrDb = 20 * Math.log10((p88 + 1e-6) / (p15 + 1e-6));
+
+    // 녹음 환경 3단 자동 분류 (짧은 대답은 직전 5분 화자 환경 상속)
+    let envClass = "normal";
+    const now = Date.now();
+    if (isShort) {
+      const prevEnv = speakerEnvHistory[speakerKey];
+      if (prevEnv && (now - prevEnv.ts) <= VOICE_ENV_HISTORY_TTL_MS) {
+        envClass = prevEnv.envClass;
+      } else {
+        envClass = "short_default";
+      }
+    } else {
+      if (p15 < 0.0045 && (snrDb >= 18 || p88 < 0.045)) {
+        envClass = "quiet";
+      } else if (p15 >= 0.015 || (p15 >= 0.009 && snrDb < 14)) {
+        envClass = "noisy";
+      } else {
+        envClass = "normal";
+      }
+      speakerEnvHistory[speakerKey] = { envClass, noiseFloorRms: p15, ts: now };
+    }
+
+    let final48 = hp48;
+    let mode = "clean"; // "denoise"(초록) | "clean"(파랑)
+    let engineUsed = "bypass_quiet";
+    let speechMask = null;
+
+    // 조용한 방·속삭임 환경은 RNNoise를 건너뛰어 작은 목소리 훼손을 원천 차단 (파란색)
+    if (envClass !== "quiet") {
+      // 2단계: 작은 목소리 보호용 사전 입력 레벨 보정 (최대 +18dB)
+      const preCondGain = (p88 > 0.002 && p88 < 0.16)
+        ? Math.min(8.0, Math.max(1.0, 0.25 / p88))
+        : 1.0;
+
+      // 3단계: 앞쪽 워밍업 반사 패딩(일반 60ms / 짧은 대답 80ms) -> RNNoise WASM (폴백: 내장 스펙트럼)
+      const warmupFrames = isShort ? 8 : 6;
+      const warmupSamples = warmupFrames * FRAME;
+      const workIn = new Float32Array(warmupSamples + hp48.length);
+      for (let i = 0; i < warmupSamples; i++) {
+        const srcIdx = Math.min(hp48.length - 1, warmupSamples - 1 - i);
+        workIn[i] = hp48[Math.max(0, srcIdx)] * preCondGain;
+      }
+      for (let i = 0; i < hp48.length; i++) {
+        workIn[warmupSamples + i] = hp48[i] * preCondGain;
+      }
+
+      let denoiseOut = null;
+      let vadOut = null;
+      const wasmEng = await getRnnoiseEngineFast(850);
+      if (wasmEng) {
+        try {
+          const r = wasmEng.denoise48k(workIn);
+          if (r && r.samples && r.samples.length === workIn.length && r.vad) {
+            denoiseOut = r.samples.subarray(warmupSamples);
+            vadOut = r.vad.subarray(warmupFrames);
+            engineUsed = "rnnoise_wasm";
+          }
+        } catch {}
+      }
+      if (!denoiseOut) {
+        try {
+          const r = runBuiltinSpectralDenoise48k(workIn, envClass);
+          if (r && r.samples && r.samples.length === workIn.length && r.vad) {
+            denoiseOut = r.samples.subarray(warmupSamples);
+            vadOut = r.vad.subarray(warmupFrames);
+            engineUsed = "spectral_builtin";
+          }
+        } catch {}
+      }
+
+      // 4단계: 0ms 로컬 자가 검증 (과도 삭제 / 무음 / NaN 감지 시 자동으로 clean(파랑) 전환)
+      if (denoiseOut && denoiseOut.length === hp48.length && vadOut && vadOut.length > 0) {
+        const invPre = 1 / preCondGain;
+        const scaledDen = new Float32Array(hp48.length);
+        let denPeak = 0;
+        let hasBad = false;
+        for (let i = 0; i < hp48.length; i++) {
+          const v = denoiseOut[i] * invPre;
+          if (!isFinite(v)) { hasBad = true; break; }
+          scaledDen[i] = v;
+          const a = Math.abs(v);
+          if (a > denPeak) denPeak = a;
+        }
+
+        const n10 = rawFrameRms.length;
+        const vadCount = Math.min(n10, vadOut.length);
+        let rawSpeechFrames = 0;
+        for (let f = 0; f < vadCount; f++) {
+          if (vadOut[f] >= 0.45) rawSpeechFrames++;
+        }
+        const speechSec = rawSpeechFrames * 0.01;
+        const origTextLen = String((msg && msg.original) || "").replace(/\s+/g, "").length;
+        const failedTextSurvival = (origTextLen >= 6 && duration >= 1.2 && speechSec < Math.min(0.28, duration * 0.12));
+
+        // 발화 구간(VAD >= 0.48) 마스크 + 앞 20ms 리드인 / 뒤 80ms 행오버 (자음·성조 보호)
+        const mask = new Uint8Array(n10);
+        for (let f = 0; f < vadCount; f++) {
+          if (vadOut[f] >= 0.48) {
+            const s = Math.max(0, f - 2);
+            const e = Math.min(n10 - 1, f + 8);
+            for (let k = s; k <= e; k++) mask[k] = 1;
+          }
+        }
+
+        const rawMeas = measureSpeechRmsWithImpulseTrim(hp48, FRAME, mask);
+        const denMeas = measureSpeechRmsWithImpulseTrim(scaledDen, FRAME, mask);
+        const failedOverSuppress = (envClass !== "noisy" && rawMeas.rms > 0.003 && denMeas.rms < rawMeas.rms * 0.22);
+
+        if (!hasBad && denPeak >= 0.0008 && !failedTextSurvival && !failedOverSuppress) {
+          const wet = envClass === "noisy" ? 0.96 : (envClass === "normal" ? 0.75 : 0.50);
+          const dry = 1 - wet;
+          const mixed = new Float32Array(hp48.length);
+          for (let i = 0; i < hp48.length; i++) {
+            mixed[i] = scaledDen[i] * wet + hp48[i] * dry;
+          }
+
+          // 일반 길이(1.25초 초과)만 비발화 공백 부드럽게 감쇄 (짧은 대답은 끝 성조 보호 위해 생략)
+          if (!isShort && rawSpeechFrames >= 8) {
+            const expFloor = envClass === "noisy" ? 0.25 : 0.40; // -12dB / -8dB
+            const attStep = Math.exp(-1 / (SR * 0.010));
+            const relStep = Math.exp(-1 / (SR * 0.060));
+            let curG = mask[0] ? 1.0 : expFloor;
+            for (let i = 0; i < mixed.length; i++) {
+              const fIdx = Math.min(n10 - 1, (i / FRAME) | 0);
+              const targetG = mask[fIdx] ? 1.0 : expFloor;
+              curG = targetG > curG
+                ? (attStep * curG + (1 - attStep) * targetG)
+                : (relStep * curG + (1 - relStep) * targetG);
+              mixed[i] *= curG;
+            }
+          }
+
+          final48 = mixed;
+          speechMask = mask;
+          mode = "denoise";
         } else {
-          filtered[i] = hpY;
+          engineUsed = "fallback_clean";
+          mode = "clean";
         }
       }
+    }
 
-      // 1단계: 20ms 프레임 활성 발화 RMS 측정 -> 컴프레서 입력 기준 레벨(0.28)로 프리-레벨링
-      const frameSize = Math.max(160, Math.round(outRate * 0.02));
-      const measureActiveRms = (buf, gateRatio, minGate) => {
-        const list = [];
-        let maxRms = 0;
-        for (let start = 0; start < buf.length; start += frameSize) {
-          const end = Math.min(buf.length, start + frameSize);
-          let sumSq = 0;
-          for (let j = start; j < end; j++) {
-            const v = buf[j];
-            sumSq += v * v;
-          }
-          const rms = Math.sqrt(sumSq / Math.max(1, end - start));
-          list.push(rms);
-          if (rms > maxRms) maxRms = rms;
-        }
-        if (maxRms < 0.002) return { rms: 0, maxRms };
-        const gate = Math.max(minGate, maxRms * gateRatio);
-        let activeSq = 0;
-        let activeCnt = 0;
-        for (let i = 0; i < list.length; i++) {
-          if (list[i] >= gate) {
-            activeSq += list[i] * list[i];
-            activeCnt++;
-          }
-        }
-        return {
-          rms: activeCnt > 0 ? Math.sqrt(activeSq / activeCnt) : (maxRms * 0.5),
-          maxRms
-        };
-      };
+    // quiet/clean 모드에서도 긴 무음 구간을 빼고 실제 발화 프레임만 5단계까지 일관되게 추적하도록 에너지 마스크 생성
+    if (!speechMask) {
+      const mRms = computeFrameRmsArray(final48, FRAME);
+      const mP15 = percentileFromFloatArray(mRms, 15);
+      const mP88 = percentileFromFloatArray(mRms, 88);
+      const engTh = Math.max(mP15 * 2.5, mP88 * 0.28, 0.0018);
+      const engMask = new Uint8Array(mRms.length);
+      let engCnt = 0;
+      for (let f = 0; f < mRms.length; f++) {
+        if (mRms[f] >= engTh) { engMask[f] = 1; engCnt++; }
+      }
+      if (engCnt >= 6) speechMask = engMask;
+    }
 
-      const preStats = measureActiveRms(filtered, 0.18, 0.004);
-      if (preStats.maxRms < 0.002) return null;
-      const preGain = Math.min(14.0, Math.max(0.6, 0.28 / Math.max(preStats.rms, 0.004)));
+    const speechStats = measureSpeechRmsWithImpulseTrim(final48, FRAME, speechMask);
+    const hasClearSpeech = (speechStats.speechFrames >= 5) || (snrDb >= 8 && p88 >= 0.003) || (speechStats.rms >= 0.005);
 
-      // 2단계: 방송용 다이나믹 보컬 컴프레서 (큰 음절·작은 말끝 격차 축소 -> 찢어짐 없이 체감 음량 대폭 향상)
-      const attCoef = Math.exp(-1 / (outRate * 0.005));
-      const relCoef = Math.exp(-1 / (outRate * 0.075));
+    // 48kHz -> 24kHz 모노로 절반 다운샘플링 (12kHz 음성 대역 완전 보존 + 메모리 50% 절감)
+    const halfLen = Math.floor(final48.length / 2);
+    const base24k = new Float32Array(halfLen);
+    for (let i = 0; i < halfLen; i++) {
+      base24k[i] = (final48[i * 2] + final48[i * 2 + 1]) * 0.5;
+    }
+
+    const entry = {
+      base24k,
+      speechMask,
+      sampleRate: 24000,
+      duration: halfLen / 24000,
+      speechRms: speechStats.rms,
+      speechFrameCount: speechStats.speechFrames,
+      hasClearSpeech,
+      mode,
+      engine: engineUsed,
+      envClass,
+      wavNormalUrl: "",
+      wavBoostUrl: "",
+      wavRawUrl: ""
+    };
+
+    if (ts) {
+      setVoiceProcessedCacheEntry(ts, entry);
+    }
+    return entry;
+  }
+
+  // 5단계: 캐시된 1~4단계 결과에 일반(-16 dBFS) 또는 차량 부스트(-7.5 dBFS) 출력 프로필만 5ms 이내 적용
+  function renderVoiceProfilePcm(baseEntry, useCarBoost = false) {
+    if (!baseEntry || !baseEntry.base24k || !baseEntry.base24k.length) return null;
+    const src = baseEntry.base24k;
+    const sr = baseEntry.sampleRate || 24000;
+    const out = new Float32Array(src.length);
+
+    if (useCarBoost) {
+      // 차량 부스트 프로필: 2.6kHz(+3.4dB) 명료도 EQ + 3.8:1 보컬 컴프레서 + -7.5 dBFS(0.422)
+      const eqA = Math.pow(10, 3.4 / 40);
+      const w0 = (2 * Math.PI * 2600) / sr;
+      const cosW0 = Math.cos(w0);
+      const eqAlpha = Math.sin(w0) / (2 * 0.9);
+      const a0 = 1 + eqAlpha / eqA;
+      const b0 = (1 + eqAlpha * eqA) / a0;
+      const b1 = (-2 * cosW0) / a0;
+      const b2 = (1 - eqAlpha * eqA) / a0;
+      const a1 = (-2 * cosW0) / a0;
+      const a2 = (1 - eqAlpha / eqA) / a0;
+
+      let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+      for (let i = 0; i < src.length; i++) {
+        const x = src[i];
+        const y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+        x2 = x1; x1 = x;
+        y2 = y1; y1 = y;
+        out[i] = y;
+      }
+
+      const hasSpeech = baseEntry.hasClearSpeech !== false;
+      const maxPreCap = hasSpeech ? 24.0 : 4.0;
+      const preGain = Math.min(maxPreCap, Math.max(0.5, 0.28 / Math.max(baseEntry.speechRms || 0.01, 0.004)));
+
+      const attCoef = Math.exp(-1 / (sr * 0.005));
+      const relCoef = Math.exp(-1 / (sr * 0.075));
       const compTh = 0.18;
       const invRatio = 1 / 3.8;
       let envVal = 0;
-      for (let i = 0; i < filtered.length; i++) {
-        const v = filtered[i] * preGain;
+      for (let i = 0; i < out.length; i++) {
+        const v = out[i] * preGain;
         const av = Math.abs(v);
         envVal = av > envVal
           ? (attCoef * envVal + (1 - attCoef) * av)
           : (relCoef * envVal + (1 - relCoef) * av);
         if (envVal > compTh) {
-          const g = (compTh * Math.pow(envVal / compTh, invRatio)) / envVal;
-          filtered[i] = v * g;
+          out[i] = v * ((compTh * Math.pow(envVal / compTh, invRatio)) / envVal);
         } else {
-          filtered[i] = v;
+          out[i] = v;
         }
       }
 
-      // 3단계: 컴프레서 후 활성 RMS 재측정 -> 차량 음악과 맞먹는 -7.3 dBFS(0.43)로 메이크업 게인 적용
-      const postStats = measureActiveRms(filtered, 0.20, 0.005);
-      const TARGET_CAR_VOICE_RMS = 0.43;
-      const makeupGain = Math.min(3.2, Math.max(1.0, TARGET_CAR_VOICE_RMS / Math.max(postStats.rms, 0.01)));
-
-      // 4단계: 클린 소프트-니 리미터(tanh) 적용
-      const threshold = 0.72;
-      const ceiling = 0.98;
-      const span = ceiling - threshold;
-      for (let i = 0; i < filtered.length; i++) {
-        const x = filtered[i] * makeupGain;
+      const postFrameSize = Math.max(120, Math.round(sr * 0.01)); // 10ms = 240@24kHz (speechMask와 1:1 정렬)
+      const postStats = measureSpeechRmsWithImpulseTrim(out, postFrameSize, baseEntry.speechMask || null);
+      const TARGET_BOOST_RMS = 0.422; // -7.5 dBFS
+      const makeupGain = Math.min(3.2, Math.max(0.85, TARGET_BOOST_RMS / Math.max(postStats.rms, 0.01)));
+      const th = 0.72, ceil = 0.98, span = ceil - th;
+      for (let i = 0; i < out.length; i++) {
+        const x = out[i] * makeupGain;
         const ax = Math.abs(x);
         let y = x;
-        if (ax > threshold) {
-          const comp = threshold + span * Math.tanh((ax - threshold) / span);
-          y = x < 0 ? -comp : comp;
+        if (ax > th) {
+          const c = th + span * Math.tanh((ax - th) / span);
+          y = x < 0 ? -c : c;
         }
-        if (y > 1) y = 1;
-        else if (y < -1) y = -1;
-        filtered[i] = y;
+        out[i] = y > 1 ? 1 : (y < -1 ? -1 : y);
+      }
+    } else {
+      // 일반 청취 프로필: 자연 음색 유지 + 2.2:1 부드러운 컴프레서 + 일정 대화 크기 -16 dBFS(0.158)
+      const TARGET_NORMAL_RMS = 0.158;
+      const hasSpeech = baseEntry.hasClearSpeech !== false;
+      const maxGainCap = hasSpeech ? 18.0 : 4.0;
+      const preGain = Math.min(maxGainCap, Math.max(0.35, TARGET_NORMAL_RMS / Math.max(baseEntry.speechRms || 0.01, 0.004)));
+
+      const attCoef = Math.exp(-1 / (sr * 0.008));
+      const relCoef = Math.exp(-1 / (sr * 0.090));
+      const compTh = 0.22;
+      const invRatio = 1 / 2.2;
+      let envVal = 0;
+      for (let i = 0; i < src.length; i++) {
+        const v = src[i] * preGain;
+        const av = Math.abs(v);
+        envVal = av > envVal
+          ? (attCoef * envVal + (1 - attCoef) * av)
+          : (relCoef * envVal + (1 - relCoef) * av);
+        if (envVal > compTh) {
+          out[i] = v * ((compTh * Math.pow(envVal / compTh, invRatio)) / envVal);
+        } else {
+          out[i] = v;
+        }
       }
 
-      return {
-        samples: filtered,
-        sampleRate: outRate,
-        duration: filtered.length / outRate
-      };
-    } catch {
+      const postFrameSize = Math.max(120, Math.round(sr * 0.01)); // 10ms = 240@24kHz (speechMask와 1:1 정렬)
+      const postStats = measureSpeechRmsWithImpulseTrim(out, postFrameSize, baseEntry.speechMask || null);
+      const makeupGain = Math.min(2.2, Math.max(0.75, TARGET_NORMAL_RMS / Math.max(postStats.rms, 0.008)));
+      const th = 0.78, ceil = 0.95, span = ceil - th;
+      for (let i = 0; i < out.length; i++) {
+        const x = out[i] * makeupGain;
+        const ax = Math.abs(x);
+        let y = x;
+        if (ax > th) {
+          const c = th + span * Math.tanh((ax - th) / span);
+          y = x < 0 ? -c : c;
+        }
+        out[i] = y > 1 ? 1 : (y < -1 ? -1 : y);
+      }
+    }
+
+    return {
+      samples: out,
+      sampleRate: sr,
+      duration: out.length / sr,
+      mode: baseEntry.mode || "denoise"
+    };
+  }
+
+  // iOS Safari 0ms 동기 재생을 위한 캐시 조회 (동기적으로 즉시 재생 가능한 WAV Blob URL 반환)
+  function getReadyCachedWavSync(ts, useCarBoost, forceOriginal) {
+    if (!ts) return null;
+    if (forceOriginal) {
+      const entry = voiceProcessedCache.get(ts);
+      if (entry && entry.wavRawUrl) {
+        return { url: entry.wavRawUrl, mode: "raw", duration: entry.duration || 0, ownedByCache: true };
+      }
+      const rawAudio = audioCache[ts];
+      if (rawAudio && rawAudio.data) {
+        const url = base64ToBlobUrl(rawAudio.data, rawAudio.mime);
+        if (entry) {
+          entry.wavRawUrl = url;
+          return { url, mode: "raw", duration: entry.duration || 0, ownedByCache: true };
+        }
+        return { url, mode: "raw", duration: audioDurationCache[ts] || 0, ownedByCache: false };
+      }
       return null;
     }
+
+    const entry = voiceProcessedCache.get(ts);
+    if (!entry || !entry.base24k) return null;
+    const key = useCarBoost ? "wavBoostUrl" : "wavNormalUrl";
+    if (!entry[key]) {
+      const rendered = renderVoiceProfilePcm(entry, useCarBoost);
+      if (!rendered || !rendered.samples) return null;
+      entry[key] = encodeMonoPcmToWavBlobUrl(rendered.samples, rendered.sampleRate);
+    }
+    return { url: entry[key], mode: entry.mode || "denoise", duration: entry.duration || 0, ownedByCache: true };
+  }
+
+  // 수신 직후 최신 상대방 음성메세지 백그라운드 선처리 (0ms 재생 + iOS 자동재생 차단 예방)
+  function scheduleLatestVoicePrefetch(visibleSlice) {
+    if (!roomPass || callState !== "idle" || document.hidden) return;
+    const list = Array.isArray(visibleSlice) ? visibleSlice : [];
+    const now = Date.now();
+    let targetMsg = null;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const m = list[i];
+      if (!m || !m.ts || !m.hasAudio || m.audioReady === false) continue;
+      if (m.lang === myRole) continue;
+      if (now - m.ts > 10 * 60 * 1000) break;
+      if (!voiceProcessedCache.has(m.ts) && !voicePrefetchInFlight.has(m.ts)) {
+        targetMsg = m;
+      }
+      break;
+    }
+    if (!targetMsg) return;
+
+    if (voicePrefetchTimer) clearTimeout(voicePrefetchTimer);
+    voicePrefetchTimer = setTimeout(async () => {
+      voicePrefetchTimer = null;
+      if (!roomPass || callState !== "idle" || document.hidden) return;
+      const ts = targetMsg.ts;
+      if (voiceProcessedCache.has(ts) || voicePrefetchInFlight.has(ts)) return;
+      voicePrefetchInFlight.add(ts);
+      try {
+        const payload = await loadAudioPayloadForMsg(targetMsg);
+        if (!payload || !payload.data) return;
+        const baseEntry = await prepareProcessedVoiceBase(targetMsg, payload.data, null);
+        if (baseEntry && isIOSDevice()) {
+          // iOS는 재생 버튼 터치 시 동기 0ms 재생이 되도록 24kHz WAV까지 미리 캐시
+          const useBoost = (myRole === "ko") && carVoiceBoostEnabled;
+          const key = useBoost ? "wavBoostUrl" : "wavNormalUrl";
+          if (!baseEntry[key]) {
+            const rendered = renderVoiceProfilePcm(baseEntry, useBoost);
+            if (rendered && rendered.samples) {
+              baseEntry[key] = encodeMonoPcmToWavBlobUrl(rendered.samples, rendered.sampleRate);
+            }
+          }
+        }
+      } catch {} finally {
+        voicePrefetchInFlight.delete(ts);
+      }
+    }, 280);
   }
 
   function getCarDuckPulseWavUrl() {
@@ -13419,43 +14375,48 @@ ${getHonorificRule(myRole)}
       currentAudioEl = null;
     }
     if (currentAudioObjectUrl) {
-      if (currentAudioObjectUrl.startsWith("blob:")) {
+      if (currentAudioObjectUrlOwned && currentAudioObjectUrl.startsWith("blob:")) {
         try { URL.revokeObjectURL(currentAudioObjectUrl); } catch {}
       }
       currentAudioObjectUrl = null;
+      currentAudioObjectUrlOwned = false;
     }
     if (currentPlayingTs !== null) {
       const prevTs = currentPlayingTs;
       currentPlayingTs = null;
+      currentPlayingMode = "denoise";
       updatePlayButtonVisual(prevTs, false);
     }
   }
 
-  async function toggleAudio(msg) {
-    if (isAudioStillUploading(msg)) return;
-    if (currentPlayingTs === msg.ts) {
+  async function toggleAudio(msg, opts = {}) {
+    if (!msg || isAudioStillUploading(msg)) return;
+    const forceOriginal = Boolean(opts && opts.forceOriginal);
+    // 같은 메시지 재생 중 일반 탭이거나 이미 원본(주황) 재생 중이면 정지; 길게 눌러 원본 전환 시에는 즉시 원본으로 전환
+    if (currentPlayingTs === msg.ts && (!forceOriginal || currentPlayingMode === "raw")) {
       stopCurrentAudio();
       return;
     }
     stopCurrentAudio();
 
     checkCarVoiceBoostExpiry();
-    const useCarBoost = (myRole === "ko") && carVoiceBoostEnabled;
+    const useCarBoost = !forceOriginal && (myRole === "ko") && carVoiceBoostEnabled;
+    if (useCarBoost) refreshCarVoiceBoostTimer();
+
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    // 안드로이드 등 비-iOS에서는 길이·부스트 여부에 관계없이 모든 음성메세지를 AudioContext + 덕킹 펄스로 일괄 재생
+    // 안드로이드 등 비-iOS에서는 길이·부스트·원본 여부에 관계없이 모든 음성메세지를 AudioContext + 덕킹 펄스로 일괄 재생
     const tryWebAudioDirect = !isIOSDevice() && Boolean(AudioCtx);
 
     const playToken = ++currentPlayToken;
     const targetTs = msg.ts;
     currentPlayingTs = targetTs;
+    currentPlayingMode = forceOriginal ? "raw" : "denoise";
 
     let playCtx = null;
     let playCtxResumePromise = null;
     let audio = null;
-    const needsAsyncPrep = !audioCache[targetTs] || useCarBoost;
 
     if (tryWebAudioDirect) {
-      // 덕킹 펄스 WAV를 제스처 직후 미리 준비(캐시)
       getCarDuckPulseWavUrl();
       try {
         playCtx = new AudioCtx();
@@ -13469,12 +14430,55 @@ ${getHonorificRule(myRole)}
       }
     }
 
+    // iOS Safari 0ms 동기 고속 경로: 선처리/캐시가 이미 준비되어 있으면 await 없이 즉시 audio.play() 호출
     if (!playCtx) {
       audio = new Audio();
       audio.preload = "auto";
       audio.volume = 1.0;
       currentAudioEl = audio;
-      if (isIOSDevice() && needsAsyncPrep) {
+
+      const readyWav = getReadyCachedWavSync(targetTs, useCarBoost, forceOriginal);
+      if (readyWav && readyWav.url) {
+        currentPlayingMode = readyWav.mode;
+        currentAudioObjectUrl = readyWav.url;
+        currentAudioObjectUrlOwned = !readyWav.ownedByCache;
+        audio.src = readyWav.url;
+
+        const knownDur = Math.max(0, Math.round(readyWav.duration || msg.audioDuration || audioDurationCache[targetTs] || 0));
+        if (knownDur > 0) audioDurationCache[targetTs] = knownDur;
+        updatePlayButtonVisual(targetTs, true, knownDur, currentPlayingMode);
+        scheduleAudioSafetyTimeout(targetTs, readyWav.duration || knownDur);
+
+        audio.onloadedmetadata = () => {
+          if (isFinite(audio.duration) && audio.duration > 0) {
+            const sec = Math.max(1, Math.round(audio.duration));
+            audioDurationCache[targetTs] = sec;
+            if (playToken === currentPlayToken && currentPlayingTs === targetTs) {
+              updatePlayButtonVisual(targetTs, true, sec, currentPlayingMode);
+              scheduleAudioSafetyTimeout(targetTs, sec);
+            }
+          }
+        };
+        audio.onended = () => {
+          if (playToken === currentPlayToken && currentPlayingTs === targetTs) stopCurrentAudio();
+        };
+        audio.onerror = () => {
+          if (playToken === currentPlayToken && currentPlayingTs === targetTs) stopCurrentAudio();
+        };
+        try {
+          await audio.play();
+          return;
+        } catch (fastErr) {
+          if (fastErr && fastErr.name !== "AbortError") {
+            logAppError("audio_play_ios_fast", fastErr.message || fastErr.name || "play_failed");
+          }
+          if (playToken === currentPlayToken && currentPlayingTs === targetTs) stopCurrentAudio();
+          return;
+        }
+      }
+
+      // iOS에서 아직 선처리/다운로드가 필요한 경우: 터치 직후 동기적으로 무음 WAV 재생해 Safari 제스처 잠금 해제
+      if (isIOSDevice()) {
         try {
           audio.src = SILENT_WAV_DATA_URL;
           const unlockP = audio.play();
@@ -13522,20 +14526,60 @@ ${getHonorificRule(myRole)}
 
       if (playToken !== currentPlayToken || currentPlayingTs !== targetTs) return;
 
-      // 부스트 ON/OFF 모두 검증된 동일한 OfflineAudioContext -> 모노 Float32Array 경로로 디코딩
-      // - 부스트 ON: 방송용 컴프레서 + -7.3 dBFS 증폭 적용
-      // - 부스트 OFF: 증폭 없이 원본 모노 파형(1.0x) 그대로 유지
+      // 음성 파이프라인 실행:
+      // - forceOriginal: 가공 없는 순수 원본(주황색)
+      // - 기본: RNNoise/스펙트럼 노이즈 제거 + VAD 3단계 음량 평준화 (초록: 소음제거+평준화 / 파랑: 조용한 환경·목소리 보존 평준화 / 주황: 폴백 원본)
       let voicePcm = null;
-      if (useCarBoost) {
-        refreshCarVoiceBoostTimer();
-        voicePcm = await buildExternalNormalizedVoicePcm(cached.data, playCtx);
-      } else if (playCtx) {
-        voicePcm = await decodeVoiceToMonoPcm(cached.data, 24000, playCtx);
+      let resolvedMode = forceOriginal ? "raw" : "denoise";
+      let cachedBaseEntry = null;
+
+      let prepSpinTimer = null;
+      if (!forceOriginal && !voiceProcessedCache.has(targetTs)) {
+        prepSpinTimer = setTimeout(() => {
+          prepSpinTimer = null;
+          if (playToken === currentPlayToken && currentPlayingTs === targetTs) {
+            const liveBtn = subtitlesEl.querySelector(`.play-btn[data-ts="${targetTs}"]`);
+            if (liveBtn && !liveBtn.classList.contains("playing")) liveBtn.textContent = "⏳";
+          }
+        }, 120);
+      }
+
+      if (forceOriginal) {
+        if (playCtx) {
+          voicePcm = await decodeVoiceToMonoPcm(cached.data, 24000, playCtx);
+        }
+        resolvedMode = "raw";
+      } else {
+        try {
+          cachedBaseEntry = await prepareProcessedVoiceBase(msg, cached.data, playCtx);
+          if (cachedBaseEntry && cachedBaseEntry.base24k && cachedBaseEntry.base24k.length > 0) {
+            voicePcm = renderVoiceProfilePcm(cachedBaseEntry, useCarBoost);
+            resolvedMode = (voicePcm && voicePcm.mode) ? voicePcm.mode : (cachedBaseEntry.mode || "denoise");
+          } else {
+            resolvedMode = "raw";
+            if (playCtx) {
+              voicePcm = await decodeVoiceToMonoPcm(cached.data, 24000, playCtx);
+            }
+          }
+        } catch (procErr) {
+          resolvedMode = "raw";
+          if (procErr && procErr.message) {
+            logAppError("audio_denoise_fallback", procErr.message);
+          }
+          if (playCtx) {
+            voicePcm = await decodeVoiceToMonoPcm(cached.data, 24000, playCtx);
+          }
+        }
+      }
+
+      if (prepSpinTimer) {
+        clearTimeout(prepSpinTimer);
+        prepSpinTimer = null;
       }
       if (playToken !== currentPlayToken || currentPlayingTs !== targetTs) return;
+      currentPlayingMode = resolvedMode;
 
-      // 1) 안드로이드 통합 덕킹 재생 경로 (길이·부스트 무관):
-      //    - 부스트 ON/OFF 모두 playCtx.createBuffer(1, ...) + copyToChannel로 동일 재생
+      // 1) 안드로이드 통합 덕킹 재생 경로 (길이·부스트·원본 무관):
       //    - 100ms 먼저 덕킹 펄스를 띄워 첫 음절부터 배경 음악이 내려간 상태로 재생
       //    - 음성 종료 즉시 덕킹 펄스를 해제해 음악이 부드럽게 원복
       if (playCtx && voicePcm && voicePcm.samples && voicePcm.samples.length > 0) {
@@ -13563,7 +14607,7 @@ ${getHonorificRule(myRole)}
           const exactDur = voicePcm.duration || msg.audioDuration || audioDurationCache[targetTs] || 0;
           const sec = Math.max(1, Math.round(exactDur || 1));
           audioDurationCache[targetTs] = sec;
-          updatePlayButtonVisual(targetTs, true, sec);
+          updatePlayButtonVisual(targetTs, true, sec, currentPlayingMode);
           scheduleAudioSafetyTimeout(targetTs, exactDur || sec);
 
           srcNode.onended = () => {
@@ -13592,7 +14636,7 @@ ${getHonorificRule(myRole)}
           try { playCtx.close().catch(() => {}); } catch {}
           playCtx = null;
           if (ctxErr && ctxErr.message) {
-            logAppError("audio_ctx_fallback", `${useCarBoost ? "boost" : "raw"}:${ctxErr.message}`);
+            logAppError("audio_ctx_fallback", `${resolvedMode}:${ctxErr.message}`);
           }
         }
       } else if (playCtx) {
@@ -13601,7 +14645,7 @@ ${getHonorificRule(myRole)}
         playCtx = null;
       }
 
-      // 2) 일반 <audio> 재생 경로 (iOS / AudioContext 폴백)
+      // 2) 일반 <audio> 재생 경로 (iOS Safari / AudioContext 폴백)
       if (!audio) {
         audio = new Audio();
         audio.preload = "auto";
@@ -13610,29 +14654,51 @@ ${getHonorificRule(myRole)}
       }
 
       let mediaUrl = null;
-      if (useCarBoost && voicePcm && voicePcm.samples && voicePcm.samples.length > 0) {
-        mediaUrl = encodeMonoPcmToWavBlobUrl(voicePcm.samples, voicePcm.sampleRate);
+      let ownedByCache = false;
+      if (!forceOriginal && voicePcm && voicePcm.samples && voicePcm.samples.length > 0) {
+        const key = useCarBoost ? "wavBoostUrl" : "wavNormalUrl";
+        if (cachedBaseEntry && cachedBaseEntry[key]) {
+          mediaUrl = cachedBaseEntry[key];
+          ownedByCache = true;
+        } else {
+          mediaUrl = encodeMonoPcmToWavBlobUrl(voicePcm.samples, voicePcm.sampleRate);
+          if (cachedBaseEntry) {
+            cachedBaseEntry[key] = mediaUrl;
+            ownedByCache = true;
+          }
+        }
       }
       if (!mediaUrl) {
-        mediaUrl = base64ToBlobUrl(cached.data, cached.mime);
+        currentPlayingMode = "raw";
+        if (cachedBaseEntry && cachedBaseEntry.wavRawUrl) {
+          mediaUrl = cachedBaseEntry.wavRawUrl;
+          ownedByCache = true;
+        } else {
+          mediaUrl = base64ToBlobUrl(cached.data, cached.mime);
+          if (cachedBaseEntry) {
+            cachedBaseEntry.wavRawUrl = mediaUrl;
+            ownedByCache = true;
+          }
+        }
       }
       currentAudioObjectUrl = mediaUrl;
+      currentAudioObjectUrlOwned = !ownedByCache;
 
-      if (isIOSDevice() && needsAsyncPrep) {
+      if (isIOSDevice()) {
         try { audio.pause(); } catch {}
       }
       audio.src = mediaUrl;
 
-      const knownDur = msg.audioDuration || audioDurationCache[targetTs] || 0;
-      updatePlayButtonVisual(targetTs, true, knownDur);
-      scheduleAudioSafetyTimeout(targetTs, knownDur);
+      const knownDur = Math.max(0, Math.round((voicePcm && voicePcm.duration) || msg.audioDuration || audioDurationCache[targetTs] || 0));
+      updatePlayButtonVisual(targetTs, true, knownDur, currentPlayingMode);
+      scheduleAudioSafetyTimeout(targetTs, (voicePcm && voicePcm.duration) || knownDur);
 
       audio.onloadedmetadata = () => {
         if (isFinite(audio.duration) && audio.duration > 0) {
           const sec = Math.max(1, Math.round(audio.duration));
           audioDurationCache[targetTs] = sec;
           if (playToken === currentPlayToken && currentPlayingTs === targetTs) {
-            updatePlayButtonVisual(targetTs, true, sec);
+            updatePlayButtonVisual(targetTs, true, sec, currentPlayingMode);
             scheduleAudioSafetyTimeout(targetTs, sec);
           }
         }
@@ -16312,6 +17378,7 @@ ${getHonorificRule(myRole)}
       <div class="app-info-row"><span>오늘 Gemini (양쪽 합산)</span><strong>${apiCalls.gemTotal}회 (나 ${apiCalls.gemMe} · 상대 ${apiCalls.gemOther})</strong></div>
       <div class="app-info-row"><span>오늘 Groq (양쪽 합산)</span><strong>${apiCalls.groqTotal}회 (나 ${apiCalls.groqMe} · 상대 ${apiCalls.groqOther})</strong></div>
       <div class="app-info-row"><span>음성메세지 엔진</span><strong>Whisper + 3.8(low) 확신도 자동 분기</strong></div>
+      <div class="app-info-row"><span>음성 재생 평준화</span><strong>${rnnoiseEngineStatus === "rnnoise_wasm" ? "RNNoise WASM (AI)" : (rnnoiseEngineStatus === "spectral_builtin" ? "내장 스펙트럼 (오프라인)" : "RNNoise WASM 준비 중")}</strong></div>
       <div class="app-info-row"><span>자동 고유명사 단어장</span><strong>${(customGlossary || []).length}개 등록됨</strong></div>
       <div class="usage-sub-note">※ 사진(500MB)·R2 동영상(9GB)은 최대 180일(6개월) 보관되며, 용량 초과 시 오래된 항목부터 자동 정리됩니다. R2 재생 트래픽은 무제한 무료입니다.</div>
     `;
