@@ -1877,6 +1877,60 @@
       justify-content: center;
     }
 
+    #newMsgToast {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 10px;
+      z-index: 22;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 13px;
+      border-radius: 22px;
+      border: 1px solid rgba(66, 165, 245, 0.58);
+      background: rgba(24, 28, 36, 0.94);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: #fff;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.48);
+      cursor: pointer;
+      text-align: left;
+      animation: newMsgToastIn 0.2s ease-out;
+    }
+    body.light-theme #newMsgToast {
+      background: rgba(255, 255, 255, 0.96);
+      color: #1c1e21;
+      border-color: rgba(0, 120, 255, 0.45);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+    }
+    #newMsgToast:active { transform: scale(0.985); }
+    .new-msg-icon { flex-shrink: 0; font-size: 14px; line-height: 1; }
+    .new-msg-text {
+      flex: 1;
+      min-width: 0;
+      font-size: 13px;
+      font-weight: bold;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .new-msg-badge {
+      flex-shrink: 0;
+      padding: 2px 7px;
+      border-radius: 10px;
+      background: #0078ff;
+      color: #fff;
+      font-size: 11px;
+      font-weight: bold;
+      line-height: 1.2;
+    }
+    .new-msg-arrow { flex-shrink: 0; font-size: 13px; font-weight: bold; opacity: 0.85; }
+    @keyframes newMsgToastIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
     #typingIndicator { padding: 4px 14px; font-size: 12px; color: #4caf50; font-weight: bold; flex-shrink: 0; }
     body.in-video-call.video-fullscreen #typingIndicator { display: none !important; }
 
@@ -2414,7 +2468,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v167</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v168</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2500,6 +2554,12 @@
 
 <div id="chatArea">
   <main id="subtitles"></main>
+  <button id="newMsgToast" class="hidden" onclick="jumpToLatestMessage()">
+    <span id="newMsgToastIcon" class="new-msg-icon">💬</span>
+    <span id="newMsgToastText" class="new-msg-text"></span>
+    <span id="newMsgToastBadge" class="new-msg-badge hidden"></span>
+    <span class="new-msg-arrow">↓</span>
+  </button>
   <button id="scrollBottomBtn" class="hidden" onclick="scrollToBottom(true)" title="맨 아래로">⬇️</button>
 </div>
 
@@ -2573,7 +2633,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 167;
+  const APP_VERSION = 168;
   const CLOUDINARY_CLOUD_NAME = "fcovkyoe";
   const CLOUDINARY_UPLOAD_PRESET = "anhem_video";
   const CLOUDINARY_MAX_BYTES = 100 * 1024 * 1024;
@@ -3876,6 +3936,7 @@
 
   function pauseVideoQueueForCall() {
     videoQueuePaused = true;
+    thumbRecoveryAbortFlag = true;
     if (activeVideoXhr) {
       try { activeVideoXhr.abort(); } catch {}
       activeVideoXhr = null;
@@ -4503,6 +4564,10 @@
   let currentModalVideoMsg = null;
   let currentModalVideoMime = "video/mp4";
   let isVideoModalLandscape = false;
+  let pendingDarkVideoThumb = null;
+  let thumbRecoveryRunning = false;
+  let thumbRecoveryAbortFlag = false;
+  const thumbRecoveryAttemptedSet = new Set();
   const photoTranslatedCache = {};
   const translatingPhotoSet = new Set();
   let isShowingTranslatedPhoto = false;
@@ -4592,6 +4657,9 @@
   let serverCountsCache = null;
   let lastRenderedLatestTs = 0;
   let isStickyBottom = true;
+  let unseenNewMsgCount = 0;
+  let unseenLatestMsgTs = 0;
+  let unseenLatestMsgObj = null;
   let isRenderingMessages = false;
   let myErrorLogs = [];
   let lastLoggedErrSig = "";
@@ -6156,6 +6224,61 @@
     }
   });
 
+  function formatNewMsgToastInfo(msg) {
+    if (!msg) return { icon: "💬", text: "" };
+    if (msg.hasPhoto) return { icon: "📷", text: t().photoLabel.replace(/^📷\s*/, "") };
+    if (msg.hasVideo) return { icon: "🎬", text: t().videoLabel.replace(/^🎬\s*/, "") };
+    const isVoice = Boolean(msg.hasAudio || msg.audioData);
+    const body = msg.untranslated
+      ? (msg.original || t().waitingPartnerTranslate)
+      : (msg.translated || msg.original || "");
+    return {
+      icon: isVoice ? "🎤" : "💬",
+      text: body || (isVoice ? (myRole === "ko" ? "음성 메시지" : "Tin nhắn thoại") : "")
+    };
+  }
+
+  function updateNewMsgToastUI() {
+    const toast = document.getElementById("newMsgToast");
+    if (!toast) return;
+    if (unseenNewMsgCount <= 0 || !unseenLatestMsgObj) {
+      toast.classList.add("hidden");
+      const distFromBottom = subtitlesEl.scrollHeight - subtitlesEl.scrollTop - subtitlesEl.clientHeight;
+      scrollBottomBtn.classList.toggle("hidden", distFromBottom < 140);
+      return;
+    }
+    const info = formatNewMsgToastInfo(unseenLatestMsgObj);
+    const iconEl = document.getElementById("newMsgToastIcon");
+    const textEl = document.getElementById("newMsgToastText");
+    const badgeEl = document.getElementById("newMsgToastBadge");
+    if (iconEl) iconEl.textContent = info.icon;
+    if (textEl) textEl.textContent = info.text;
+    if (badgeEl) {
+      if (unseenNewMsgCount > 1) {
+        badgeEl.textContent = `+${unseenNewMsgCount}`;
+        badgeEl.classList.remove("hidden");
+      } else {
+        badgeEl.classList.add("hidden");
+      }
+    }
+    toast.classList.remove("hidden");
+    scrollBottomBtn.classList.add("hidden");
+  }
+
+  function clearNewMsgToast() {
+    unseenNewMsgCount = 0;
+    unseenLatestMsgTs = 0;
+    unseenLatestMsgObj = null;
+    const toast = document.getElementById("newMsgToast");
+    if (toast) toast.classList.add("hidden");
+  }
+
+  function jumpToLatestMessage() {
+    clearNewMsgToast();
+    scrollToBottom(true);
+    syncMyReadReceipt();
+  }
+
   subtitlesEl.addEventListener("scroll", () => {
     if (isRenderingMessages) return;
     if (subtitlesEl.scrollTop <= 10 && (visibleMsgCount < roomState.messages.length || hasMoreOlderMsgs)) {
@@ -6163,11 +6286,15 @@
     }
     const distFromBottom = subtitlesEl.scrollHeight - subtitlesEl.scrollTop - subtitlesEl.clientHeight;
     isStickyBottom = distFromBottom < 120;
-    scrollBottomBtn.classList.toggle("hidden", distFromBottom < 140);
+    if (isStickyBottom && unseenNewMsgCount > 0) {
+      clearNewMsgToast();
+    }
+    scrollBottomBtn.classList.toggle("hidden", distFromBottom < 140 || unseenNewMsgCount > 0);
   });
 
   function scrollToBottom(smooth = false) {
     isStickyBottom = true;
+    clearNewMsgToast();
     subtitlesEl.scrollTo({
       top: subtitlesEl.scrollHeight,
       behavior: smooth ? "smooth" : "auto"
@@ -6394,6 +6521,10 @@
     didCheckLegacyMigration = false;
     lastRenderedLatestTs = 0;
     isStickyBottom = true;
+    clearNewMsgToast();
+    thumbRecoveryAbortFlag = true;
+    thumbRecoveryAttemptedSet.clear();
+    pendingDarkVideoThumb = null;
     stopPolling();
     if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
     if (emojiClearTimer) { clearTimeout(emojiClearTimer); emojiClearTimer = null; }
@@ -6993,6 +7124,10 @@
     didCheckLegacyMigration = false;
     lastRenderedLatestTs = 0;
     isStickyBottom = true;
+    clearNewMsgToast();
+    thumbRecoveryAbortFlag = false;
+    thumbRecoveryAttemptedSet.clear();
+    pendingDarkVideoThumb = null;
     sendHeartbeat();
     reportMyClientInfo();
     reportDiag(myDiagCode);
@@ -8503,7 +8638,12 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
     (roomState.messages || []).forEach(m => {
       if (!m || !m.ts) return;
       if ((m.hasPhoto && !isPhotoExpiredMsg(m)) || (m.hasVideo && m.videoReady && !isVideoExpiredMsg(m))) {
-        map.set(m.ts, m);
+        const prev = map.get(m.ts);
+        if (prev && m.hasVideo && !m.videoThumb && prev.videoThumb) {
+          map.set(m.ts, { ...m, videoThumb: prev.videoThumb });
+        } else {
+          map.set(m.ts, m);
+        }
       }
     });
     return Array.from(map.values()).sort((a, b) => (a.ts || 0) - (b.ts || 0));
@@ -10411,25 +10551,186 @@ Quy tắc:
     });
   }
 
+  function patchGalleryVideoThumbDom(ts, thumbDataUrl) {
+    if (!ts || !thumbDataUrl) return;
+    const gridEl = document.getElementById("mediaGalleryGrid");
+    if (!gridEl) return;
+    const cell = gridEl.querySelector(`.gallery-item[data-ts="${ts}"]`);
+    if (!cell) return;
+    const inner = cell.querySelector(".gallery-square-inner");
+    if (!inner) return;
+    let img = inner.querySelector("img");
+    if (img) {
+      img.src = thumbDataUrl;
+      img.classList.remove("hidden");
+    } else {
+      img = document.createElement("img");
+      img.src = thumbDataUrl;
+      img.loading = "lazy";
+      const ph = inner.querySelector(".gallery-item-placeholder");
+      if (ph) inner.replaceChild(img, ph);
+      else inner.insertBefore(img, inner.firstChild);
+    }
+  }
+
   async function saveRecoveredVideoThumb(msgTs, thumbDataUrl) {
     if (!roomPass || !msgTs || !thumbDataUrl) return;
+    patchGalleryVideoThumbDom(msgTs, thumbDataUrl);
+    let updatedMsg = null;
     const idx = (roomState.messages || []).findIndex(m => m && m.ts === msgTs);
     if (idx !== -1 && !roomState.messages[idx].videoThumb) {
       const nextMsg = { ...roomState.messages[idx], videoThumb: thumbDataUrl };
       const updated = roomState.messages.map((m, i) => (i === idx ? nextMsg : m));
       roomState.messages = updated;
+      updatedMsg = nextMsg;
       lastRenderSig = "";
       renderMessages(true);
       const syncTs = Date.now();
       loadedMsgSyncTs = syncTs;
       await saveMessagesToDb(updated, syncTs, { upsertMsg: nextMsg });
-      addVideoToAlbum(nextMsg);
-      return;
     }
     const albIdx = (roomState.videoAlbum || []).findIndex(v => v && v.ts === msgTs);
     if (albIdx !== -1 && !roomState.videoAlbum[albIdx].videoThumb) {
       const nextAlb = roomState.videoAlbum.map((v, i) => (i === albIdx ? { ...v, videoThumb: thumbDataUrl } : v));
       await saveVideoAlbumToDb(nextAlb);
+    } else if (updatedMsg) {
+      await addVideoToAlbum(updatedMsg);
+    }
+  }
+
+  function extractVideoThumbFromUrl(videoUrl, isCrossOrigin = true) {
+    return new Promise((resolve) => {
+      if (!videoUrl) { resolve(""); return; }
+      const vid = document.createElement("video");
+      vid.preload = "auto";
+      vid.muted = true;
+      vid.defaultMuted = true;
+      vid.playsInline = true;
+      vid.setAttribute("playsinline", "");
+      vid.setAttribute("webkit-playsinline", "");
+      if (isCrossOrigin) vid.crossOrigin = "anonymous";
+      vid.style.cssText = "position:fixed;left:-9999px;top:-9999px;width:2px;height:2px;opacity:0.01;pointer-events:none;";
+      try { document.body.appendChild(vid); } catch {}
+
+      let settled = false;
+      let fallbackThumb = "";
+      let didInitialSeek = false;
+      let didRetrySeek = false;
+
+      const finish = (thumb) => {
+        if (settled) return;
+        settled = true;
+        try {
+          vid.onloadedmetadata = null;
+          vid.onloadeddata = null;
+          vid.onseeked = null;
+          vid.ontimeupdate = null;
+          vid.onerror = null;
+          vid.pause();
+          vid.removeAttribute("src");
+          vid.load();
+          vid.remove();
+        } catch {}
+        resolve(thumb || fallbackThumb || "");
+      };
+
+      const attemptCapture = () => {
+        if (settled) return;
+        if (thumbRecoveryAbortFlag || callState !== "idle") {
+          finish("");
+          return;
+        }
+        const cap = captureThumbFromVideoEl(vid);
+        if (!cap.dataUrl) return;
+        fallbackThumb = cap.dataUrl;
+        if (cap.isDark && !didRetrySeek && isFinite(vid.duration) && vid.duration > 1.0) {
+          didRetrySeek = true;
+          try { vid.currentTime = Math.min(1.5, vid.duration * 0.35); } catch { finish(cap.dataUrl); }
+          return;
+        }
+        finish(cap.dataUrl);
+      };
+
+      vid.onloadedmetadata = () => {
+        if (settled) return;
+        const dur = (isFinite(vid.duration) && vid.duration > 0) ? vid.duration : 1;
+        if (!didInitialSeek) {
+          didInitialSeek = true;
+          const seekTo = Math.min(0.35, dur * 0.12);
+          try { vid.currentTime = seekTo; } catch {}
+        }
+        try {
+          const p = vid.play();
+          if (p && typeof p.catch === "function") p.catch(() => {});
+        } catch {}
+      };
+      vid.onloadeddata = attemptCapture;
+      vid.onseeked = attemptCapture;
+      vid.ontimeupdate = () => {
+        if (!settled && vid.videoWidth > 0 && vid.readyState >= 2) attemptCapture();
+      };
+      vid.onerror = () => finish("");
+      vid.src = videoUrl;
+      setTimeout(() => finish(fallbackThumb), 8000);
+    });
+  }
+
+  async function scheduleMissingVideoThumbRecovery() {
+    if (!roomPass || callState !== "idle" || thumbRecoveryRunning) return;
+    const gModal = document.getElementById("mediaGalleryModal");
+    if (!gModal || gModal.classList.contains("hidden")) return;
+
+    const candidates = getAllMergedMediaItems()
+      .filter(m => m && m.hasVideo && m.videoReady && !isVideoExpiredMsg(m) && !m.videoThumb && !thumbRecoveryAttemptedSet.has(m.ts))
+      .sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    if (candidates.length === 0) return;
+
+    thumbRecoveryRunning = true;
+    thumbRecoveryAbortFlag = false;
+    try {
+      for (const item of candidates) {
+        if (thumbRecoveryAbortFlag || !roomPass || callState !== "idle") break;
+        const curModal = document.getElementById("mediaGalleryModal");
+        if (!curModal || curModal.classList.contains("hidden")) break;
+
+        thumbRecoveryAttemptedSet.add(item.ts);
+        let srcUrl = "";
+        let isCrossOrigin = true;
+        let tempBlobUrl = "";
+
+        if (item.videoStorage === "r2" && item.videoKey) {
+          srcUrl = getR2VideoUrl(item.videoKey);
+          isCrossOrigin = true;
+        } else if (item.videoStorage === "cloudinary" && item.videoUrl) {
+          srcUrl = item.videoUrl;
+          isCrossOrigin = true;
+        } else {
+          // 기존 Firebase 저장 영상은 트래픽 절약을 위해 로컬 캐시(메모리/IndexedDB)에 있을 때만 자동 복구
+          let cached = videoCache[item.ts];
+          if (!cached) {
+            const fromIdb = await idbGet("videos", item.ts);
+            if (fromIdb && fromIdb.data) cached = fromIdb;
+          }
+          if (cached && cached.data) {
+            tempBlobUrl = base64ToBlobUrl(cached.data, cached.mime || "video/mp4");
+            srcUrl = tempBlobUrl;
+            isCrossOrigin = false;
+          }
+        }
+
+        if (srcUrl) {
+          const thumbDataUrl = await extractVideoThumbFromUrl(srcUrl, isCrossOrigin);
+          if (tempBlobUrl) {
+            try { URL.revokeObjectURL(tempBlobUrl); } catch {}
+          }
+          if (thumbDataUrl && roomPass) {
+            await saveRecoveredVideoThumb(item.ts, thumbDataUrl);
+          }
+          await sleepMs(180);
+        }
+      }
+    } catch {} finally {
+      thumbRecoveryRunning = false;
     }
   }
 
@@ -10631,12 +10932,31 @@ Quy tắc:
 
     const needsThumbRecovery = !msg.videoThumb;
     let recoveredThumbDone = false;
-    const tryRecoverThumb = () => {
+    let darkThumbAttempts = 0;
+    pendingDarkVideoThumb = null;
+    const tryRecoverThumb = (forceFallback = false) => {
       if (!needsThumbRecovery || recoveredThumbDone || currentModalVideoTs !== msg.ts) return;
       const cap = captureThumbFromVideoEl(videoModalPlayer);
-      if (cap.dataUrl && !cap.isDark) {
+      if (cap.dataUrl) {
+        if (!cap.isDark) {
+          recoveredThumbDone = true;
+          pendingDarkVideoThumb = null;
+          saveRecoveredVideoThumb(msg.ts, cap.dataUrl);
+          return;
+        }
+        pendingDarkVideoThumb = { ts: msg.ts, dataUrl: cap.dataUrl };
+        darkThumbAttempts++;
+        if (forceFallback || (videoModalPlayer.currentTime >= 0.7) || darkThumbAttempts >= 4) {
+          recoveredThumbDone = true;
+          const fallbackUrl = pendingDarkVideoThumb.dataUrl;
+          pendingDarkVideoThumb = null;
+          saveRecoveredVideoThumb(msg.ts, fallbackUrl);
+        }
+      } else if (forceFallback && pendingDarkVideoThumb && pendingDarkVideoThumb.ts === msg.ts) {
         recoveredThumbDone = true;
-        saveRecoveredVideoThumb(msg.ts, cap.dataUrl);
+        const fallbackUrl = pendingDarkVideoThumb.dataUrl;
+        pendingDarkVideoThumb = null;
+        saveRecoveredVideoThumb(msg.ts, fallbackUrl);
       }
     };
 
@@ -10657,7 +10977,8 @@ Quy tắc:
       };
       videoModalPlayer.onloadeddata = onReady;
       videoModalPlayer.oncanplay = onReady;
-      videoModalPlayer.ontimeupdate = tryRecoverThumb;
+      videoModalPlayer.ontimeupdate = () => tryRecoverThumb(false);
+      videoModalPlayer.onended = () => tryRecoverThumb(true);
       videoModalPlayer.onerror = () => {
         if (currentModalVideoTs !== msg.ts || videoModal.classList.contains("hidden")) return;
         const mErr = videoModalPlayer.error;
@@ -10706,7 +11027,8 @@ Quy tắc:
       };
       videoModalPlayer.onloadeddata = onReady;
       videoModalPlayer.oncanplay = onReady;
-      videoModalPlayer.ontimeupdate = tryRecoverThumb;
+      videoModalPlayer.ontimeupdate = () => tryRecoverThumb(false);
+      videoModalPlayer.onended = () => tryRecoverThumb(true);
       videoModalPlayer.onerror = async () => {
         if (currentModalVideoTs !== msg.ts || videoModal.classList.contains("hidden")) return;
         const mErr = videoModalPlayer.error;
@@ -10798,8 +11120,9 @@ Quy tắc:
           });
         }
       };
-      videoModalPlayer.onloadeddata = tryRecoverThumb;
-      videoModalPlayer.ontimeupdate = tryRecoverThumb;
+      videoModalPlayer.onloadeddata = () => tryRecoverThumb(false);
+      videoModalPlayer.ontimeupdate = () => tryRecoverThumb(false);
+      videoModalPlayer.onended = () => tryRecoverThumb(true);
       videoModalPlayer.onerror = () => {
         if (currentModalVideoTs !== msg.ts || videoModal.classList.contains("hidden")) return;
         const mErr = videoModalPlayer.error;
@@ -11008,11 +11331,19 @@ Quy tắc:
 
   function closeVideoModal(fromPopState = false) {
     if (videoModal.classList.contains("hidden")) return;
+    if (pendingDarkVideoThumb && pendingDarkVideoThumb.ts === currentModalVideoTs && pendingDarkVideoThumb.dataUrl) {
+      const flushThumb = pendingDarkVideoThumb;
+      pendingDarkVideoThumb = null;
+      saveRecoveredVideoThumb(flushThumb.ts, flushThumb.dataUrl);
+    } else {
+      pendingDarkVideoThumb = null;
+    }
     try {
       videoModalPlayer.onloadedmetadata = null;
       videoModalPlayer.onloadeddata = null;
       videoModalPlayer.oncanplay = null;
       videoModalPlayer.ontimeupdate = null;
+      videoModalPlayer.onended = null;
       videoModalPlayer.onerror = null;
       videoModalPlayer.pause();
       videoModalPlayer.removeAttribute("src");
@@ -12497,6 +12828,27 @@ ${getHonorificRule(myRole)}
 
   function renderMessages(preserveScroll = false) {
     const msgs = roomState.messages || [];
+    const latest = msgs[msgs.length - 1];
+    const prevLatestTs = lastRenderedLatestTs;
+    const wasInitialRender = (prevLatestTs === 0);
+
+    const prevScrollTop = subtitlesEl.scrollTop;
+    const distBefore = subtitlesEl.scrollHeight - subtitlesEl.scrollTop - subtitlesEl.clientHeight;
+    const isCurrentlyAtBottom = isStickyBottom || distBefore < 120;
+
+    const incomingNewMsgs = prevLatestTs > 0
+      ? msgs.filter(m => m && m.ts && m.ts > prevLatestTs && m.type !== "call_log")
+      : [];
+    const hasNewMyMsg = incomingNewMsgs.some(m => m.lang === myRole);
+    const newPartnerMsgs = incomingNewMsgs.filter(m => m.lang !== myRole);
+
+    const shouldStickToBottom = !preserveScroll || wasInitialRender || isCurrentlyAtBottom || hasNewMyMsg;
+
+    // 예전 메시지를 올려보는 중에 새 메시지가 들어오면 위쪽 읽던 메시지가 잘리지 않도록 visibleMsgCount를 함께 확장
+    if (!shouldStickToBottom && incomingNewMsgs.length > 0) {
+      visibleMsgCount = Math.min(msgs.length, visibleMsgCount + incomingNewMsgs.length);
+    }
+
     const total = msgs.length;
     const startIdx = Math.max(0, total - visibleMsgCount);
     const visibleSlice = msgs.slice(startIdx);
@@ -12505,14 +12857,24 @@ ${getHonorificRule(myRole)}
     if (sig === lastRenderSig) return;
     lastRenderSig = sig;
 
-    const prevScrollTop = subtitlesEl.scrollTop;
-    const distBefore = subtitlesEl.scrollHeight - subtitlesEl.scrollTop - subtitlesEl.clientHeight;
-    const wasAtBottom = !preserveScroll || isStickyBottom || distBefore < 120;
-    const latest = msgs[msgs.length - 1];
-    const hasNewMsg = Boolean(latest && latest.ts && latest.ts > lastRenderedLatestTs);
     if (latest && latest.ts) lastRenderedLatestTs = Math.max(lastRenderedLatestTs, latest.ts);
 
-    const shouldStickToBottom = wasAtBottom || hasNewMsg;
+    let anchorTs = 0;
+    let anchorOffsetTop = 0;
+    if (!shouldStickToBottom) {
+      isStickyBottom = false;
+      const containerTop = subtitlesEl.getBoundingClientRect().top;
+      const bubbles = subtitlesEl.querySelectorAll(".bubble[data-ts]");
+      for (const b of bubbles) {
+        const r = b.getBoundingClientRect();
+        if (r.bottom > containerTop + 4) {
+          anchorTs = Number(b.dataset.ts || 0);
+          anchorOffsetTop = r.top - containerTop;
+          break;
+        }
+      }
+    }
+
     const allowPhotoAutoScroll = shouldStickToBottom;
 
     isRenderingMessages = true;
@@ -12777,12 +13139,36 @@ ${getHonorificRule(myRole)}
     });
 
     if (shouldStickToBottom) {
+      clearNewMsgToast();
       scrollToBottom(false);
       requestAnimationFrame(() => scrollToBottom(false));
       setTimeout(() => { if (isStickyBottom) scrollToBottom(false); }, 120);
     } else {
-      subtitlesEl.scrollTop = prevScrollTop;
+      if (anchorTs) {
+        const anchorEl = subtitlesEl.querySelector(`.bubble[data-ts="${anchorTs}"]`);
+        if (anchorEl) {
+          const containerTop = subtitlesEl.getBoundingClientRect().top;
+          const curOffset = anchorEl.getBoundingClientRect().top - containerTop;
+          subtitlesEl.scrollTop = Math.max(0, subtitlesEl.scrollTop + (curOffset - anchorOffsetTop));
+        } else {
+          subtitlesEl.scrollTop = prevScrollTop;
+        }
+      } else {
+        subtitlesEl.scrollTop = prevScrollTop;
+      }
       isStickyBottom = false;
+      if (newPartnerMsgs.length > 0) {
+        unseenNewMsgCount += newPartnerMsgs.length;
+        unseenLatestMsgObj = newPartnerMsgs[newPartnerMsgs.length - 1];
+        unseenLatestMsgTs = unseenLatestMsgObj.ts;
+        updateNewMsgToastUI();
+      } else if (unseenLatestMsgTs > 0) {
+        const refreshed = msgs.find(m => m && m.ts === unseenLatestMsgTs);
+        if (refreshed) {
+          unseenLatestMsgObj = refreshed;
+          updateNewMsgToastUI();
+        }
+      }
     }
     isRenderingMessages = false;
 
@@ -18145,21 +18531,24 @@ ${getHonorificRule(myRole)}
       return;
     }
     mediaGalleryTab = "all";
-    renderMediaGallery();
+    renderMediaGallery(true);
     modal.classList.remove("hidden");
     ensureModalHistory();
+    scheduleMissingVideoThumbRecovery();
   }
 
   function closeMediaGalleryModal(fromPopState = false) {
     const modal = document.getElementById("mediaGalleryModal");
     if (!modal || modal.classList.contains("hidden")) return;
+    thumbRecoveryAbortFlag = true;
     modal.classList.add("hidden");
     if (!fromPopState) releaseModalHistoryIfNoneOpen();
   }
 
   function setMediaGalleryTab(tab) {
     mediaGalleryTab = tab || "all";
-    renderMediaGallery();
+    renderMediaGallery(true);
+    scheduleMissingVideoThumbRecovery();
   }
 
   function formatGalleryShortDate(ts) {
@@ -18177,9 +18566,10 @@ ${getHonorificRule(myRole)}
     }
   }
 
-  function renderMediaGallery() {
+  function renderMediaGallery(resetScroll = false) {
     const gridEl = document.getElementById("mediaGalleryGrid");
     if (!gridEl) return;
+    const prevScrollTop = resetScroll ? 0 : gridEl.scrollTop;
     const text = t();
 
     const allMedia = getAllMergedMediaItems();
@@ -18256,6 +18646,7 @@ ${getHonorificRule(myRole)}
       const isKeptItem = isMediaKept(m.ts);
       const warnInfo = isKeptItem ? null : warnMap.get(m.ts);
       const cell = document.createElement("div");
+      cell.dataset.ts = String(m.ts || "");
       cell.className = "gallery-item" + (isKeptItem ? " is-kept" : (warnInfo ? " warn-delete" : ""));
 
       const inner = document.createElement("div");
@@ -18310,9 +18701,16 @@ ${getHonorificRule(myRole)}
       cell.appendChild(inner);
       currentDateGrid.appendChild(cell);
     });
-    requestAnimationFrame(() => {
-      try { gridEl.scrollTop = 0; } catch {}
-    });
+    if (resetScroll) {
+      requestAnimationFrame(() => {
+        try { gridEl.scrollTop = 0; } catch {}
+      });
+    } else {
+      try { gridEl.scrollTop = prevScrollTop; } catch {}
+      requestAnimationFrame(() => {
+        try { gridEl.scrollTop = prevScrollTop; } catch {}
+      });
+    }
   }
 
   async function fetchServerShallowCounts() {
