@@ -2414,7 +2414,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v166</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v167</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2573,7 +2573,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 166;
+  const APP_VERSION = 167;
   const CLOUDINARY_CLOUD_NAME = "fcovkyoe";
   const CLOUDINARY_UPLOAD_PRESET = "anhem_video";
   const CLOUDINARY_MAX_BYTES = 100 * 1024 * 1024;
@@ -4496,6 +4496,13 @@
   const photoCache = {};
   let currentModalPhotoDataUrl = "";
   let currentModalPhotoTs = 0;
+  let currentVideoObjectUrl = "";
+  let currentModalVideoUrl = "";
+  let currentModalVideoStorage = "";
+  let currentModalVideoTs = 0;
+  let currentModalVideoMsg = null;
+  let currentModalVideoMime = "video/mp4";
+  let isVideoModalLandscape = false;
   const photoTranslatedCache = {};
   const translatingPhotoSet = new Set();
   let isShowingTranslatedPhoto = false;
@@ -6395,10 +6402,6 @@
     passInput.value = "";
     lockScreen.classList.remove("hidden");
     applyStealthLockMode();
-  }
-
-  if (roomPass) {
-    if (!tryEnter(roomPass)) localStorage.removeItem("wt_pass");
   }
 
   function getRoomBaseUrl() {
@@ -10542,14 +10545,6 @@ Quy tắc:
     if (videoModalLoading) videoModalLoading.classList.add("hidden");
   }
   const videoRotateBtn = document.getElementById("videoRotateBtn");
-
-  let currentVideoObjectUrl = "";
-  let currentModalVideoUrl = "";
-  let currentModalVideoStorage = "";
-  let currentModalVideoTs = 0;
-  let currentModalVideoMsg = null;
-  let currentModalVideoMime = "video/mp4";
-  let isVideoModalLandscape = false;
 
   if (videoModalStage) {
     videoModalStage.addEventListener("touchstart", (e) => {
@@ -20398,6 +20393,9 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
 
   updatePushSettingsUI();
   updateDynamicEmojiBar();
+  if (roomPass) {
+    if (!tryEnter(roomPass)) localStorage.removeItem("wt_pass");
+  }
 </script>
 </body>
 </html>
