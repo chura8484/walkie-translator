@@ -2468,7 +2468,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v168</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v169</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2633,7 +2633,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 168;
+  const APP_VERSION = 169;
   const CLOUDINARY_CLOUD_NAME = "fcovkyoe";
   const CLOUDINARY_UPLOAD_PRESET = "anhem_video";
   const CLOUDINARY_MAX_BYTES = 100 * 1024 * 1024;
@@ -4568,6 +4568,7 @@
   let thumbRecoveryRunning = false;
   let thumbRecoveryAbortFlag = false;
   const thumbRecoveryAttemptedSet = new Set();
+  const thumbDarkCheckCache = new Map();
   const photoTranslatedCache = {};
   const translatingPhotoSet = new Set();
   let isShowingTranslatedPhoto = false;
@@ -6524,6 +6525,7 @@
     clearNewMsgToast();
     thumbRecoveryAbortFlag = true;
     thumbRecoveryAttemptedSet.clear();
+    thumbDarkCheckCache.clear();
     pendingDarkVideoThumb = null;
     stopPolling();
     if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
@@ -7127,6 +7129,7 @@
     clearNewMsgToast();
     thumbRecoveryAbortFlag = false;
     thumbRecoveryAttemptedSet.clear();
+    thumbDarkCheckCache.clear();
     pendingDarkVideoThumb = null;
     sendHeartbeat();
     reportMyClientInfo();
@@ -10456,19 +10459,67 @@ Quy tắc:
       try {
         const px = ctx.getImageData(0, 0, cw, ch).data;
         let lumSum = 0;
+        let maxLum = 0;
         let cnt = 0;
-        const step = Math.max(4, Math.floor((cw * ch) / 48) * 4);
+        const step = Math.max(4, Math.floor((cw * ch) / 64) * 4);
         for (let i = 0; i < px.length; i += step) {
-          lumSum += 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+          const lum = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+          lumSum += lum;
+          if (lum > maxLum) maxLum = lum;
           cnt++;
         }
-        if (cnt > 0 && (lumSum / cnt) < 8) isDark = true;
+        const avgLum = cnt > 0 ? (lumSum / cnt) : 0;
+        if (cnt > 0 && (avgLum < 10 || (avgLum < 16 && maxLum < 38))) isDark = true;
       } catch {}
 
       return { dataUrl: c.toDataURL("image/jpeg", 0.72), isDark };
     } catch {
       return { dataUrl: "", isDark: true };
     }
+  }
+
+  function isThumbDataUrlDark(ts, dataUrl) {
+    if (!dataUrl || typeof dataUrl !== "string") return Promise.resolve(true);
+    const cacheKey = `${ts || 0}:${dataUrl.length}`;
+    if (thumbDarkCheckCache.has(cacheKey)) {
+      return Promise.resolve(thumbDarkCheckCache.get(cacheKey));
+    }
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const c = document.createElement("canvas");
+          const cw = 24;
+          const ch = 24;
+          c.width = cw;
+          c.height = ch;
+          const ctx = c.getContext("2d");
+          ctx.drawImage(img, 0, 0, cw, ch);
+          const px = ctx.getImageData(0, 0, cw, ch).data;
+          let lumSum = 0;
+          let maxLum = 0;
+          let cnt = 0;
+          for (let i = 0; i < px.length; i += 4) {
+            const lum = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+            lumSum += lum;
+            if (lum > maxLum) maxLum = lum;
+            cnt++;
+          }
+          const avgLum = cnt > 0 ? (lumSum / cnt) : 0;
+          const dark = (cnt === 0) || avgLum < 10 || (avgLum < 16 && maxLum < 38);
+          thumbDarkCheckCache.set(cacheKey, dark);
+          resolve(dark);
+        } catch {
+          thumbDarkCheckCache.set(cacheKey, false);
+          resolve(false);
+        }
+      };
+      img.onerror = () => {
+        thumbDarkCheckCache.set(cacheKey, true);
+        resolve(true);
+      };
+      img.src = dataUrl;
+    });
   }
 
   function inspectVideoFileMeta(fileOrBlob) {
@@ -10487,7 +10538,7 @@ Quy tắc:
 
       let settled = false;
       let fallbackThumb = "";
-      let didRetrySeek = false;
+      let retrySeekStage = 0;
       let didInitialSeek = false;
 
       const done = (thumb) => {
@@ -10516,10 +10567,17 @@ Quy tắc:
         const cap = captureThumbFromVideoEl(vid);
         if (!cap.dataUrl) return;
         fallbackThumb = cap.dataUrl;
-        if (cap.isDark && !didRetrySeek && isFinite(vid.duration) && vid.duration > 0.7) {
-          didRetrySeek = true;
-          try { vid.currentTime = Math.min(0.8, vid.duration * 0.25); } catch { done(cap.dataUrl); }
-          return;
+        if (cap.isDark && isFinite(vid.duration)) {
+          if (retrySeekStage === 0 && vid.duration > 0.7) {
+            retrySeekStage = 1;
+            try { vid.currentTime = Math.min(0.9, vid.duration * 0.25); } catch { done(cap.dataUrl); }
+            return;
+          }
+          if (retrySeekStage === 1 && vid.duration > 2.2) {
+            retrySeekStage = 2;
+            try { vid.currentTime = Math.min(2.2, vid.duration * 0.45); } catch { done(cap.dataUrl); }
+            return;
+          }
         }
         done(cap.dataUrl);
       };
@@ -10573,26 +10631,34 @@ Quy tắc:
     }
   }
 
-  async function saveRecoveredVideoThumb(msgTs, thumbDataUrl) {
+  async function saveRecoveredVideoThumb(msgTs, thumbDataUrl, forceReplace = false) {
     if (!roomPass || !msgTs || !thumbDataUrl) return;
+    thumbDarkCheckCache.set(`${msgTs}:${thumbDataUrl.length}`, false);
     patchGalleryVideoThumbDom(msgTs, thumbDataUrl);
+    if (currentModalVideoMsg && currentModalVideoMsg.ts === msgTs) {
+      currentModalVideoMsg = { ...currentModalVideoMsg, videoThumb: thumbDataUrl };
+    }
     let updatedMsg = null;
     const idx = (roomState.messages || []).findIndex(m => m && m.ts === msgTs);
-    if (idx !== -1 && !roomState.messages[idx].videoThumb) {
-      const nextMsg = { ...roomState.messages[idx], videoThumb: thumbDataUrl };
-      const updated = roomState.messages.map((m, i) => (i === idx ? nextMsg : m));
-      roomState.messages = updated;
-      updatedMsg = nextMsg;
-      lastRenderSig = "";
-      renderMessages(true);
-      const syncTs = Date.now();
-      loadedMsgSyncTs = syncTs;
-      await saveMessagesToDb(updated, syncTs, { upsertMsg: nextMsg });
+    if (idx !== -1 && (forceReplace || !roomState.messages[idx].videoThumb)) {
+      if (roomState.messages[idx].videoThumb !== thumbDataUrl) {
+        const nextMsg = { ...roomState.messages[idx], videoThumb: thumbDataUrl };
+        const updated = roomState.messages.map((m, i) => (i === idx ? nextMsg : m));
+        roomState.messages = updated;
+        updatedMsg = nextMsg;
+        lastRenderSig = "";
+        renderMessages(true);
+        const syncTs = Date.now();
+        loadedMsgSyncTs = syncTs;
+        await saveMessagesToDb(updated, syncTs, { upsertMsg: nextMsg });
+      }
     }
     const albIdx = (roomState.videoAlbum || []).findIndex(v => v && v.ts === msgTs);
-    if (albIdx !== -1 && !roomState.videoAlbum[albIdx].videoThumb) {
-      const nextAlb = roomState.videoAlbum.map((v, i) => (i === albIdx ? { ...v, videoThumb: thumbDataUrl } : v));
-      await saveVideoAlbumToDb(nextAlb);
+    if (albIdx !== -1 && (forceReplace || !roomState.videoAlbum[albIdx].videoThumb)) {
+      if (roomState.videoAlbum[albIdx].videoThumb !== thumbDataUrl) {
+        const nextAlb = roomState.videoAlbum.map((v, i) => (i === albIdx ? { ...v, videoThumb: thumbDataUrl } : v));
+        await saveVideoAlbumToDb(nextAlb);
+      }
     } else if (updatedMsg) {
       await addVideoToAlbum(updatedMsg);
     }
@@ -10600,7 +10666,7 @@ Quy tắc:
 
   function extractVideoThumbFromUrl(videoUrl, isCrossOrigin = true) {
     return new Promise((resolve) => {
-      if (!videoUrl) { resolve(""); return; }
+      if (!videoUrl) { resolve({ dataUrl: "", isDark: true }); return; }
       const vid = document.createElement("video");
       vid.preload = "auto";
       vid.muted = true;
@@ -10613,11 +10679,11 @@ Quy tắc:
       try { document.body.appendChild(vid); } catch {}
 
       let settled = false;
-      let fallbackThumb = "";
+      let fallbackCap = { dataUrl: "", isDark: true };
       let didInitialSeek = false;
-      let didRetrySeek = false;
+      let retrySeekStage = 0;
 
-      const finish = (thumb) => {
+      const finish = (capObj) => {
         if (settled) return;
         settled = true;
         try {
@@ -10631,24 +10697,34 @@ Quy tắc:
           vid.load();
           vid.remove();
         } catch {}
-        resolve(thumb || fallbackThumb || "");
+        const finalCap = (capObj && capObj.dataUrl) ? capObj : fallbackCap;
+        resolve(finalCap || { dataUrl: "", isDark: true });
       };
 
       const attemptCapture = () => {
         if (settled) return;
         if (thumbRecoveryAbortFlag || callState !== "idle") {
-          finish("");
+          finish({ dataUrl: "", isDark: true });
           return;
         }
         const cap = captureThumbFromVideoEl(vid);
         if (!cap.dataUrl) return;
-        fallbackThumb = cap.dataUrl;
-        if (cap.isDark && !didRetrySeek && isFinite(vid.duration) && vid.duration > 1.0) {
-          didRetrySeek = true;
-          try { vid.currentTime = Math.min(1.5, vid.duration * 0.35); } catch { finish(cap.dataUrl); }
-          return;
+        if (!fallbackCap.dataUrl || !cap.isDark) {
+          fallbackCap = cap;
         }
-        finish(cap.dataUrl);
+        if (cap.isDark && isFinite(vid.duration)) {
+          if (retrySeekStage === 0 && vid.duration > 1.0) {
+            retrySeekStage = 1;
+            try { vid.currentTime = Math.min(1.5, vid.duration * 0.30); } catch { finish(cap); }
+            return;
+          }
+          if (retrySeekStage === 1 && vid.duration > 2.8) {
+            retrySeekStage = 2;
+            try { vid.currentTime = Math.min(3.5, vid.duration * 0.55); } catch { finish(cap); }
+            return;
+          }
+        }
+        finish(cap);
       };
 
       vid.onloadedmetadata = () => {
@@ -10656,7 +10732,7 @@ Quy tắc:
         const dur = (isFinite(vid.duration) && vid.duration > 0) ? vid.duration : 1;
         if (!didInitialSeek) {
           didInitialSeek = true;
-          const seekTo = Math.min(0.35, dur * 0.12);
+          const seekTo = Math.min(0.45, dur * 0.15);
           try { vid.currentTime = seekTo; } catch {}
         }
         try {
@@ -10669,9 +10745,9 @@ Quy tắc:
       vid.ontimeupdate = () => {
         if (!settled && vid.videoWidth > 0 && vid.readyState >= 2) attemptCapture();
       };
-      vid.onerror = () => finish("");
+      vid.onerror = () => finish({ dataUrl: "", isDark: true });
       vid.src = videoUrl;
-      setTimeout(() => finish(fallbackThumb), 8000);
+      setTimeout(() => finish(fallbackCap), 9000);
     });
   }
 
@@ -10680,18 +10756,24 @@ Quy tắc:
     const gModal = document.getElementById("mediaGalleryModal");
     if (!gModal || gModal.classList.contains("hidden")) return;
 
-    const candidates = getAllMergedMediaItems()
-      .filter(m => m && m.hasVideo && m.videoReady && !isVideoExpiredMsg(m) && !m.videoThumb && !thumbRecoveryAttemptedSet.has(m.ts))
+    const allReadyVideos = getAllMergedMediaItems()
+      .filter(m => m && m.hasVideo && m.videoReady && !isVideoExpiredMsg(m) && !thumbRecoveryAttemptedSet.has(m.ts))
       .sort((a, b) => (b.ts || 0) - (a.ts || 0));
-    if (candidates.length === 0) return;
+    if (allReadyVideos.length === 0) return;
 
     thumbRecoveryRunning = true;
     thumbRecoveryAbortFlag = false;
     try {
-      for (const item of candidates) {
+      for (const item of allReadyVideos) {
         if (thumbRecoveryAbortFlag || !roomPass || callState !== "idle") break;
         const curModal = document.getElementById("mediaGalleryModal");
         if (!curModal || curModal.classList.contains("hidden")) break;
+
+        const hadThumb = Boolean(item.videoThumb);
+        if (hadThumb) {
+          const isBlack = await isThumbDataUrlDark(item.ts, item.videoThumb);
+          if (!isBlack) continue;
+        }
 
         thumbRecoveryAttemptedSet.add(item.ts);
         let srcUrl = "";
@@ -10719,12 +10801,15 @@ Quy tắc:
         }
 
         if (srcUrl) {
-          const thumbDataUrl = await extractVideoThumbFromUrl(srcUrl, isCrossOrigin);
+          const res = await extractVideoThumbFromUrl(srcUrl, isCrossOrigin);
           if (tempBlobUrl) {
             try { URL.revokeObjectURL(tempBlobUrl); } catch {}
           }
-          if (thumbDataUrl && roomPass) {
-            await saveRecoveredVideoThumb(item.ts, thumbDataUrl);
+          if (res && res.dataUrl && roomPass) {
+            // 기존 검은 썸네일 교체는 확실히 밝은 프레임이 잡혔을 때만 덮어쓰기, 썸네일이 아예 없던 경우엔 폴백도 저장
+            if (!hadThumb || !res.isDark) {
+              await saveRecoveredVideoThumb(item.ts, res.dataUrl, hadThumb);
+            }
           }
           await sleepMs(180);
         }
@@ -10904,14 +10989,17 @@ Quy tắc:
     });
   }
 
-  async function openVideoModal(msg) {
-    if (!msg || !msg.ts || isVideoExpiredMsg(msg)) return;
+  async function openVideoModal(rawMsg) {
+    if (!rawMsg || !rawMsg.ts) return;
+    const msg = findMediaItemByTs(rawMsg.ts) || rawMsg;
+    if (isVideoExpiredMsg(msg)) return;
     stopCurrentAudio();
     try {
       videoModalPlayer.onloadedmetadata = null;
       videoModalPlayer.onloadeddata = null;
       videoModalPlayer.oncanplay = null;
       videoModalPlayer.ontimeupdate = null;
+      videoModalPlayer.onended = null;
       videoModalPlayer.onerror = null;
       videoModalPlayer.pause();
     } catch {}
@@ -10930,7 +11018,8 @@ Quy tắc:
     videoModal.classList.remove("hidden");
     ensureModalHistory();
 
-    const needsThumbRecovery = !msg.videoThumb;
+    let needsThumbRecovery = !msg.videoThumb;
+    let isReplacingDarkThumb = false;
     let recoveredThumbDone = false;
     let darkThumbAttempts = 0;
     pendingDarkVideoThumb = null;
@@ -10941,24 +11030,35 @@ Quy tắc:
         if (!cap.isDark) {
           recoveredThumbDone = true;
           pendingDarkVideoThumb = null;
-          saveRecoveredVideoThumb(msg.ts, cap.dataUrl);
+          saveRecoveredVideoThumb(msg.ts, cap.dataUrl, true);
           return;
         }
+        // 이미 검은 썸네일이 있는 영상이라면 재생 중 밝은 프레임이 나올 때까지 기다렸다가 교체
+        if (isReplacingDarkThumb) return;
         pendingDarkVideoThumb = { ts: msg.ts, dataUrl: cap.dataUrl };
         darkThumbAttempts++;
-        if (forceFallback || (videoModalPlayer.currentTime >= 0.7) || darkThumbAttempts >= 4) {
+        if (forceFallback || (videoModalPlayer.currentTime >= 1.2) || darkThumbAttempts >= 6) {
           recoveredThumbDone = true;
           const fallbackUrl = pendingDarkVideoThumb.dataUrl;
           pendingDarkVideoThumb = null;
-          saveRecoveredVideoThumb(msg.ts, fallbackUrl);
+          saveRecoveredVideoThumb(msg.ts, fallbackUrl, false);
         }
-      } else if (forceFallback && pendingDarkVideoThumb && pendingDarkVideoThumb.ts === msg.ts) {
+      } else if (!isReplacingDarkThumb && forceFallback && pendingDarkVideoThumb && pendingDarkVideoThumb.ts === msg.ts) {
         recoveredThumbDone = true;
         const fallbackUrl = pendingDarkVideoThumb.dataUrl;
         pendingDarkVideoThumb = null;
-        saveRecoveredVideoThumb(msg.ts, fallbackUrl);
+        saveRecoveredVideoThumb(msg.ts, fallbackUrl, false);
       }
     };
+    if (msg.videoThumb) {
+      isThumbDataUrlDark(msg.ts, msg.videoThumb).then((isBlack) => {
+        if (isBlack && currentModalVideoTs === msg.ts && !recoveredThumbDone && !videoModal.classList.contains("hidden")) {
+          needsThumbRecovery = true;
+          isReplacingDarkThumb = true;
+          tryRecoverThumb(false);
+        }
+      }).catch(() => {});
+    }
 
     // 0) Cloudinary 호환 변환 동영상 재생
     if (msg.videoStorage === "cloudinary" && msg.videoUrl) {
