@@ -383,18 +383,22 @@
     }
     .gallery-tabs {
       display: flex;
-      gap: 6px;
+      gap: 5px;
       flex-shrink: 0;
     }
     .gallery-tab-btn {
       flex: 1;
-      padding: 8px 6px;
+      min-width: 0;
+      padding: 7px 3px;
       border: 1px solid var(--border);
       border-radius: 10px;
       background: var(--surface-2);
       color: var(--text-sub);
-      font-size: 12.5px;
+      font-size: 11.5px;
       font-weight: bold;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
       cursor: pointer;
     }
     .gallery-tab-btn.active {
@@ -465,6 +469,27 @@
     .gallery-item.warn-delete {
       border: 2px solid #ff7043;
       box-shadow: 0 0 0 1px rgba(255, 112, 67, 0.32);
+    }
+    .gallery-item.is-kept {
+      border: 2px solid #f59e0b;
+      box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.32);
+    }
+    .gallery-keep-badge {
+      position: absolute;
+      right: 4px;
+      top: 4px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: rgba(20, 20, 24, 0.80);
+      border: 1px solid rgba(253, 230, 138, 0.85);
+      color: #fbbf24;
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.45);
     }
     .gallery-square-inner {
       position: absolute;
@@ -1088,26 +1113,43 @@
       left: 50%;
       transform: translateX(-50%);
       display: flex;
-      gap: 7px;
-      padding: 6px 9px;
+      gap: 5px;
+      padding: 5px 8px;
       border-radius: 24px;
-      background: rgba(0, 0, 0, 0.66);
+      background: rgba(0, 0, 0, 0.68);
       backdrop-filter: blur(6px);
       z-index: 98;
       margin-top: 0;
       max-width: 96vw;
+      overflow-x: auto;
+      scrollbar-width: none;
       touch-action: manipulation;
     }
+    #photoModal .photo-modal-actions::-webkit-scrollbar,
+    #videoModal .video-modal-actions::-webkit-scrollbar { display: none; }
     #photoModal .photo-modal-actions button {
-      padding: 8px 11px;
+      padding: 8px 10px;
       border-radius: 18px;
-      font-size: 12.5px;
+      font-size: 12px;
       white-space: nowrap;
+      flex-shrink: 0;
       touch-action: manipulation;
     }
     #photoModal #photoDownloadBtn {
       background: #2e323c;
       border: 1px solid rgba(255,255,255,0.22);
+    }
+    #photoModal #photoKeepBtn,
+    #videoModal #videoKeepBtn {
+      background: #2e323c;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      color: #fff;
+    }
+    #photoModal #photoKeepBtn.keep-active,
+    #videoModal #videoKeepBtn.keep-active {
+      background: #d97706;
+      border-color: #fde68a;
+      color: #fff;
     }
     #photoModal #photoDeleteBtn,
     #videoModal #videoDeleteBtn {
@@ -1116,6 +1158,26 @@
       color: #fff;
       padding: 8px 10px;
     }
+    #mediaKeepToast {
+      position: fixed;
+      top: calc(62px + env(safe-area-inset-top, 0px));
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 7px 14px;
+      border-radius: 18px;
+      background: rgba(22, 24, 30, 0.90);
+      border: 1px solid rgba(253, 230, 138, 0.55);
+      color: #fde68a;
+      font-size: 12.5px;
+      font-weight: bold;
+      white-space: nowrap;
+      z-index: 120;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.18s ease;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+    }
+    #mediaKeepToast.visible { opacity: 1; }
 
     #videoModal {
       position: fixed;
@@ -1195,14 +1257,16 @@
       left: 50%;
       transform: translateX(-50%);
       display: flex;
-      gap: 7px;
-      padding: 6px 10px;
+      gap: 5px;
+      padding: 5px 8px;
       border-radius: 24px;
       background: rgba(0, 0, 0, 0.68);
       backdrop-filter: blur(6px);
       z-index: 98;
       margin-top: 0;
       max-width: 96vw;
+      overflow-x: auto;
+      scrollbar-width: none;
     }
     #videoModal.force-landscape .video-modal-actions {
       top: 50%;
@@ -1644,8 +1708,23 @@
     .translated { font-size: var(--msg-font-size); font-weight: bold; word-break: break-word; }
     .original { font-size: var(--orig-font-size); color: var(--text-sub); word-break: break-word; }
 
-    .msg-photo-wrap { margin: 2px 0 4px; }
+    .msg-photo-wrap { position: relative; display: inline-block; margin: 2px 0 4px; }
     .msg-photo { max-width: 210px; max-height: 220px; border-radius: 8px; display: block; cursor: pointer; object-fit: cover; background: rgba(0,0,0,0.15); }
+    .msg-keep-badge {
+      position: absolute;
+      right: 6px;
+      top: 6px;
+      padding: 2px 6px;
+      border-radius: 10px;
+      background: rgba(20, 20, 24, 0.78);
+      border: 1px solid rgba(253, 230, 138, 0.85);
+      color: #fbbf24;
+      font-size: 10.5px;
+      font-weight: bold;
+      line-height: 1.2;
+      pointer-events: none;
+      box-shadow: 0 1px 5px rgba(0,0,0,0.45);
+    }
     .photo-loading { width: 150px; height: 110px; border-radius: 8px; background: rgba(128,128,128,0.18); display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--text-sub); }
 
     .bubble-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 5px; }
@@ -1665,6 +1744,11 @@
       color: #ffe082;
       font-size: 10.5px;
       font-weight: bold;
+    }
+    .msg-video-ttl.kept {
+      background: rgba(180, 83, 9, 0.88);
+      border: 1px solid rgba(253, 230, 138, 0.78);
+      color: #fef3c7;
     }
     .gallery-ttl-badge {
       position: absolute;
@@ -2067,6 +2151,7 @@
 <body>
 
 <div id="globalHeartLayer"></div>
+<div id="mediaKeepToast"></div>
 
 <div id="lockScreen">
   <canvas id="iwcClockCanvas"></canvas>
@@ -2129,6 +2214,7 @@
       <button id="galTabAll" class="gallery-tab-btn active" onclick="setMediaGalleryTab('all')">전체</button>
       <button id="galTabPhoto" class="gallery-tab-btn" onclick="setMediaGalleryTab('photo')">사진</button>
       <button id="galTabVideo" class="gallery-tab-btn" onclick="setMediaGalleryTab('video')">동영상</button>
+      <button id="galTabKept" class="gallery-tab-btn" onclick="setMediaGalleryTab('kept')">⭐보관</button>
     </div>
     <button id="galleryWarnBanner" class="gallery-warn-banner hidden" onclick="scrollToFirstWarnedGalleryItem()"></button>
     <div id="mediaGalleryGrid" class="gallery-grid"></div>
@@ -2184,6 +2270,7 @@
     <button id="photoTranslateBtn" onclick="togglePhotoOverlayTranslation(false)">🌐 번역</button>
     <button id="photoRetranslateBtn" class="hidden" onclick="retranslateCurrentPhoto()" title="다시 번역">🔄</button>
     <button id="photoExplainBtn" onclick="analyzeCurrentPhotoInModal()">🔍 설명</button>
+    <button id="photoKeepBtn" onclick="toggleCurrentModalPhotoKeep()">☆ 보관</button>
     <button id="photoDownloadBtn" onclick="downloadCurrentPhoto()">💾 저장</button>
     <button id="photoDeleteBtn" class="hidden" onclick="deleteCurrentModalPhoto()" title="삭제">🗑️</button>
     <button id="photoCloseBtn" onclick="closePhotoModal()">닫기</button>
@@ -2201,6 +2288,7 @@
   </div>
   <div class="photo-modal-actions video-modal-actions">
     <button id="videoAnalyzeBtn" onclick="analyzeCurrentVideoInModal()">📝 요약</button>
+    <button id="videoKeepBtn" onclick="toggleCurrentModalVideoKeep()">☆ 보관</button>
     <button id="videoRotateBtn" onclick="toggleVideoModalRotate()">🔄 회전</button>
     <button id="videoDownloadBtn" onclick="downloadCurrentVideo()">💾 저장</button>
     <button id="videoDeleteBtn" class="hidden" onclick="deleteCurrentModalVideo()" title="삭제">🗑️</button>
@@ -2326,7 +2414,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v164</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v166</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2354,15 +2442,6 @@
       <input id="pushRelayInput" type="url" placeholder="https://...workers.dev" />
       <button id="pushRelaySaveBtn" onclick="savePushRelayUrl()">저장</button>
     </div>
-  </div>
-  <div id="koCarBoostBox" class="push-settings-box hidden">
-    <div class="setting-row">
-      <span>🚗 차량 음량 부스트</span>
-      <div class="setting-btns">
-        <button id="carBoostToggleBtn" onclick="toggleCarVoiceBoost()">OFF</button>
-      </div>
-    </div>
-    <div class="usage-sub-note">음악 재생 중 음성메세지 증폭 (미사용 1시간·재실행 시 자동 OFF)</div>
   </div>
   <div id="koHonorificBox" class="ko-honorific-box hidden">
     <div class="setting-row">
@@ -2494,7 +2573,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 164;
+  const APP_VERSION = 166;
   const CLOUDINARY_CLOUD_NAME = "fcovkyoe";
   const CLOUDINARY_UPLOAD_PRESET = "anhem_video";
   const CLOUDINARY_MAX_BYTES = 100 * 1024 * 1024;
@@ -2741,7 +2820,16 @@
       galleryTabAll: "전체",
       galleryTabPhoto: "사진",
       galleryTabVideo: "동영상",
+      galleryTabKept: "⭐보관",
       galleryEmpty: "저장된 사진이나 동영상이 없습니다.",
+      galleryKeptEmpty: "⭐ 보관된 사진이나 동영상이 없습니다.",
+      mediaKeepBtn: "☆ 보관",
+      mediaKeptBtn: "⭐ 보관",
+      mediaKeptLabel: "⭐ 보관 중",
+      mediaKeepToastOn: "⭐ 보관됨 (자동 삭제 제외)",
+      mediaKeepToastOff: "보관 해제됨 (오늘부터 180일 유지)",
+      mediaUnkeepConfirm: "보관을 해제할까요?\n(해제일로부터 180일 동안 유지됩니다)",
+      mediaKeepDeleteLocked: "⭐ 보관 중인 항목입니다. 보관을 해제한 뒤 삭제해 주세요.",
       galleryWarnBanner: "⚠️ 곧 삭제될 항목 {n}개 (눌러서 확인 · 미리 저장)",
       galleryWarnQuota: "⚠️ 삭제 예정",
       galleryWarnDays: "⚠️ {d}일 뒤 삭제",
@@ -2909,7 +2997,16 @@
       galleryTabAll: "Tất cả",
       galleryTabPhoto: "Ảnh",
       galleryTabVideo: "Video",
+      galleryTabKept: "⭐Giữ",
       galleryEmpty: "Chưa có ảnh hoặc video nào.",
+      galleryKeptEmpty: "Chưa có ảnh hoặc video nào được lưu giữ.",
+      mediaKeepBtn: "☆ Giữ",
+      mediaKeptBtn: "⭐ Giữ",
+      mediaKeptLabel: "⭐ Đã giữ",
+      mediaKeepToastOn: "⭐ Đã lưu giữ (không tự động xóa)",
+      mediaKeepToastOff: "Đã bỏ lưu giữ (giữ thêm 180 ngày)",
+      mediaUnkeepConfirm: "Bỏ lưu giữ mục này?\n(Sẽ được giữ thêm 180 ngày kể từ hôm nay)",
+      mediaKeepDeleteLocked: "⭐ Mục này đang được lưu giữ. Hãy bỏ lưu giữ trước khi xóa.",
       galleryWarnBanner: "⚠️ Có {n} mục sắp bị xóa (Chạm để xem & lưu)",
       galleryWarnQuota: "⚠️ Sắp xóa",
       galleryWarnDays: "⚠️ Xóa sau {d} ngày",
@@ -3586,16 +3683,53 @@
     }).catch(() => {});
   }
 
+  function getMediaKeepEntry(ts) {
+    const key = String(Number(ts || 0) || "");
+    if (!key || !roomState.mediaKeep || typeof roomState.mediaKeep !== "object") return null;
+    const entry = roomState.mediaKeep[key];
+    return (entry && typeof entry === "object") ? entry : null;
+  }
+
+  function isMediaKept(itemOrTs) {
+    const ts = (itemOrTs && typeof itemOrTs === "object") ? itemOrTs.ts : itemOrTs;
+    const entry = getMediaKeepEntry(ts);
+    return Boolean(entry && entry.kept === true);
+  }
+
+  function getMediaTtlBaseTs(itemOrTs) {
+    const ts = Number((itemOrTs && typeof itemOrTs === "object") ? itemOrTs.ts : itemOrTs) || 0;
+    if (!ts) return 0;
+    const entry = getMediaKeepEntry(ts);
+    const unkeptAt = (entry && !entry.kept && Number(entry.unkeptAt) > 0) ? Number(entry.unkeptAt) : 0;
+    return Math.max(ts, unkeptAt);
+  }
+
+  // 남은 보관 기한 기준 정렬(오래된 만료 기준일 우선): 표시 순서는 원본 ts 유지, 정리·경고 우선순위는 해제일(unkeptAt) 반영
+  function compareMediaByRetentionAsc(a, b) {
+    const aTs = Number((a && typeof a === "object") ? a.ts : a) || 0;
+    const bTs = Number((b && typeof b === "object") ? b.ts : b) || 0;
+    const diff = getMediaTtlBaseTs(aTs) - getMediaTtlBaseTs(bTs);
+    return diff !== 0 ? diff : (aTs - bTs);
+  }
+
   function isVideoExpiredMsg(m) {
     if (!m) return false;
     if (m.videoExpired) return true;
-    if (m.hasVideo && m.ts && (Date.now() - m.ts > VIDEO_TTL_MS)) return true;
+    if (m.hasVideo && m.ts) {
+      if (isMediaKept(m.ts)) return false;
+      if (!mediaKeepLoaded) return false;
+      if (Date.now() - getMediaTtlBaseTs(m.ts) > VIDEO_TTL_MS) return true;
+    }
     return false;
   }
 
   function isPhotoExpiredMsg(m) {
     if (!m) return false;
-    if (m.hasPhoto && m.ts && (Date.now() - m.ts > PHOTO_TTL_MS)) return true;
+    if (m.hasPhoto && m.ts) {
+      if (isMediaKept(m.ts)) return false;
+      if (!mediaKeepLoaded) return false;
+      if (Date.now() - getMediaTtlBaseTs(m.ts) > PHOTO_TTL_MS) return true;
+    }
     return false;
   }
 
@@ -3635,20 +3769,28 @@
       return text.galleryWarnDays.replace("{d}", String(days));
     };
 
-    // 1) 사진: 180일 만료 임박(14일 이하) 또는 400MB 초과 구간(오래된 순)
+    // 1) 사진: ⭐ 보관 항목은 삭제 경고 제외 · 일반 항목만 180일 만료 임박(14일 이하) 또는 400MB 초과 구간 표시
     const activePhotos = (allPhotos || []).filter(p => p && p.ts && !isPhotoExpiredMsg(p));
     const photoAvg = getDynamicPhotoAvgBytes();
     let totalPhotoBytes = 0;
+    let keptPhotoBytes = 0;
+    const regularPhotos = [];
     activePhotos.forEach(p => {
-      totalPhotoBytes += estimatePhotoBytes(p.ts, photoAvg);
-      const remMs = PHOTO_TTL_MS - (now - p.ts);
+      const sz = estimatePhotoBytes(p.ts, photoAvg);
+      totalPhotoBytes += sz;
+      if (isMediaKept(p.ts)) {
+        keptPhotoBytes += sz;
+        return;
+      }
+      regularPhotos.push(p);
+      const remMs = PHOTO_TTL_MS - (now - getMediaTtlBaseTs(p.ts));
       if (remMs <= MEDIA_EXPIRE_WARN_MS) {
         warnMap.set(p.ts, { reason: "ttl", label: makeTtlLabel(remMs) });
       }
     });
     if (totalPhotoBytes >= PHOTO_DB_WARN_BYTES) {
-      const desc = activePhotos.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0));
-      let acc = 0;
+      const desc = regularPhotos.slice().sort((a, b) => compareMediaByRetentionAsc(b, a));
+      let acc = keptPhotoBytes;
       for (const p of desc) {
         acc += estimatePhotoBytes(p.ts, photoAvg);
         if (acc > PHOTO_DB_WARN_BYTES && !warnMap.has(p.ts)) {
@@ -3657,21 +3799,29 @@
       }
     }
 
-    // 2) 동영상: 180일 만료 임박(14일 이하) 또는 R2 8GB 초과 구간(오래된 순)
+    // 2) 동영상: ⭐ 보관 항목은 삭제 경고 제외 · 일반 항목만 180일 만료 임박(14일 이하) 또는 R2 8GB 초과 구간 표시
     const activeVideos = (allVideos || []).filter(v => v && v.ts && !isVideoExpiredMsg(v));
     let totalR2Bytes = 0;
+    let keptR2Bytes = 0;
+    const regularVideos = [];
     activeVideos.forEach(v => {
-      totalR2Bytes += estimateR2VideoBytes(v);
-      const remMs = VIDEO_TTL_MS - (now - v.ts);
+      const sz = estimateR2VideoBytes(v);
+      totalR2Bytes += sz;
+      if (isMediaKept(v.ts)) {
+        keptR2Bytes += sz;
+        return;
+      }
+      regularVideos.push(v);
+      const remMs = VIDEO_TTL_MS - (now - getMediaTtlBaseTs(v.ts));
       if (remMs <= MEDIA_EXPIRE_WARN_MS) {
         warnMap.set(v.ts, { reason: "ttl", label: makeTtlLabel(remMs) });
       }
     });
     if (totalR2Bytes >= VIDEO_R2_WARN_BYTES) {
-      const descR2 = activeVideos
+      const descR2 = regularVideos
         .filter(v => v.videoStorage === "r2")
-        .sort((a, b) => (b.ts || 0) - (a.ts || 0));
-      let acc = 0;
+        .sort((a, b) => compareMediaByRetentionAsc(b, a));
+      let acc = keptR2Bytes;
       for (const v of descR2) {
         acc += estimateR2VideoBytes(v);
         if (acc > VIDEO_R2_WARN_BYTES && !warnMap.has(v.ts)) {
@@ -4337,10 +4487,10 @@
   let rnnoiseEngine = null;
   let rnnoiseLoadPromise = null;
   let rnnoiseEngineStatus = "idle"; // "idle" | "loading" | "rnnoise_wasm" | "spectral_builtin"
-  const CAR_BOOST_IDLE_MS = 60 * 60 * 1000;
-  let carVoiceBoostEnabled = false;
-  let carVoiceBoostLastActiveAt = 0;
-  let carVoiceBoostTimer = null;
+  let loadedMediaKeepTs = -1;
+  let mediaKeepLoaded = false;
+  let pendingMediaKeepCount = 0;
+  let mediaKeepToastTimer = null;
   const audioCache = {};
   const audioDurationCache = {};
   const photoCache = {};
@@ -4554,6 +4704,7 @@
     mediaSizes: { a: {}, p: {}, v: {} },
     photoAlbum: [],
     videoAlbum: [],
+    mediaKeep: {},
     customGlossary: customGlossary.slice()
   };
   let lastRenderSig = "";
@@ -4699,8 +4850,6 @@
   function toggleSettingsMenu(e) {
     if (e) e.stopPropagation();
     if (settingsMenu.classList.contains("hidden")) {
-      checkCarVoiceBoostExpiry();
-      updateCarVoiceBoostUI();
       settingsMenu.classList.remove("hidden");
       ensureModalHistory();
     } else {
@@ -4903,10 +5052,8 @@
     updatePwaInstallUI();
     if (typeof updatePushSettingsUI === "function") updatePushSettingsUI();
     if (unmuteAudioBadge) unmuteAudioBadge.textContent = text.unmuteAudioBadge;
-    const cbBox = document.getElementById("koCarBoostBox");
-    if (cbBox) cbBox.classList.toggle("hidden", myRole !== "ko");
-    if (myRole !== "ko" && carVoiceBoostEnabled) setCarVoiceBoost(false);
-    updateCarVoiceBoostUI();
+    updatePhotoModalKeepAndDeleteUI();
+    updateVideoModalKeepAndDeleteUI();
     const khBox = document.getElementById("koHonorificBox");
     const khInp = document.getElementById("koHonorificInput");
     if (khBox) khBox.classList.toggle("hidden", myRole !== "ko");
@@ -6101,7 +6248,8 @@
 
   function formatVideoRemaining(ts) {
     if (!ts) return "";
-    const remMs = VIDEO_TTL_MS - (Date.now() - ts);
+    if (isMediaKept(ts)) return t().mediaKeptLabel;
+    const remMs = VIDEO_TTL_MS - (Date.now() - getMediaTtlBaseTs(ts));
     if (remMs <= 0) return t().videoExpired;
     const totalHours = Math.floor(remMs / (60 * 60 * 1000));
     if (totalHours >= 24) {
@@ -6208,7 +6356,6 @@
     releaseMyLocks(true);
     stopCurrentAudio();
     clearAllVoiceProcessedCache();
-    setCarVoiceBoost(false);
     clearReplyTarget();
     localStorage.removeItem("wt_pass");
     roomPass = "";
@@ -6216,6 +6363,10 @@
     loadedMsgSyncTs = -1;
     loadedAlbumTs = -1;
     loadedVideoAlbumTs = -1;
+    loadedMediaKeepTs = -1;
+    mediaKeepLoaded = false;
+    pendingMediaKeepCount = 0;
+    roomState.mediaKeep = {};
     didSeedVideoAlbum = false;
     didRunServerMediaCleanup = false;
     didPruneRoomUsageHistory = false;
@@ -6274,6 +6425,142 @@
     return `${FIREBASE_DB_URL}/walkie_test/photos_${encodeURIComponent(roomPass)}`;
   }
 
+  function getMediaKeepBaseUrl() {
+    return `${FIREBASE_DB_URL}/walkie_test/keep_${encodeURIComponent(roomPass)}`;
+  }
+
+  function showMediaKeepToast(msg) {
+    const el = document.getElementById("mediaKeepToast");
+    if (!el || !msg) return;
+    el.textContent = msg;
+    el.classList.add("visible");
+    if (mediaKeepToastTimer) clearTimeout(mediaKeepToastTimer);
+    mediaKeepToastTimer = setTimeout(() => {
+      mediaKeepToastTimer = null;
+      el.classList.remove("visible");
+    }, 1800);
+  }
+
+  function refreshAllKeepRelatedUI() {
+    updatePhotoModalKeepAndDeleteUI();
+    updateVideoModalKeepAndDeleteUI();
+    lastRenderSig = "";
+    renderMessages(true);
+    const gModal = document.getElementById("mediaGalleryModal");
+    if (gModal && !gModal.classList.contains("hidden")) {
+      renderMediaGallery();
+    }
+    const statsModal = document.getElementById("modelStatsModal");
+    if (myRole === "ko" && statsModal && !statsModal.classList.contains("hidden")) {
+      renderModelStatsModal();
+    }
+  }
+
+  async function fetchMediaKeepFromDb(targetTs = 0) {
+    if (!roomPass) return false;
+    try {
+      const res = await fetchWithTimeout(`${getMediaKeepBaseUrl()}.json`, { method: "GET" }, 6000);
+      if (!res.ok) return false;
+      const raw = await readJsonAndTrackFirebase(res);
+      if (pendingMediaKeepCount === 0) {
+        roomState.mediaKeep = (raw && typeof raw === "object") ? raw : {};
+      }
+      mediaKeepLoaded = true;
+      loadedMediaKeepTs = targetTs;
+      refreshAllKeepRelatedUI();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function toggleMediaKeep(ts) {
+    const targetTs = Number(ts || 0);
+    if (!roomPass || !targetTs) return;
+    const key = String(targetTs);
+    const prevEntry = getMediaKeepEntry(targetTs);
+    const wasKept = Boolean(prevEntry && prevEntry.kept === true);
+
+    if (wasKept) {
+      if (!confirm(t().mediaUnkeepConfirm)) return;
+    }
+
+    const now = Date.now();
+    const nextEntry = wasKept
+      ? { kept: false, unkeptAt: now, by: myRole }
+      : { kept: true, keptAt: now, by: myRole };
+
+    if (!roomState.mediaKeep || typeof roomState.mediaKeep !== "object") {
+      roomState.mediaKeep = {};
+    }
+    roomState.mediaKeep[key] = nextEntry;
+    mediaKeepLoaded = true;
+    pendingMediaKeepCount++;
+    refreshAllKeepRelatedUI();
+    showMediaKeepToast(wasKept ? t().mediaKeepToastOff : t().mediaKeepToastOn);
+
+    try {
+      const res = await fetchWithTimeout(`${getMediaKeepBaseUrl()}/${key}.json?print=silent`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(nextEntry)
+      }, 7000);
+      if (!res.ok) throw new Error(`keep_put_${res.status}`);
+      trackFirebaseTraffic(220);
+      const syncTs = Date.now();
+      loadedMediaKeepTs = syncTs;
+      await patchRoom({ lastMediaKeepTs: syncTs });
+    } catch (err) {
+      if (prevEntry) roomState.mediaKeep[key] = prevEntry;
+      else delete roomState.mediaKeep[key];
+      refreshAllKeepRelatedUI();
+      logAppError("media_keep", err && err.message ? err.message : "keep_save_fail");
+      alert(t().errNetworkSend);
+    } finally {
+      pendingMediaKeepCount = Math.max(0, pendingMediaKeepCount - 1);
+    }
+  }
+
+  function updatePhotoModalKeepAndDeleteUI() {
+    const kBtn = document.getElementById("photoKeepBtn");
+    const pDelBtn = document.getElementById("photoDeleteBtn");
+    const ts = currentModalPhotoTs;
+    const kept = Boolean(ts && isMediaKept(ts));
+    if (kBtn) {
+      kBtn.textContent = kept ? t().mediaKeptBtn : t().mediaKeepBtn;
+      kBtn.classList.toggle("keep-active", kept);
+    }
+    if (pDelBtn && ts) {
+      const pItem = findMediaItemByTs(ts);
+      pDelBtn.classList.toggle("hidden", !canDeleteItem(pItem));
+    }
+  }
+
+  function updateVideoModalKeepAndDeleteUI() {
+    const kBtn = document.getElementById("videoKeepBtn");
+    const vDelBtn = document.getElementById("videoDeleteBtn");
+    const ts = currentModalVideoTs;
+    const kept = Boolean(ts && isMediaKept(ts));
+    if (kBtn) {
+      kBtn.textContent = kept ? t().mediaKeptBtn : t().mediaKeepBtn;
+      kBtn.classList.toggle("keep-active", kept);
+    }
+    if (vDelBtn && ts) {
+      const vItem = findMediaItemByTs(ts) || currentModalVideoMsg;
+      vDelBtn.classList.toggle("hidden", !canDeleteItem(vItem));
+    }
+  }
+
+  function toggleCurrentModalPhotoKeep() {
+    if (!currentModalPhotoTs) return;
+    toggleMediaKeep(currentModalPhotoTs);
+  }
+
+  function toggleCurrentModalVideoKeep() {
+    if (!currentModalVideoTs) return;
+    toggleMediaKeep(currentModalVideoTs);
+  }
+
   function getPhotoAlbumUrl() {
     return `${FIREBASE_DB_URL}/walkie_test/album_${encodeURIComponent(roomPass)}.json`;
   }
@@ -6284,11 +6571,15 @@
       const res = await fetchWithTimeout(getPhotoAlbumUrl(), { method: "GET" }, 6000);
       if (!res.ok) return;
       const raw = await readJsonAndTrackFirebase(res);
-      const now = Date.now();
       const arr = Array.isArray(raw)
-        ? raw.filter(x => x && x.ts && (now - x.ts <= PHOTO_TTL_MS))
+        ? raw.filter(x => x && x.ts && !isPhotoExpiredMsg({ hasPhoto: true, ts: x.ts }))
         : [];
-      roomState.photoAlbum = arr.sort((a, b) => (a.ts || 0) - (b.ts || 0)).slice(-MAX_PHOTO_MSGS);
+      const pinned = arr.filter(x => isMediaKept(x.ts));
+      const regLimit = Math.max(0, MAX_PHOTO_MSGS - pinned.length);
+      const regular = regLimit > 0
+        ? arr.filter(x => !isMediaKept(x.ts)).sort(compareMediaByRetentionAsc).slice(-regLimit)
+        : [];
+      roomState.photoAlbum = [...pinned, ...regular].sort((a, b) => (a.ts || 0) - (b.ts || 0));
       loadedAlbumTs = targetTs;
       const gModal = document.getElementById("mediaGalleryModal");
       if (gModal && !gModal.classList.contains("hidden")) renderMediaGallery();
@@ -6303,28 +6594,38 @@
       .sort((a, b) => (a.ts || 0) - (b.ts || 0));
 
     const dropped = [];
-    const valid = [];
+    const pinnedItems = [];
+    const validRegular = [];
     allSorted.forEach(item => {
-      if (now - item.ts > PHOTO_TTL_MS) dropped.push(item);
-      else valid.push(item);
+      if (isMediaKept(item.ts)) {
+        pinnedItems.push(item);
+      } else if (mediaKeepLoaded && (now - getMediaTtlBaseTs(item.ts) > PHOTO_TTL_MS)) {
+        dropped.push(item);
+      } else {
+        validRegular.push(item);
+      }
     });
 
-    // 최신 사진부터 500MB 한도(및 안전 상한)까지 유지하고, 초과하는 오래된 사진은 자동 삭제
+    // ⭐ 보관 사진은 최우선 영구 유지, 나머지 일반 사진은 남은 기한(보관 해제일 포함)이 긴 순으로 500MB 한도까지 유지
+    validRegular.sort(compareMediaByRetentionAsc);
     const photoAvg = getDynamicPhotoAvgBytes();
-    const keptRev = [];
-    let accBytes = 0;
-    for (let i = valid.length - 1; i >= 0; i--) {
-      const item = valid[i];
+    let accBytes = pinnedItems.reduce((sum, it) => sum + estimatePhotoBytes(it.ts, photoAvg), 0);
+    const keptRegRev = [];
+    for (let i = validRegular.length - 1; i >= 0; i--) {
+      const item = validRegular[i];
       const sz = estimatePhotoBytes(item.ts, photoAvg);
-      const withinLimit = (keptRev.length === 0) || ((accBytes + sz <= PHOTO_DB_MAX_BYTES) && (keptRev.length < MAX_PHOTO_MSGS));
+      const totalKeptCount = pinnedItems.length + keptRegRev.length;
+      const withinLimit = !mediaKeepLoaded
+        || (totalKeptCount === 0)
+        || ((accBytes + sz <= PHOTO_DB_MAX_BYTES) && (totalKeptCount < MAX_PHOTO_MSGS));
       if (withinLimit) {
-        keptRev.push(item);
+        keptRegRev.push(item);
         accBytes += sz;
       } else {
         dropped.push(item);
       }
     }
-    const kept = keptRev.reverse();
+    const kept = [...pinnedItems, ...keptRegRev.reverse()].sort((a, b) => (a.ts || 0) - (b.ts || 0));
 
     if (dropped.length > 0) {
       const droppedTsSet = new Set();
@@ -6332,7 +6633,9 @@
         droppedTsSet.add(item.ts);
         fetch(`${getPhotoBaseUrl()}/${item.ts}.json`, { method: "DELETE" }).catch(() => {});
         fetch(`${getMediaSizesBaseUrl()}/p/${item.ts}.json?print=silent`, { method: "DELETE" }).catch(() => {});
+        fetch(`${getMediaKeepBaseUrl()}/${item.ts}.json?print=silent`, { method: "DELETE" }).catch(() => {});
         if (roomState.mediaSizes && roomState.mediaSizes.p) delete roomState.mediaSizes.p[String(item.ts)];
+        if (roomState.mediaKeep) delete roomState.mediaKeep[String(item.ts)];
         delete photoCache[item.ts];
         delete photoTranslatedCache[`${item.ts}_ko`];
         delete photoTranslatedCache[`${item.ts}_vi`];
@@ -6417,11 +6720,15 @@
       const res = await fetchWithTimeout(getVideoAlbumUrl(), { method: "GET" }, 6000);
       if (!res.ok) return;
       const raw = await readJsonAndTrackFirebase(res);
-      const now = Date.now();
       const arr = Array.isArray(raw)
-        ? raw.filter(x => x && x.ts && (now - x.ts <= VIDEO_TTL_MS))
+        ? raw.filter(x => x && x.ts && !isVideoExpiredMsg({ hasVideo: true, ts: x.ts }))
         : [];
-      roomState.videoAlbum = arr.sort((a, b) => (a.ts || 0) - (b.ts || 0)).slice(-MAX_VIDEO_MSGS);
+      const pinned = arr.filter(x => isMediaKept(x.ts));
+      const regLimit = Math.max(0, MAX_VIDEO_MSGS - pinned.length);
+      const regular = regLimit > 0
+        ? arr.filter(x => !isMediaKept(x.ts)).sort(compareMediaByRetentionAsc).slice(-regLimit)
+        : [];
+      roomState.videoAlbum = [...pinned, ...regular].sort((a, b) => (a.ts || 0) - (b.ts || 0));
       loadedVideoAlbumTs = targetTs;
       if (roomState.videoAlbum.length === 0 && !didSeedVideoAlbum) {
         seedVideoAlbumFromServer();
@@ -6439,27 +6746,37 @@
       .sort((a, b) => (a.ts || 0) - (b.ts || 0));
 
     const dropped = [];
-    const valid = [];
+    const pinnedItems = [];
+    const validRegular = [];
     allSorted.forEach(item => {
-      if (now - item.ts > VIDEO_TTL_MS) dropped.push(item);
-      else valid.push(item);
+      if (isMediaKept(item.ts)) {
+        pinnedItems.push(item);
+      } else if (mediaKeepLoaded && (now - getMediaTtlBaseTs(item.ts) > VIDEO_TTL_MS)) {
+        dropped.push(item);
+      } else {
+        validRegular.push(item);
+      }
     });
 
-    // 최신 동영상부터 R2 9GB 한도(및 안전 상한)까지 유지하고, 초과하는 오래된 영상은 R2 원본까지 자동 삭제
-    const keptRev = [];
-    let accR2Bytes = 0;
-    for (let i = valid.length - 1; i >= 0; i--) {
-      const item = valid[i];
+    // ⭐ 보관 동영상은 최우선 영구 유지, 나머지 일반 동영상은 남은 기한(보관 해제일 포함)이 긴 순으로 R2 9GB 한도까지 유지
+    validRegular.sort(compareMediaByRetentionAsc);
+    let accR2Bytes = pinnedItems.reduce((sum, it) => sum + estimateR2VideoBytes(it), 0);
+    const keptRegRev = [];
+    for (let i = validRegular.length - 1; i >= 0; i--) {
+      const item = validRegular[i];
       const sz = estimateR2VideoBytes(item);
-      const withinLimit = (keptRev.length === 0) || ((accR2Bytes + sz <= VIDEO_R2_MAX_BYTES) && (keptRev.length < MAX_VIDEO_MSGS));
+      const totalKeptCount = pinnedItems.length + keptRegRev.length;
+      const withinLimit = !mediaKeepLoaded
+        || (totalKeptCount === 0)
+        || ((accR2Bytes + sz <= VIDEO_R2_MAX_BYTES) && (totalKeptCount < MAX_VIDEO_MSGS));
       if (withinLimit) {
-        keptRev.push(item);
+        keptRegRev.push(item);
         accR2Bytes += sz;
       } else {
         dropped.push(item);
       }
     }
-    const kept = keptRev.reverse();
+    const kept = [...pinnedItems, ...keptRegRev.reverse()].sort((a, b) => (a.ts || 0) - (b.ts || 0));
 
     if (dropped.length > 0) {
       const droppedTsSet = new Set();
@@ -6471,6 +6788,8 @@
           fetch(`${getVideoBaseUrl()}/${item.ts}.json`, { method: "DELETE" }).catch(() => {});
           fetch(`${getMediaSizesBaseUrl()}/v/${item.ts}.json?print=silent`, { method: "DELETE" }).catch(() => {});
         }
+        fetch(`${getMediaKeepBaseUrl()}/${item.ts}.json?print=silent`, { method: "DELETE" }).catch(() => {});
+        if (roomState.mediaKeep) delete roomState.mediaKeep[String(item.ts)];
         delete videoCache[item.ts];
         idbDelete("videos", item.ts);
         idbDelete("video_queue", item.ts);
@@ -6562,11 +6881,15 @@
       const keyObj = await res.json();
       if (!keyObj || typeof keyObj !== "object") return;
       const now = Date.now();
-      const validTsList = Object.keys(keyObj)
+      const validAllTs = Object.keys(keyObj)
         .map(k => Number(k))
-        .filter(ts => Number.isFinite(ts) && ts > 0 && (now - ts <= VIDEO_TTL_MS))
-        .sort((a, b) => a - b)
-        .slice(-MAX_VIDEO_MSGS);
+        .filter(ts => Number.isFinite(ts) && ts > 0 && (isMediaKept(ts) || (now - getMediaTtlBaseTs(ts) <= VIDEO_TTL_MS)));
+      const pinnedSeedTs = validAllTs.filter(ts => isMediaKept(ts));
+      const regSeedLimit = Math.max(0, MAX_VIDEO_MSGS - pinnedSeedTs.length);
+      const regSeedTs = regSeedLimit > 0
+        ? validAllTs.filter(ts => !isMediaKept(ts)).sort(compareMediaByRetentionAsc).slice(-regSeedLimit)
+        : [];
+      const validTsList = [...pinnedSeedTs, ...regSeedTs].sort((a, b) => a - b);
       if (validTsList.length === 0) return;
 
       const entries = [];
@@ -6644,6 +6967,10 @@
     loadedMsgSyncTs = -1;
     loadedAlbumTs = -1;
     loadedVideoAlbumTs = -1;
+    loadedMediaKeepTs = -1;
+    mediaKeepLoaded = false;
+    pendingMediaKeepCount = 0;
+    roomState.mediaKeep = {};
     didSeedVideoAlbum = false;
     didRunServerMediaCleanup = false;
     didPruneRoomUsageHistory = false;
@@ -7114,7 +7441,7 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
       const vSig = vSt ? `${vSt.state}_${vSt.progress}` : "";
       const maText = (m.mediaAnalysis && m.mediaAnalysis[myRole]) ? m.mediaAnalysis[myRole] : "";
       const reSig = Array.isArray(m.replyEmojis) ? m.replyEmojis.join("") : "";
-      return `${m.ts}:${m.type || ""}:${(m.hasAudio || m.audioData) ? 1 : 0}:${isAudioStillUploading(m) ? 0 : 1}:${m.audioDuration || audioDurationCache[m.ts] || 0}:${m.hasPhoto ? 1 : 0}:${m.hasVideo ? 1 : 0}:${m.videoReady ? 1 : 0}:${m.videoExpired ? 1 : 0}:${vSig}:${m.liked ? 1 : 0}:${m.untranslated ? 1 : 0}:${translatingIncomingSet.has(m.ts) ? 1 : 0}:${analyzingMediaSet.has(m.ts) ? 1 : 0}:${maText.length}:${reSig}:${(m.original || "").length}:${(m.translated || "").length}`;
+      return `${m.ts}:${m.type || ""}:${(m.hasAudio || m.audioData) ? 1 : 0}:${isAudioStillUploading(m) ? 0 : 1}:${m.audioDuration || audioDurationCache[m.ts] || 0}:${m.hasPhoto ? 1 : 0}:${m.hasVideo ? 1 : 0}:${m.videoReady ? 1 : 0}:${m.videoExpired ? 1 : 0}:${isMediaKept(m.ts) ? 1 : 0}:${getMediaTtlBaseTs(m.ts)}:${vSig}:${m.liked ? 1 : 0}:${m.untranslated ? 1 : 0}:${translatingIncomingSet.has(m.ts) ? 1 : 0}:${analyzingMediaSet.has(m.ts) ? 1 : 0}:${maText.length}:${reSig}:${(m.original || "").length}:${(m.translated || "").length}`;
     }).join("|");
   }
 
@@ -7157,6 +7484,7 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
     if (!item || !item.ts) return false;
     const isMedia = Boolean(item.hasPhoto || item.hasVideo || item.videoExpired);
     if (isMedia) {
+      if (isMediaKept(item.ts)) return false;
       return myRole === "ko" || item.lang === myRole;
     }
     return item.lang === myRole;
@@ -7164,7 +7492,12 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
 
   async function deleteMyMessage(msgTs, fallbackItem = null) {
     const target = findMediaItemByTs(msgTs) || fallbackItem;
-    if (!target || !canDeleteItem(target)) return false;
+    if (!target) return false;
+    if ((target.hasPhoto || target.hasVideo || target.videoExpired) && isMediaKept(target.ts)) {
+      alert(t().mediaKeepDeleteLocked);
+      return false;
+    }
+    if (!canDeleteItem(target)) return false;
 
     const confirmText = target.hasPhoto
       ? t().deletePhotoConfirm
@@ -7188,6 +7521,8 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
       idbDelete("photos", msgTs);
       fetch(`${getPhotoBaseUrl()}/${msgTs}.json`, { method: "DELETE" }).catch(() => {});
       fetch(`${getMediaSizesBaseUrl()}/p/${msgTs}.json?print=silent`, { method: "DELETE" }).catch(() => {});
+      fetch(`${getMediaKeepBaseUrl()}/${msgTs}.json?print=silent`, { method: "DELETE" }).catch(() => {});
+      if (roomState.mediaKeep) delete roomState.mediaKeep[String(msgTs)];
       removePhotoFromAlbum(msgTs);
     }
     if (target.hasVideo || target.videoExpired) {
@@ -7207,6 +7542,8 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
         fetch(`${getVideoBaseUrl()}/${msgTs}.json`, { method: "DELETE" }).catch(() => {});
         fetch(`${getMediaSizesBaseUrl()}/v/${msgTs}.json?print=silent`, { method: "DELETE" }).catch(() => {});
       }
+      fetch(`${getMediaKeepBaseUrl()}/${msgTs}.json?print=silent`, { method: "DELETE" }).catch(() => {});
+      if (roomState.mediaKeep) delete roomState.mediaKeep[String(msgTs)];
       removeVideoFromAlbum(msgTs);
     }
 
@@ -8178,6 +8515,8 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
         filtered = all.filter(m => m && m.hasPhoto);
       } else if (mediaGalleryTab === "video") {
         filtered = all.filter(m => m && m.hasVideo && !isVideoExpiredMsg(m) && m.videoReady);
+      } else if (mediaGalleryTab === "kept") {
+        filtered = all.filter(m => m && isMediaKept(m.ts));
       }
       return filtered.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0));
     }
@@ -8387,11 +8726,7 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
     resetPhotoTransform();
     stopPhotoProgress(true);
     updatePhotoTranslateBtnUI();
-    const pDelBtn = document.getElementById("photoDeleteBtn");
-    if (pDelBtn) {
-      const pItem = findMediaItemByTs(ts);
-      pDelBtn.classList.toggle("hidden", !canDeleteItem(pItem));
-    }
+    updatePhotoModalKeepAndDeleteUI();
     updateMediaModalCounter(ts, false);
     photoModal.classList.remove("hidden");
     ensureModalHistory();
@@ -10291,11 +10626,7 @@ Quy tắc:
     isVideoModalLandscape = false;
     videoModal.classList.remove("force-landscape");
     if (videoRotateBtn) videoRotateBtn.classList.remove("active");
-    const vDelBtn = document.getElementById("videoDeleteBtn");
-    if (vDelBtn) {
-      const vItem = findMediaItemByTs(msg.ts) || msg;
-      vDelBtn.classList.toggle("hidden", !canDeleteItem(vItem));
-    }
+    updateVideoModalKeepAndDeleteUI();
     updateMediaModalCounter(msg.ts, true);
 
     setVideoModalOverlay(t().videoLoading, false);
@@ -12267,11 +12598,12 @@ ${getHonorificRule(myRole)}
           durBadge.textContent = formatDuration(m.videoDuration || 0, false);
           overlay.appendChild(durBadge);
 
+          const isKeptVid = isMediaKept(m.ts);
           const ttlText = formatVideoRemaining(m.ts);
           if (ttlText) {
             const ttlBadge = document.createElement("div");
-            ttlBadge.className = "msg-video-ttl";
-            ttlBadge.textContent = `⏳ ${ttlText}`;
+            ttlBadge.className = "msg-video-ttl" + (isKeptVid ? " kept" : "");
+            ttlBadge.textContent = isKeptVid ? ttlText : `⏳ ${ttlText}`;
             overlay.appendChild(ttlBadge);
           }
 
@@ -12319,6 +12651,12 @@ ${getHonorificRule(myRole)}
 
         photoWrap.appendChild(placeholder);
         photoWrap.appendChild(img);
+        if (isMediaKept(m.ts)) {
+          const kBadge = document.createElement("div");
+          kBadge.className = "msg-keep-badge";
+          kBadge.textContent = "⭐";
+          photoWrap.appendChild(kBadge);
+        }
         div.appendChild(photoWrap);
         loadPhotoIntoImg(m.ts, img, placeholder, allowPhotoAutoScroll);
       } else {
@@ -13099,54 +13437,6 @@ ${getHonorificRule(myRole)}
     }, maxWaitMs);
   }
 
-  function updateCarVoiceBoostUI() {
-    const btn = document.getElementById("carBoostToggleBtn");
-    if (!btn) return;
-    const isOn = (myRole === "ko") && carVoiceBoostEnabled;
-    btn.textContent = isOn ? "ON" : "OFF";
-    btn.classList.toggle("active", isOn);
-  }
-
-  function refreshCarVoiceBoostTimer() {
-    if (carVoiceBoostTimer) {
-      clearTimeout(carVoiceBoostTimer);
-      carVoiceBoostTimer = null;
-    }
-    if (!carVoiceBoostEnabled) return;
-    carVoiceBoostLastActiveAt = Date.now();
-    carVoiceBoostTimer = setTimeout(() => {
-      setCarVoiceBoost(false);
-    }, CAR_BOOST_IDLE_MS);
-  }
-
-  function checkCarVoiceBoostExpiry() {
-    if (!carVoiceBoostEnabled) return false;
-    if (myRole !== "ko" || (carVoiceBoostLastActiveAt > 0 && (Date.now() - carVoiceBoostLastActiveAt >= CAR_BOOST_IDLE_MS))) {
-      setCarVoiceBoost(false);
-      return true;
-    }
-    return false;
-  }
-
-  function setCarVoiceBoost(enabled) {
-    carVoiceBoostEnabled = Boolean(enabled) && (myRole === "ko");
-    if (carVoiceBoostEnabled) {
-      refreshCarVoiceBoostTimer();
-    } else {
-      if (carVoiceBoostTimer) {
-        clearTimeout(carVoiceBoostTimer);
-        carVoiceBoostTimer = null;
-      }
-      carVoiceBoostLastActiveAt = 0;
-    }
-    updateCarVoiceBoostUI();
-  }
-
-  function toggleCarVoiceBoost() {
-    if (myRole !== "ko") return;
-    setCarVoiceBoost(!carVoiceBoostEnabled);
-  }
-
   function encodeMonoPcmToWavBlobUrl(samples, outRate) {
     const dataBytes = samples.length * 2;
     const wavBuf = new ArrayBuffer(44 + dataBytes);
@@ -13186,7 +13476,7 @@ ${getHonorificRule(myRole)}
     const entry = voiceProcessedCache.get(ts);
     voiceProcessedCache.delete(ts);
     if (!entry) return;
-    ["wavNormalUrl", "wavBoostUrl", "wavRawUrl"].forEach(k => {
+    ["wavNormalUrl", "wavRawUrl"].forEach(k => {
       const u = entry[k];
       if (!u || !u.startsWith("blob:")) return;
       if (u === currentAudioObjectUrl) {
@@ -14194,7 +14484,6 @@ ${getHonorificRule(myRole)}
       engine: engineUsed,
       envClass,
       wavNormalUrl: "",
-      wavBoostUrl: "",
       wavRawUrl: ""
     };
 
@@ -14204,108 +14493,50 @@ ${getHonorificRule(myRole)}
     return entry;
   }
 
-  // 5단계: 캐시된 1~4단계 결과에 일반(-16 dBFS) 또는 차량 부스트(-7.5 dBFS) 출력 프로필만 5ms 이내 적용
-  function renderVoiceProfilePcm(baseEntry, useCarBoost = false) {
+  // 5단계: 캐시된 1~4단계 결과에 자연 음색 유지 + 2.0:1 부드러운 컴프레서 + 일정 대화 크기(-16 dBFS) + 5ms 룩어헤드 리미터 적용
+  function renderVoiceProfilePcm(baseEntry) {
     if (!baseEntry || !baseEntry.base24k || !baseEntry.base24k.length) return null;
     const src = baseEntry.base24k;
     const sr = baseEntry.sampleRate || 24000;
     const out = new Float32Array(src.length);
 
-    if (useCarBoost) {
-      // 차량 부스트 프로필: 2.6kHz(+3.4dB) 명료도 EQ + 3.8:1 보컬 컴프레서 + -7.5 dBFS(0.422)
-      const eqA = Math.pow(10, 3.4 / 40);
-      const w0 = (2 * Math.PI * 2600) / sr;
-      const cosW0 = Math.cos(w0);
-      const eqAlpha = Math.sin(w0) / (2 * 0.9);
-      const a0 = 1 + eqAlpha / eqA;
-      const b0 = (1 + eqAlpha * eqA) / a0;
-      const b1 = (-2 * cosW0) / a0;
-      const b2 = (1 - eqAlpha * eqA) / a0;
-      const a1 = (-2 * cosW0) / a0;
-      const a2 = (1 - eqAlpha / eqA) / a0;
+    const TARGET_NORMAL_RMS = 0.158;
+    const hasSpeech = baseEntry.hasClearSpeech !== false;
+    const maxGainCap = hasSpeech ? 18.0 : 4.0;
+    const preGain = Math.min(maxGainCap, Math.max(0.35, TARGET_NORMAL_RMS / Math.max(baseEntry.speechRms || 0.01, 0.004)));
 
-      let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
-      for (let i = 0; i < src.length; i++) {
-        const x = src[i];
-        const y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
-        x2 = x1; x1 = x;
-        y2 = y1; y1 = y;
-        out[i] = y;
+    const attCoef = Math.exp(-1 / (sr * 0.010));
+    const relCoef = Math.exp(-1 / (sr * 0.110));
+    const compTh = 0.24;
+    const invRatio = 1 / 2.0;
+    let envVal = 0;
+    for (let i = 0; i < src.length; i++) {
+      const v = src[i] * preGain;
+      const av = Math.abs(v);
+      envVal = av > envVal
+        ? (attCoef * envVal + (1 - attCoef) * av)
+        : (relCoef * envVal + (1 - relCoef) * av);
+      if (envVal > compTh) {
+        out[i] = v * ((compTh * Math.pow(envVal / compTh, invRatio)) / envVal);
+      } else {
+        out[i] = v;
       }
-
-      const hasSpeech = baseEntry.hasClearSpeech !== false;
-      const maxPreCap = hasSpeech ? 24.0 : 4.0;
-      const preGain = Math.min(maxPreCap, Math.max(0.5, 0.28 / Math.max(baseEntry.speechRms || 0.01, 0.004)));
-
-      const attCoef = Math.exp(-1 / (sr * 0.008));
-      const relCoef = Math.exp(-1 / (sr * 0.095));
-      const compTh = 0.20;
-      const invRatio = 1 / 3.4;
-      let envVal = 0;
-      for (let i = 0; i < out.length; i++) {
-        const v = out[i] * preGain;
-        const av = Math.abs(v);
-        envVal = av > envVal
-          ? (attCoef * envVal + (1 - attCoef) * av)
-          : (relCoef * envVal + (1 - relCoef) * av);
-        if (envVal > compTh) {
-          out[i] = v * ((compTh * Math.pow(envVal / compTh, invRatio)) / envVal);
-        } else {
-          out[i] = v;
-        }
-      }
-
-      const postFrameSize = Math.max(120, Math.round(sr * 0.01)); // 10ms = 240@24kHz (speechMask와 1:1 정렬)
-      const postStats = measureSpeechRmsWithImpulseTrim(out, postFrameSize, baseEntry.speechMask || null);
-      const TARGET_BOOST_RMS = 0.398; // -8.0 dBFS (고출력 유지 + 클리핑 여유 확보)
-      const makeupGain = Math.min(3.0, Math.max(0.85, TARGET_BOOST_RMS / Math.max(postStats.rms, 0.01)));
-      const limited = applyCleanLookaheadLimiter(out, sr, makeupGain, 0.95, 5.0, 50.0);
-      return {
-        samples: limited,
-        sampleRate: sr,
-        duration: limited.length / sr,
-        mode: baseEntry.mode || "denoise"
-      };
-    } else {
-      // 일반 청취 프로필: 자연 음색 유지 + 2.0:1 부드러운 컴프레서 + 일정 대화 크기 -16 dBFS(0.158) + 5ms 룩어헤드 리미터
-      const TARGET_NORMAL_RMS = 0.158;
-      const hasSpeech = baseEntry.hasClearSpeech !== false;
-      const maxGainCap = hasSpeech ? 18.0 : 4.0;
-      const preGain = Math.min(maxGainCap, Math.max(0.35, TARGET_NORMAL_RMS / Math.max(baseEntry.speechRms || 0.01, 0.004)));
-
-      const attCoef = Math.exp(-1 / (sr * 0.010));
-      const relCoef = Math.exp(-1 / (sr * 0.110));
-      const compTh = 0.24;
-      const invRatio = 1 / 2.0;
-      let envVal = 0;
-      for (let i = 0; i < src.length; i++) {
-        const v = src[i] * preGain;
-        const av = Math.abs(v);
-        envVal = av > envVal
-          ? (attCoef * envVal + (1 - attCoef) * av)
-          : (relCoef * envVal + (1 - relCoef) * av);
-        if (envVal > compTh) {
-          out[i] = v * ((compTh * Math.pow(envVal / compTh, invRatio)) / envVal);
-        } else {
-          out[i] = v;
-        }
-      }
-
-      const postFrameSize = Math.max(120, Math.round(sr * 0.01)); // 10ms = 240@24kHz (speechMask와 1:1 정렬)
-      const postStats = measureSpeechRmsWithImpulseTrim(out, postFrameSize, baseEntry.speechMask || null);
-      const makeupGain = Math.min(2.2, Math.max(0.75, TARGET_NORMAL_RMS / Math.max(postStats.rms, 0.008)));
-      const limited = applyCleanLookaheadLimiter(out, sr, makeupGain, 0.92, 5.0, 55.0);
-      return {
-        samples: limited,
-        sampleRate: sr,
-        duration: limited.length / sr,
-        mode: baseEntry.mode || "denoise"
-      };
     }
+
+    const postFrameSize = Math.max(120, Math.round(sr * 0.01)); // 10ms = 240@24kHz (speechMask와 1:1 정렬)
+    const postStats = measureSpeechRmsWithImpulseTrim(out, postFrameSize, baseEntry.speechMask || null);
+    const makeupGain = Math.min(2.2, Math.max(0.75, TARGET_NORMAL_RMS / Math.max(postStats.rms, 0.008)));
+    const limited = applyCleanLookaheadLimiter(out, sr, makeupGain, 0.92, 5.0, 55.0);
+    return {
+      samples: limited,
+      sampleRate: sr,
+      duration: limited.length / sr,
+      mode: baseEntry.mode || "denoise"
+    };
   }
 
   // iOS Safari 0ms 동기 재생을 위한 캐시 조회 (동기적으로 즉시 재생 가능한 WAV Blob URL 반환)
-  function getReadyCachedWavSync(ts, useCarBoost, forceOriginal) {
+  function getReadyCachedWavSync(ts, forceOriginal) {
     if (!ts) return null;
     if (forceOriginal) {
       const entry = voiceProcessedCache.get(ts);
@@ -14326,13 +14557,12 @@ ${getHonorificRule(myRole)}
 
     const entry = voiceProcessedCache.get(ts);
     if (!entry || !entry.base24k) return null;
-    const key = useCarBoost ? "wavBoostUrl" : "wavNormalUrl";
-    if (!entry[key]) {
-      const rendered = renderVoiceProfilePcm(entry, useCarBoost);
+    if (!entry.wavNormalUrl) {
+      const rendered = renderVoiceProfilePcm(entry);
       if (!rendered || !rendered.samples) return null;
-      entry[key] = encodeMonoPcmToWavBlobUrl(rendered.samples, rendered.sampleRate);
+      entry.wavNormalUrl = encodeMonoPcmToWavBlobUrl(rendered.samples, rendered.sampleRate);
     }
-    return { url: entry[key], mode: entry.mode || "denoise", duration: entry.duration || 0, ownedByCache: true };
+    return { url: entry.wavNormalUrl, mode: entry.mode || "denoise", duration: entry.duration || 0, ownedByCache: true };
   }
 
   // 수신 직후 최신 상대방 음성메세지 백그라운드 선처리 (0ms 재생 + iOS 자동재생 차단 예방)
@@ -14366,12 +14596,10 @@ ${getHonorificRule(myRole)}
         const baseEntry = await prepareProcessedVoiceBase(targetMsg, payload.data, null);
         if (baseEntry && isIOSDevice()) {
           // iOS는 재생 버튼 터치 시 동기 0ms 재생이 되도록 24kHz WAV까지 미리 캐시
-          const useBoost = (myRole === "ko") && carVoiceBoostEnabled;
-          const key = useBoost ? "wavBoostUrl" : "wavNormalUrl";
-          if (!baseEntry[key]) {
-            const rendered = renderVoiceProfilePcm(baseEntry, useBoost);
+          if (!baseEntry.wavNormalUrl) {
+            const rendered = renderVoiceProfilePcm(baseEntry);
             if (rendered && rendered.samples) {
-              baseEntry[key] = encodeMonoPcmToWavBlobUrl(rendered.samples, rendered.sampleRate);
+              baseEntry.wavNormalUrl = encodeMonoPcmToWavBlobUrl(rendered.samples, rendered.sampleRate);
             }
           }
         }
@@ -14538,12 +14766,8 @@ ${getHonorificRule(myRole)}
     }
     stopCurrentAudio();
 
-    checkCarVoiceBoostExpiry();
-    const useCarBoost = !forceOriginal && (myRole === "ko") && carVoiceBoostEnabled;
-    if (useCarBoost) refreshCarVoiceBoostTimer();
-
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    // 안드로이드 등 비-iOS에서는 길이·부스트·원본 여부에 관계없이 모든 음성메세지를 AudioContext + 덕킹 펄스로 일괄 재생
+    // 안드로이드 등 비-iOS에서는 길이·원본 여부에 관계없이 모든 음성메세지를 AudioContext + 덕킹 펄스로 일괄 재생
     const tryWebAudioDirect = !isIOSDevice() && Boolean(AudioCtx);
 
     const playToken = ++currentPlayToken;
@@ -14576,7 +14800,7 @@ ${getHonorificRule(myRole)}
       audio.volume = 1.0;
       currentAudioEl = audio;
 
-      const readyWav = getReadyCachedWavSync(targetTs, useCarBoost, forceOriginal);
+      const readyWav = getReadyCachedWavSync(targetTs, forceOriginal);
       if (readyWav && readyWav.url) {
         currentPlayingMode = readyWav.mode;
         currentAudioObjectUrl = readyWav.url;
@@ -14692,7 +14916,7 @@ ${getHonorificRule(myRole)}
         try {
           cachedBaseEntry = await prepareProcessedVoiceBase(msg, cached.data, playCtx);
           if (cachedBaseEntry && cachedBaseEntry.base24k && cachedBaseEntry.base24k.length > 0) {
-            voicePcm = renderVoiceProfilePcm(cachedBaseEntry, useCarBoost);
+            voicePcm = renderVoiceProfilePcm(cachedBaseEntry);
             resolvedMode = (voicePcm && voicePcm.mode) ? voicePcm.mode : (cachedBaseEntry.mode || "denoise");
           } else {
             resolvedMode = "raw";
@@ -14795,14 +15019,13 @@ ${getHonorificRule(myRole)}
       let mediaUrl = null;
       let ownedByCache = false;
       if (!forceOriginal && voicePcm && voicePcm.samples && voicePcm.samples.length > 0) {
-        const key = useCarBoost ? "wavBoostUrl" : "wavNormalUrl";
-        if (cachedBaseEntry && cachedBaseEntry[key]) {
-          mediaUrl = cachedBaseEntry[key];
+        if (cachedBaseEntry && cachedBaseEntry.wavNormalUrl) {
+          mediaUrl = cachedBaseEntry.wavNormalUrl;
           ownedByCache = true;
         } else {
           mediaUrl = encodeMonoPcmToWavBlobUrl(voicePcm.samples, voicePcm.sampleRate);
           if (cachedBaseEntry) {
-            cachedBaseEntry[key] = mediaUrl;
+            cachedBaseEntry.wavNormalUrl = mediaUrl;
             ownedByCache = true;
           }
         }
@@ -15210,6 +15433,10 @@ ${getHonorificRule(myRole)}
           roomState.monthlyTraffic = data.monthlyTraffic || {};
           roomState.dailyApiCalls = data.dailyApiCalls || {};
           reconcileLocalUsageFromRoom();
+          const serverMediaKeepTs = Number(data.lastMediaKeepTs || 0);
+          if (pendingMediaKeepCount === 0 && (loadedMediaKeepTs === -1 || serverMediaKeepTs !== loadedMediaKeepTs)) {
+            await fetchMediaKeepFromDb(serverMediaKeepTs);
+          }
           const serverAlbumTs = Number(data.lastAlbumTs || 0);
           if (loadedAlbumTs === -1 || serverAlbumTs !== loadedAlbumTs) {
             fetchPhotoAlbumFromDb(serverAlbumTs);
@@ -15328,7 +15555,6 @@ ${getHonorificRule(myRole)}
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
       clearAllAppNotifications();
-      checkCarVoiceBoostExpiry();
       if (callState === "active" || callState === "test" || callState === "outgoing") {
         requestWakeLock();
       }
@@ -17504,6 +17730,11 @@ ${getHonorificRule(myRole)}
     const r2Bytes = r2Videos.reduce((acc, m) => acc + Number(m.videoSize || 0), 0);
     const r2Pct = ((r2Bytes / VIDEO_R2_MAX_BYTES) * 100).toFixed(1);
 
+    const keptPhotos = activePhotos.filter(m => isMediaKept(m.ts));
+    const keptVideos = mergedAll.filter(m => m && m.hasVideo && !isVideoExpiredMsg(m) && isMediaKept(m.ts));
+    const keptBytes = keptPhotos.reduce((acc, m) => acc + estimatePhotoBytes(m.ts, photoAvg), 0)
+      + keptVideos.reduce((acc, m) => acc + estimateR2VideoBytes(m), 0);
+
     const pInfo = roomState.clientInfo?.[getOtherRole()];
     const partnerDevStr = pInfo ? `v${pInfo.v || "?"} · ${pInfo.dev || ""}` : "정보 없음";
 
@@ -17513,13 +17744,14 @@ ${getHonorificRule(myRole)}
       <div class="app-info-row"><span>${dbLabel}</span><strong>약 ${formatBytesHuman(dbInfo.totalBytes)} (${dbPct}%)</strong></div>
       <div class="app-info-row"><span>사진 보관 (180일/500MB)</span><strong>${activePhotos.length}장 · 약 ${formatBytesHuman(photoBytes)} (${photoPct}%)</strong></div>
       <div class="app-info-row"><span>R2 동영상 (180일/9GB)</span><strong>${r2Videos.length}개 · ${formatBytesHuman(r2Bytes)} (${r2Pct}%)</strong></div>
+      <div class="app-info-row"><span>⭐ 영구 보관함</span><strong>사진 ${keptPhotos.length}장 · 영상 ${keptVideos.length}개 (${formatBytesHuman(keptBytes)})</strong></div>
       <div class="app-info-row"><span>이번 달 트래픽 (양쪽/10GB)</span><strong>약 ${formatBytesHuman(combinedTrafficBytes)} (${monthPct}%)</strong></div>
       <div class="app-info-row"><span>오늘 Gemini (양쪽 합산)</span><strong>${apiCalls.gemTotal}회 (나 ${apiCalls.gemMe} · 상대 ${apiCalls.gemOther})</strong></div>
       <div class="app-info-row"><span>오늘 Groq (양쪽 합산)</span><strong>${apiCalls.groqTotal}회 (나 ${apiCalls.groqMe} · 상대 ${apiCalls.groqOther})</strong></div>
       <div class="app-info-row"><span>음성메세지 엔진</span><strong>Whisper + 3.8(low) 확신도 자동 분기</strong></div>
       <div class="app-info-row"><span>음성 재생 평준화</span><strong>${rnnoiseEngineStatus === "rnnoise_wasm" ? "RNNoise WASM (AI)" : (rnnoiseEngineStatus === "spectral_builtin" ? "내장 스펙트럼 (오프라인)" : "RNNoise WASM 준비 중")}</strong></div>
       <div class="app-info-row"><span>자동 고유명사 단어장</span><strong>${(customGlossary || []).length}개 등록됨</strong></div>
-      <div class="usage-sub-note">※ 사진(500MB)·R2 동영상(9GB)은 최대 180일(6개월) 보관되며, 용량 초과 시 오래된 항목부터 자동 정리됩니다. R2 재생 트래픽은 무제한 무료입니다.</div>
+      <div class="usage-sub-note">※ 일반 사진(500MB)·R2 동영상(9GB)은 180일 보관되며 용량 초과 시 남은 기한이 짧은 항목부터 정리됩니다. ⭐ 보관 항목은 자동·수동 삭제에서 제외되며, 보관 해제 시 해제일부터 180일 연장됩니다.</div>
     `;
 
     const errBoxEl = document.getElementById("koErrorLogBox");
@@ -17958,11 +18190,13 @@ ${getHonorificRule(myRole)}
     const allMedia = getAllMergedMediaItems();
     const allPhotos = allMedia.filter(m => m && m.hasPhoto && !isPhotoExpiredMsg(m));
     const allVideos = allMedia.filter(m => m && m.hasVideo && !isVideoExpiredMsg(m) && m.videoReady);
+    const allKept = allMedia.filter(m => m && isMediaKept(m.ts));
     const warnMap = computeMediaWarnMap(allPhotos, allVideos);
 
     const tabAllBtn = document.getElementById("galTabAll");
     const tabPhotoBtn = document.getElementById("galTabPhoto");
     const tabVideoBtn = document.getElementById("galTabVideo");
+    const tabKeptBtn = document.getElementById("galTabKept");
     if (tabAllBtn) {
       tabAllBtn.textContent = `${text.galleryTabAll} (${allMedia.length})`;
       tabAllBtn.classList.toggle("active", mediaGalleryTab === "all");
@@ -17975,8 +18209,14 @@ ${getHonorificRule(myRole)}
       tabVideoBtn.textContent = `${text.galleryTabVideo} (${allVideos.length})`;
       tabVideoBtn.classList.toggle("active", mediaGalleryTab === "video");
     }
+    if (tabKeptBtn) {
+      tabKeptBtn.textContent = `${text.galleryTabKept} (${allKept.length})`;
+      tabKeptBtn.classList.toggle("active", mediaGalleryTab === "kept");
+    }
 
-    const list = mediaGalleryTab === "photo" ? allPhotos : (mediaGalleryTab === "video" ? allVideos : allMedia);
+    const list = mediaGalleryTab === "photo"
+      ? allPhotos
+      : (mediaGalleryTab === "video" ? allVideos : (mediaGalleryTab === "kept" ? allKept : allMedia));
     const warnedInListCount = list.filter(m => m && warnMap.has(m.ts)).length;
     const warnBannerEl = document.getElementById("galleryWarnBanner");
     if (warnBannerEl) {
@@ -17993,7 +18233,7 @@ ${getHonorificRule(myRole)}
     if (list.length === 0) {
       const empty = document.createElement("div");
       empty.className = "gallery-empty";
-      empty.textContent = text.galleryEmpty;
+      empty.textContent = mediaGalleryTab === "kept" ? text.galleryKeptEmpty : text.galleryEmpty;
       gridEl.appendChild(empty);
       return;
     }
@@ -18018,9 +18258,10 @@ ${getHonorificRule(myRole)}
         gridEl.appendChild(currentDateGrid);
       }
 
-      const warnInfo = warnMap.get(m.ts);
+      const isKeptItem = isMediaKept(m.ts);
+      const warnInfo = isKeptItem ? null : warnMap.get(m.ts);
       const cell = document.createElement("div");
-      cell.className = "gallery-item" + (warnInfo ? " warn-delete" : "");
+      cell.className = "gallery-item" + (isKeptItem ? " is-kept" : (warnInfo ? " warn-delete" : ""));
 
       const inner = document.createElement("div");
       inner.className = "gallery-square-inner";
@@ -18059,7 +18300,12 @@ ${getHonorificRule(myRole)}
         cell.onclick = () => openVideoModal(m);
       }
 
-      if (warnInfo) {
+      if (isKeptItem) {
+        const kBadge = document.createElement("div");
+        kBadge.className = "gallery-keep-badge";
+        kBadge.textContent = "⭐";
+        inner.appendChild(kBadge);
+      } else if (warnInfo) {
         const wBadge = document.createElement("div");
         wBadge.className = "gallery-warn-badge";
         wBadge.textContent = warnInfo.label;
@@ -18098,13 +18344,28 @@ ${getHonorificRule(myRole)}
           return null;
         }
       };
-      const [msgKeys, audioKeys, photoKeys, videoKeys, sizesObj] = await Promise.all([
+      const fetchKeepSnapshot = async () => {
+        try {
+          const r = await fetchWithTimeout(`${getMediaKeepBaseUrl()}.json`, { method: "GET" }, 5000);
+          if (!r.ok) return { ok: false, map: null };
+          const obj = await readJsonAndTrackFirebase(r);
+          return { ok: true, map: (obj && typeof obj === "object") ? obj : {} };
+        } catch {
+          return { ok: false, map: null };
+        }
+      };
+      const [msgKeys, audioKeys, photoKeys, videoKeys, sizesObj, keepSnap] = await Promise.all([
         fetchKeys(getMsgsV2BaseUrl()),
         fetchKeys(getAudioBaseUrl()),
         fetchKeys(getPhotoBaseUrl()),
         fetchKeys(getVideoBaseUrl()),
-        fetchSizes()
+        fetchSizes(),
+        fetchKeepSnapshot()
       ]);
+      if (keepSnap && keepSnap.ok && pendingMediaKeepCount === 0) {
+        roomState.mediaKeep = keepSnap.map;
+        mediaKeepLoaded = true;
+      }
       if (sizesObj) {
         roomState.mediaSizes = {
           a: (sizesObj.a && typeof sizesObj.a === "object") ? sizesObj.a : {},
@@ -18116,28 +18377,33 @@ ${getHonorificRule(myRole)}
       let cleanAudioKeys = Array.isArray(audioKeys) ? audioKeys.slice() : null;
       let cleanVideoKeys = Array.isArray(videoKeys) ? videoKeys.slice() : null;
 
-      // 방 입장 시 1회: 180일 만료 사진·동영상 & 2,000개 초과 음성 & 고아 용량 기록 백그라운드 일괄 정리
+      // 방 입장 시 1회: 보관 맵(keep_) 로드 확인 후, ⭐ 보관 항목을 제외한 180일 만료 사진·동영상 & 2,000개 초과 음성 & 고아 용량 기록 일괄 정리
       let cleanPhotoKeys = Array.isArray(photoKeys) ? photoKeys.slice() : null;
-      if (!didRunServerMediaCleanup && roomPass) {
+      if (!didRunServerMediaCleanup && roomPass && keepSnap && keepSnap.ok) {
         didRunServerMediaCleanup = true;
         const delPhotos = {};
         const delVideos = {};
         const delAudios = {};
         const delSizePatch = {};
+        const delKeepPatch = {};
         let hasDelPhotos = false;
         let hasDelVideos = false;
         let hasDelAudios = false;
         let hasDelSizes = false;
+        let hasDelKeep = false;
 
         if (Array.isArray(cleanPhotoKeys)) {
           const keptPhotos = [];
           cleanPhotoKeys.forEach(k => {
             const ts = Number(k);
-            if (Number.isFinite(ts) && ts > 0 && (now - ts > PHOTO_TTL_MS)) {
+            if (Number.isFinite(ts) && ts > 0 && !isMediaKept(ts) && (now - getMediaTtlBaseTs(ts) > PHOTO_TTL_MS)) {
               delPhotos[k] = null;
               delSizePatch[`p/${k}`] = null;
+              delKeepPatch[k] = null;
               hasDelPhotos = true;
               hasDelSizes = true;
+              hasDelKeep = true;
+              if (roomState.mediaKeep) delete roomState.mediaKeep[k];
               delete photoCache[ts];
               idbDelete("photos", ts);
             } else {
@@ -18151,11 +18417,14 @@ ${getHonorificRule(myRole)}
           const keptVideos = [];
           cleanVideoKeys.forEach(k => {
             const ts = Number(k);
-            if (Number.isFinite(ts) && ts > 0 && (now - ts > VIDEO_TTL_MS)) {
+            if (Number.isFinite(ts) && ts > 0 && !isMediaKept(ts) && (now - getMediaTtlBaseTs(ts) > VIDEO_TTL_MS)) {
               delVideos[k] = null;
               delSizePatch[`v/${k}`] = null;
+              delKeepPatch[k] = null;
               hasDelVideos = true;
               hasDelSizes = true;
+              hasDelKeep = true;
+              if (roomState.mediaKeep) delete roomState.mediaKeep[k];
               delete videoCache[ts];
               idbDelete("videos", ts);
             } else {
@@ -18163,6 +18432,14 @@ ${getHonorificRule(myRole)}
             }
           });
           cleanVideoKeys = keptVideos;
+        }
+
+        if (hasDelKeep) {
+          fetch(`${getMediaKeepBaseUrl()}.json?print=silent`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(delKeepPatch)
+          }).catch(() => {});
         }
 
         if (Array.isArray(cleanAudioKeys) && cleanAudioKeys.length > MAX_AUDIO_MSGS) {
@@ -18236,7 +18513,7 @@ ${getHonorificRule(myRole)}
       }
 
       const validVideoCnt = Array.isArray(cleanVideoKeys)
-        ? cleanVideoKeys.filter(k => { const ts = Number(k); return Number.isFinite(ts) && ts > 0 && (now - ts <= VIDEO_TTL_MS); }).length
+        ? cleanVideoKeys.filter(k => { const ts = Number(k); return Number.isFinite(ts) && ts > 0 && (isMediaKept(ts) || (now - getMediaTtlBaseTs(ts) <= VIDEO_TTL_MS)); }).length
         : null;
       serverCountsCache = {
         msgs: Array.isArray(msgKeys) ? msgKeys.length : null,
@@ -19105,15 +19382,25 @@ ${lines.join("\n")}`;
     const combined = Array.from(dedupMap.values()).sort((a, b) => (a.ts || 0) - (b.ts || 0));
     const maxAllowedMsgs = getDynamicMaxStoredMsgs();
     const nowForTrim = Date.now();
-    const activeVideos = combined.filter(m => m.hasVideo && !m.videoExpired && m.ts && (nowForTrim - m.ts <= VIDEO_TTL_MS));
-    const protectedVideoTs = new Set(activeVideos.slice(-MAX_VIDEO_MSGS).map(m => m.ts));
-    const nonProtected = combined.filter(m => !protectedVideoTs.has(m.ts));
+    const activeVideos = combined.filter(m => m.hasVideo && !m.videoExpired && m.ts && (isMediaKept(m.ts) || !mediaKeepLoaded || (nowForTrim - getMediaTtlBaseTs(m.ts) <= VIDEO_TTL_MS)));
+    const pinnedActiveVideos = activeVideos.filter(m => isMediaKept(m.ts));
+    const regActiveVidLimit = Math.max(0, MAX_VIDEO_MSGS - pinnedActiveVideos.length);
+    const regActiveVideos = regActiveVidLimit > 0
+      ? activeVideos.filter(m => !isMediaKept(m.ts)).sort(compareMediaByRetentionAsc).slice(-regActiveVidLimit)
+      : [];
+    const protectedMediaTs = new Set([...pinnedActiveVideos, ...regActiveVideos].map(m => m.ts));
+    combined.forEach(m => {
+      if (m && m.ts && (m.hasPhoto || (m.hasVideo && !m.videoExpired)) && isMediaKept(m.ts)) {
+        protectedMediaTs.add(m.ts);
+      }
+    });
+    const nonProtected = combined.filter(m => !protectedMediaTs.has(m.ts));
     const keptNonProtectedTs = new Set(nonProtected.slice(-maxAllowedMsgs).map(m => m.ts));
 
     const updated = [];
     const dropped = [];
     combined.forEach(m => {
-      if (protectedVideoTs.has(m.ts) || keptNonProtectedTs.has(m.ts)) {
+      if (protectedMediaTs.has(m.ts) || keptNonProtectedTs.has(m.ts)) {
         updated.push(m);
       } else {
         dropped.push(m);
@@ -19126,30 +19413,68 @@ ${lines.join("\n")}`;
         delete audioCache[m.ts];
         idbDelete("audios", m.ts);
       }
-      if (m.hasPhoto) {
-        const inAlbum = (roomState.photoAlbum || []).some(p => p && p.ts === m.ts);
+      if (m.hasPhoto && !isMediaKept(m.ts)) {
+        const inAlbum = (loadedAlbumTs === -1) || (roomState.photoAlbum || []).some(p => p && p.ts === m.ts);
         if (!inAlbum) {
           fetch(`${getPhotoBaseUrl()}/${m.ts}.json`, { method: "DELETE" }).catch(() => {});
+          fetch(`${getMediaKeepBaseUrl()}/${m.ts}.json?print=silent`, { method: "DELETE" }).catch(() => {});
+          if (roomState.mediaKeep) delete roomState.mediaKeep[String(m.ts)];
           delete photoCache[m.ts];
           idbDelete("photos", m.ts);
         }
       }
-      if (m.hasVideo) {
-        if (m.videoStorage === "r2" && m.videoKey) {
-          deleteR2VideoObject(m.videoKey);
-        } else {
-          fetch(`${getVideoBaseUrl()}/${m.ts}.json`, { method: "DELETE" }).catch(() => {});
+      if (m.hasVideo && !isMediaKept(m.ts)) {
+        const inVideoAlbum = (loadedVideoAlbumTs === -1) || (roomState.videoAlbum || []).some(v => v && v.ts === m.ts);
+        if (!inVideoAlbum) {
+          if (m.videoStorage === "r2" && m.videoKey) {
+            deleteR2VideoObject(m.videoKey);
+          } else {
+            fetch(`${getVideoBaseUrl()}/${m.ts}.json`, { method: "DELETE" }).catch(() => {});
+          }
+          fetch(`${getMediaKeepBaseUrl()}/${m.ts}.json?print=silent`, { method: "DELETE" }).catch(() => {});
+          if (roomState.mediaKeep) delete roomState.mediaKeep[String(m.ts)];
+          delete videoCache[m.ts];
+          idbDelete("videos", m.ts);
+          idbDelete("video_queue", m.ts);
         }
-        delete videoCache[m.ts];
-        idbDelete("videos", m.ts);
-        idbDelete("video_queue", m.ts);
       }
     });
 
-    let audioCount = 0;
-    let photoCount = 0;
-    let videoCount = 0;
+    // 개수 상한 초과 정리도 원본 전송일이 아닌 남은 기한(보관 해제일 포함) 기준으로 판정
     const nowTs = Date.now();
+    const excessPhotoTsSet = new Set();
+    const excessVideoTsSet = new Set();
+    if (mediaKeepLoaded) {
+      let keptPhotoCnt = 0;
+      const regNonExpiredPhotos = [];
+      let keptVideoCnt = 0;
+      const regNonExpiredVideos = [];
+      updated.forEach(m => {
+        if (!m || !m.ts) return;
+        if (m.hasPhoto) {
+          if (isMediaKept(m.ts)) keptPhotoCnt++;
+          else if (nowTs - getMediaTtlBaseTs(m.ts) <= PHOTO_TTL_MS) regNonExpiredPhotos.push(m);
+        }
+        if (m.hasVideo) {
+          if (isMediaKept(m.ts)) keptVideoCnt++;
+          else if (nowTs - getMediaTtlBaseTs(m.ts) <= VIDEO_TTL_MS) regNonExpiredVideos.push(m);
+        }
+      });
+      const maxRegPhotos = Math.max(0, MAX_PHOTO_MSGS - keptPhotoCnt);
+      if (regNonExpiredPhotos.length > maxRegPhotos) {
+        regNonExpiredPhotos.sort(compareMediaByRetentionAsc);
+        const dropCnt = regNonExpiredPhotos.length - maxRegPhotos;
+        for (let k = 0; k < dropCnt; k++) excessPhotoTsSet.add(regNonExpiredPhotos[k].ts);
+      }
+      const maxRegVideos = Math.max(0, MAX_VIDEO_MSGS - keptVideoCnt);
+      if (regNonExpiredVideos.length > maxRegVideos) {
+        regNonExpiredVideos.sort(compareMediaByRetentionAsc);
+        const dropCnt = regNonExpiredVideos.length - maxRegVideos;
+        for (let k = 0; k < dropCnt; k++) excessVideoTsSet.add(regNonExpiredVideos[k].ts);
+      }
+    }
+
+    let audioCount = 0;
     for (let i = updated.length - 1; i >= 0; i--) {
       if (updated[i].hasAudio) {
         audioCount++;
@@ -19163,37 +19488,43 @@ ${lines.join("\n")}`;
       }
       if (updated[i].hasPhoto) {
         const ts = updated[i].ts;
-        const isExpiredPhoto = ts && (nowTs - ts > PHOTO_TTL_MS);
-        photoCount++;
-        if (isExpiredPhoto || photoCount > MAX_PHOTO_MSGS) {
-          fetch(`${getPhotoBaseUrl()}/${ts}.json`, { method: "DELETE" }).catch(() => {});
-          fetch(`${getMediaSizesBaseUrl()}/p/${ts}.json?print=silent`, { method: "DELETE" }).catch(() => {});
-          delete photoCache[ts];
-          idbDelete("photos", ts);
-          updated[i] = { ...updated[i], hasPhoto: false, original: t().photoExpired, translated: t().photoExpired };
+        if (!isMediaKept(ts)) {
+          const isExpiredPhoto = mediaKeepLoaded && ts && (nowTs - getMediaTtlBaseTs(ts) > PHOTO_TTL_MS);
+          if (isExpiredPhoto || excessPhotoTsSet.has(ts)) {
+            fetch(`${getPhotoBaseUrl()}/${ts}.json`, { method: "DELETE" }).catch(() => {});
+            fetch(`${getMediaSizesBaseUrl()}/p/${ts}.json?print=silent`, { method: "DELETE" }).catch(() => {});
+            fetch(`${getMediaKeepBaseUrl()}/${ts}.json?print=silent`, { method: "DELETE" }).catch(() => {});
+            if (roomState.mediaKeep) delete roomState.mediaKeep[String(ts)];
+            delete photoCache[ts];
+            idbDelete("photos", ts);
+            updated[i] = { ...updated[i], hasPhoto: false, original: t().photoExpired, translated: t().photoExpired };
+          }
         }
       }
       if (updated[i].hasVideo) {
         const ts = updated[i].ts;
-        const isOlderThan7Days = ts && (nowTs - ts > VIDEO_TTL_MS);
-        videoCount++;
-        if (isOlderThan7Days || videoCount > MAX_VIDEO_MSGS) {
-          if (updated[i].videoStorage === "r2" && updated[i].videoKey) {
-            deleteR2VideoObject(updated[i].videoKey);
-          } else {
-            fetch(`${getVideoBaseUrl()}/${ts}.json`, { method: "DELETE" }).catch(() => {});
+        if (!isMediaKept(ts)) {
+          const isExpiredVideo = mediaKeepLoaded && ts && (nowTs - getMediaTtlBaseTs(ts) > VIDEO_TTL_MS);
+          if (isExpiredVideo || excessVideoTsSet.has(ts)) {
+            if (updated[i].videoStorage === "r2" && updated[i].videoKey) {
+              deleteR2VideoObject(updated[i].videoKey);
+            } else {
+              fetch(`${getVideoBaseUrl()}/${ts}.json`, { method: "DELETE" }).catch(() => {});
+            }
+            fetch(`${getMediaKeepBaseUrl()}/${ts}.json?print=silent`, { method: "DELETE" }).catch(() => {});
+            if (roomState.mediaKeep) delete roomState.mediaKeep[String(ts)];
+            delete videoCache[ts];
+            idbDelete("videos", ts);
+            idbDelete("video_queue", ts);
+            updated[i] = {
+              ...updated[i],
+              hasVideo: false,
+              videoExpired: true,
+              videoThumb: "",
+              original: t().videoExpired,
+              translated: t().videoExpired
+            };
           }
-          delete videoCache[ts];
-          idbDelete("videos", ts);
-          idbDelete("video_queue", ts);
-          updated[i] = {
-            ...updated[i],
-            hasVideo: false,
-            videoExpired: true,
-            videoThumb: "",
-            original: t().videoExpired,
-            translated: t().videoExpired
-          };
         }
       }
     }
