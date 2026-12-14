@@ -73,7 +73,8 @@
     body { position: fixed; inset: 0; width: 100%; height: var(--app-height, 100%); background: var(--bg); color: var(--text); display: flex; flex-direction: column; overflow: hidden; transition: background 0.2s, color 0.2s; }
 
     body.in-video-call header,
-    body.in-video-call #installBanner { display: none !important; }
+    body.in-video-call #installBanner,
+    body.in-video-call #videoUploadBanner { display: none !important; }
 
     #inAppBanner { background: #d32f2f; color: #fff; padding: 9px 14px; font-size: 13px; font-weight: bold; line-height: 1.4; text-align: center; flex-shrink: 0; }
     #diagBanner { background: #3e2723; color: #ffcc80; padding: 6px 14px; font-size: 12px; border-bottom: 1px solid #5d4037; flex-shrink: 0; }
@@ -115,6 +116,65 @@
       50% { transform: scale(1.05); }
     }
     #installBannerBtn:active { transform: scale(0.95); }
+
+    #videoUploadBanner {
+      background: linear-gradient(135deg, #0d47a1, #1976d2);
+      color: #fff;
+      padding: 8px 12px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      flex-shrink: 0;
+      border-bottom: 1.5px solid rgba(128, 216, 255, 0.55);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.32);
+      z-index: 26;
+    }
+    .video-upload-banner-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 800;
+      line-height: 1.25;
+    }
+    #videoUploadBannerText {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #videoUploadBannerEta {
+      flex-shrink: 0;
+      padding: 2px 8px;
+      border-radius: 10px;
+      background: rgba(0, 0, 0, 0.34);
+      border: 1px solid rgba(255, 224, 130, 0.55);
+      color: #ffe082;
+      font-size: 11.5px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .video-upload-banner-sub {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #ffe082;
+      line-height: 1.25;
+    }
+    .video-upload-progress-track {
+      width: 100%;
+      height: 5px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.22);
+      overflow: hidden;
+    }
+    .video-upload-progress-fill {
+      width: 2%;
+      height: 100%;
+      border-radius: 4px;
+      background: linear-gradient(90deg, #4fc3f7, #00e676);
+      transition: width 0.25s ease-out;
+    }
 
     header { position: relative; padding: 8px 10px; background: var(--surface); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-shrink: 0; z-index: 30; }
     .header-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
@@ -2459,6 +2519,17 @@
   <button id="installBannerBtn" onclick="triggerInstallPwa()">📲 추가하기</button>
 </div>
 
+<div id="videoUploadBanner" class="hidden">
+  <div class="video-upload-banner-top">
+    <span id="videoUploadBannerText">☁️ 동영상 업로드 중...</span>
+    <span id="videoUploadBannerEta"></span>
+  </div>
+  <div class="video-upload-banner-sub" id="videoUploadBannerWarn">⚠️ 완료될 때까지 앱을 나가지 마세요</div>
+  <div class="video-upload-progress-track">
+    <div id="videoUploadProgressFill" class="video-upload-progress-fill"></div>
+  </div>
+</div>
+
 <div id="settingsMenu" class="hidden">
   <div class="setting-row">
     <span id="settingFontLabel">글자 크기</span>
@@ -2468,7 +2539,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v169</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v170</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2633,7 +2704,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 169;
+  const APP_VERSION = 170;
   const CLOUDINARY_CLOUD_NAME = "fcovkyoe";
   const CLOUDINARY_UPLOAD_PRESET = "anhem_video";
   const CLOUDINARY_MAX_BYTES = 100 * 1024 * 1024;
@@ -2842,6 +2913,13 @@
       videoPartnerPreparing: "⏳ 상대방 동영상 준비 중...",
       videoPausedCall: "⏸️ 통화 종료 후 자동 전송",
       videoUploading: "☁️ 업로드 중",
+      videoUploadBannerTitle: "☁️ 동영상 업로드 중",
+      videoUploadBannerWarn: "⚠️ 완료될 때까지 앱을 나가지 마세요",
+      videoUploadEtaSoon: "곧 완료",
+      videoUploadEtaSec: "약 {s}초 남음",
+      videoUploadEtaMin: "약 {m}분 남음",
+      videoUploadEtaMinSec: "약 {m}분 {s}초 남음",
+      videoUploadLogoutConfirm: "동영상 업로드가 진행 중입니다.\n지금 나가면 업로드가 중단됩니다. 나가시겠습니까?",
       videoSendFailedRetry: "⚠️ 전송 실패 · 터치해서 재시도",
       videoTooLargeLimit: "동영상은 최대 300MB까지 보낼 수 있습니다.",
       videoAiTooLarge: "18MB 이하의 동영상만 AI 요약을 지원합니다.",
@@ -3019,6 +3097,13 @@
       videoPartnerPreparing: "⏳ Đối phương đang gửi video...",
       videoPausedCall: "⏸️ Tự động gửi sau cuộc gọi",
       videoUploading: "☁️ Đang tải lên",
+      videoUploadBannerTitle: "☁️ Đang tải video",
+      videoUploadBannerWarn: "⚠️ Vui lòng không thoát ứng dụng cho đến khi xong",
+      videoUploadEtaSoon: "Sắp xong",
+      videoUploadEtaSec: "còn ~{s} giây",
+      videoUploadEtaMin: "còn ~{m} phút",
+      videoUploadEtaMinSec: "còn ~{m} phút {s} giây",
+      videoUploadLogoutConfirm: "Video đang được tải lên.\nNếu thoát bây giờ quá trình gửi sẽ bị dừng. Bạn vẫn muốn thoát?",
       videoSendFailedRetry: "⚠️ Gửi lỗi · Chạm để thử lại",
       videoTooLargeLimit: "Chỉ có thể gửi video tối đa 300MB.",
       videoAiTooLarge: "Chỉ hỗ trợ tóm tắt AI cho video dưới 18MB.",
@@ -3695,6 +3780,15 @@
   window.addEventListener("online", () => {
     if (roomPass && callState === "idle") {
       flushPendingAudioQueue();
+      resumePendingVideosOnReturn();
+    }
+  });
+
+  window.addEventListener("beforeunload", (e) => {
+    if (roomPass && !videoQueuePaused && (isProcessingVideoQueue || pendingVideoQueue.length > 0)) {
+      e.preventDefault();
+      e.returnValue = "";
+      return "";
     }
   });
 
@@ -3708,6 +3802,13 @@
   let activeVideoAbortCtrl = null;
   let activeVideoXhr = null;
   let estimatedUploadBps = 1.8 * 1024 * 1024; // 실측 업로드 속도(bytes/sec) 추적
+  let videoUploadAbortReason = "";
+  let videoUploadJobStartAt = 0;
+  let lastRealVideoUploadEventAt = 0;
+  let videoUploadWasHiddenDuringJob = false;
+  let lastAppHiddenAt = 0;
+  let videoUploadBannerTimer = null;
+  let videoReturnWatchdogTimer = null;
 
   function getMediaRelayUrl() {
     const raw = (pushRelayUrl || roomState.pushRelayUrl || DEFAULT_PUSH_RELAY_URL || "").trim();
@@ -3893,6 +3994,116 @@
     return warnMap;
   }
 
+  function isVideoAbortError(err) {
+    if (!err) return false;
+    const m = String(err.message || "");
+    return err.name === "AbortError" || m === "video_paused_for_call" || m.startsWith("video_aborted_");
+  }
+
+  function formatVideoUploadEta(remainSec, compact = false) {
+    const sec = Math.max(0, Math.round(Number(remainSec || 0)));
+    const text = t();
+    if (sec < 5) return text.videoUploadEtaSoon;
+    if (sec < 60) {
+      if (compact) return myRole === "ko" ? `약 ${sec}초` : `~${sec}s`;
+      return text.videoUploadEtaSec.replace("{s}", String(sec));
+    }
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    if (compact) {
+      if (myRole === "ko") return s > 0 ? `약 ${m}분 ${s}초` : `약 ${m}분`;
+      return s > 0 ? `~${m}p${s}s` : `~${m}p`;
+    }
+    if (s === 0) return text.videoUploadEtaMin.replace("{m}", String(m));
+    return text.videoUploadEtaMinSec.replace("{m}", String(m)).replace("{s}", String(s));
+  }
+
+  function getActiveUploadBps(sentBytes) {
+    const baseBps = Math.max(200000, Number(estimatedUploadBps || 1800000));
+    if (videoUploadJobStartAt > 0 && sentBytes >= 256 * 1024) {
+      const elapsedSec = Math.max(0.5, (Date.now() - videoUploadJobStartAt) / 1000);
+      const liveBps = sentBytes / elapsedSec;
+      if (isFinite(liveBps) && liveBps > 40000) {
+        return Math.max(120000, Math.min(20 * 1024 * 1024, baseBps * 0.35 + liveBps * 0.65));
+      }
+    }
+    return baseBps;
+  }
+
+  function computeActiveUploadSnapshot() {
+    if (!roomPass || callState !== "idle" || videoQueuePaused || pendingVideoQueue.length === 0) return null;
+    const job = pendingVideoQueue[0];
+    if (!job) return null;
+    const st = videoJobStatusMap[job.ts] || {};
+    if (st.state === "paused" || st.state === "failed") return null;
+    const totalBytes = Math.max(1, Number(st.totalBytes || (job.blob ? job.blob.size : 0) || 0));
+    const sentBytes = Math.min(totalBytes, Math.max(0, Number(st.sentBytes || 0)));
+    const pct = Math.max(1, Math.min(99, Math.round(Number(st.progress || (sentBytes / totalBytes) * 100) || 1)));
+    let queuedRemainBytes = 0;
+    for (let i = 1; i < pendingVideoQueue.length; i++) {
+      const q = pendingVideoQueue[i];
+      if (q && q.blob && q.blob.size > 0) queuedRemainBytes += q.blob.size;
+    }
+    const bps = getActiveUploadBps(sentBytes);
+    const curRemainBytes = Math.max(0, totalBytes - sentBytes);
+    const jobRemainSec = Math.ceil(curRemainBytes / bps);
+    const allRemainSec = Math.ceil((curRemainBytes + queuedRemainBytes) / bps);
+    return {
+      ts: job.ts,
+      pct,
+      sentBytes,
+      totalBytes,
+      queueCount: pendingVideoQueue.length,
+      jobRemainSec,
+      allRemainSec
+    };
+  }
+
+  function stopVideoUploadBannerTick() {
+    if (videoUploadBannerTimer) {
+      clearInterval(videoUploadBannerTimer);
+      videoUploadBannerTimer = null;
+    }
+  }
+
+  function updateVideoUploadBannerUI() {
+    const banner = document.getElementById("videoUploadBanner");
+    if (!banner) return;
+    const snap = computeActiveUploadSnapshot();
+    if (!snap) {
+      banner.classList.add("hidden");
+      stopVideoUploadBannerTick();
+      syncWakeLockState();
+      return;
+    }
+    const text = t();
+    const txtEl = document.getElementById("videoUploadBannerText");
+    const etaEl = document.getElementById("videoUploadBannerEta");
+    const warnEl = document.getElementById("videoUploadBannerWarn");
+    const fillEl = document.getElementById("videoUploadProgressFill");
+
+    const mbPart = snap.totalBytes >= 1024 * 1024
+      ? ` (${Math.min(Math.max(1, Math.round(snap.totalBytes / (1024 * 1024))), Math.max(0, Math.round(snap.sentBytes / (1024 * 1024))))}/${Math.max(1, Math.round(snap.totalBytes / (1024 * 1024)))}MB)`
+      : "";
+    const queuePart = snap.queueCount > 1 ? ` [1/${snap.queueCount}]` : "";
+    if (txtEl) txtEl.textContent = `${text.videoUploadBannerTitle} ${snap.pct}%${mbPart}${queuePart}`;
+    if (etaEl) etaEl.textContent = formatVideoUploadEta(snap.allRemainSec, false);
+    if (warnEl) warnEl.textContent = text.videoUploadBannerWarn;
+    if (fillEl) fillEl.style.width = `${Math.max(2, Math.min(100, snap.pct))}%`;
+
+    banner.classList.remove("hidden");
+    if (!videoUploadBannerTimer) {
+      videoUploadBannerTimer = setInterval(() => {
+        if (!computeActiveUploadSnapshot()) {
+          updateVideoUploadBannerUI();
+          return;
+        }
+        updateVideoUploadBannerUI();
+      }, 1000);
+    }
+    syncWakeLockState();
+  }
+
   function setVideoJobStatus(ts, statusObj) {
     if (!statusObj) {
       delete videoJobStatusMap[ts];
@@ -3901,18 +4112,20 @@
     }
     lastRenderSig = "";
     renderMessages(true);
+    updateVideoUploadBannerUI();
   }
 
-  function formatVideoUploadProgressText(pct, sentBytes = 0, totalBytes = 0) {
+  function formatVideoUploadProgressText(pct, sentBytes = 0, totalBytes = 0, remainSec = -1) {
     const safePct = Math.max(0, Math.min(99, Math.round(Number(pct || 0))));
+    const etaStr = remainSec >= 0 ? ` · ${formatVideoUploadEta(remainSec, true)}` : "";
     if (totalBytes >= 1024 * 1024) {
       const totalMb = Math.max(1, Math.round(totalBytes / (1024 * 1024)));
       const sentMb = Math.min(totalMb, Math.max(0, Math.round(sentBytes / (1024 * 1024))));
       return safePct > 0
-        ? `${t().videoUploading} ${safePct}% (${sentMb}/${totalMb}MB)`
-        : `${t().videoUploading}... (0/${totalMb}MB)`;
+        ? `${t().videoUploading} ${safePct}% (${sentMb}/${totalMb}MB${etaStr})`
+        : `${t().videoUploading}... (0/${totalMb}MB${etaStr})`;
     }
-    return safePct > 0 ? `${t().videoUploading} ${safePct}%` : `${t().videoUploading}...`;
+    return safePct > 0 ? `${t().videoUploading} ${safePct}%${etaStr}` : `${t().videoUploading}...`;
   }
 
   function updateVideoProgressBadgeOnly(ts, pct, sentBytes = 0, totalBytes = 0) {
@@ -3922,21 +4135,27 @@
       videoJobStatusMap[ts].sentBytes = sentBytes;
       videoJobStatusMap[ts].totalBytes = totalBytes;
     }
+    const curSent = videoJobStatusMap[ts].sentBytes || 0;
+    const curTotal = videoJobStatusMap[ts].totalBytes || 0;
+    let remainSec = -1;
+    if (curTotal > 0) {
+      const bps = getActiveUploadBps(curSent);
+      remainSec = Math.ceil(Math.max(0, curTotal - curSent) / bps);
+    }
+    updateVideoUploadBannerUI();
     const bubble = subtitlesEl.querySelector(`.bubble[data-ts="${ts}"]`);
     if (!bubble) return;
     const badge = bubble.querySelector(".msg-video-badge.working");
     if (badge) {
-      badge.textContent = formatVideoUploadProgressText(
-        pct,
-        videoJobStatusMap[ts].sentBytes || 0,
-        videoJobStatusMap[ts].totalBytes || 0
-      );
+      badge.textContent = formatVideoUploadProgressText(pct, curSent, curTotal, remainSec);
     }
   }
 
   function pauseVideoQueueForCall() {
     videoQueuePaused = true;
     thumbRecoveryAbortFlag = true;
+    videoUploadAbortReason = "call";
+    if (videoReturnWatchdogTimer) { clearTimeout(videoReturnWatchdogTimer); videoReturnWatchdogTimer = null; }
     if (activeVideoXhr) {
       try { activeVideoXhr.abort(); } catch {}
       activeVideoXhr = null;
@@ -3950,12 +4169,91 @@
     });
     lastRenderSig = "";
     renderMessages(true);
+    updateVideoUploadBannerUI();
   }
 
   function resumeVideoQueueAfterCall() {
     videoQueuePaused = false;
     if (!roomPass) return;
+    updateVideoUploadBannerUI();
     processNextVideoJob();
+  }
+
+  async function resumePendingVideosOnReturn() {
+    if (!roomPass || callState !== "idle") return;
+    videoQueuePaused = false;
+    try {
+      const items = await idbGetAll("video_queue");
+      if (Array.isArray(items) && items.length > 0) {
+        items.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+        for (const item of items) {
+          if (!item || !item.ts || !item.blob) continue;
+          if (Date.now() - item.ts > VIDEO_TTL_MS) {
+            await idbDelete("video_queue", item.ts);
+            continue;
+          }
+          // 백그라운드 이탈로 중단됐거나 아직 미완료인 대기 영상은 앱 복귀 시 자동 재개
+          if (item.failed && !item.autoResumeOnVisible) continue;
+          if (!pendingVideoQueue.some(q => q.ts === item.ts)) {
+            if (item.failed || item.autoResumeOnVisible) {
+              await idbPut("video_queue", {
+                ...item,
+                failed: false,
+                autoResumeOnVisible: false,
+                failReason: ""
+              });
+            }
+            pendingVideoQueue.push({
+              ts: item.ts,
+              blob: item.blob,
+              mime: item.mime || "video/mp4",
+              fileName: item.fileName || "",
+              durationSec: item.durationSec || 1
+            });
+            videoJobStatusMap[item.ts] = {
+              state: "uploading",
+              progress: 0,
+              sentBytes: 0,
+              totalBytes: item.blob.size || 0
+            };
+          }
+        }
+      }
+    } catch {}
+
+    // 백그라운드에 다녀온 뒤 기존 XHR 소켓이 좀비 상태로 굳었으면 12초 내 진행 없을 시 자동 재시작
+    if (isProcessingVideoQueue && pendingVideoQueue.length > 0 && videoUploadWasHiddenDuringJob) {
+      const watchJobTs = pendingVideoQueue[0].ts;
+      const watchEventAt = lastRealVideoUploadEventAt;
+      if (videoReturnWatchdogTimer) clearTimeout(videoReturnWatchdogTimer);
+      videoReturnWatchdogTimer = setTimeout(() => {
+        videoReturnWatchdogTimer = null;
+        if (
+          roomPass &&
+          callState === "idle" &&
+          !document.hidden &&
+          isProcessingVideoQueue &&
+          pendingVideoQueue[0] &&
+          pendingVideoQueue[0].ts === watchJobTs &&
+          lastRealVideoUploadEventAt === watchEventAt
+        ) {
+          videoUploadAbortReason = "stalled";
+          if (activeVideoXhr) {
+            try { activeVideoXhr.abort(); } catch {}
+            activeVideoXhr = null;
+          }
+          if (activeVideoAbortCtrl) {
+            try { activeVideoAbortCtrl.abort(); } catch {}
+            activeVideoAbortCtrl = null;
+          }
+        }
+      }, 12000);
+    }
+
+    updateVideoUploadBannerUI();
+    if (!isProcessingVideoQueue && pendingVideoQueue.length > 0) {
+      processNextVideoJob();
+    }
   }
 
   async function restorePendingVideoQueueFromIdb() {
@@ -3970,13 +4268,21 @@
           await idbDelete("video_queue", item.ts);
           continue;
         }
-        if (item.failed) {
+        if (item.failed && !item.autoResumeOnVisible) {
           videoJobStatusMap[item.ts] = {
             state: "failed",
             reason: item.failReason || "upload_fail",
             progress: 0
           };
           continue;
+        }
+        if (item.failed && item.autoResumeOnVisible) {
+          await idbPut("video_queue", {
+            ...item,
+            failed: false,
+            autoResumeOnVisible: false,
+            failReason: ""
+          });
         }
         if (!pendingVideoQueue.some(q => q.ts === item.ts)) {
           pendingVideoQueue.push({
@@ -3988,7 +4294,9 @@
           });
           videoJobStatusMap[item.ts] = {
             state: callState !== "idle" ? "paused" : "uploading",
-            progress: 0
+            progress: 0,
+            sentBytes: 0,
+            totalBytes: item.blob.size || 0
           };
         }
       }
@@ -4116,6 +4424,7 @@
         // 0 < loaded < total 인 실제 중간 진행률이 들어오면 브라우저 보고값을 우선 사용
         if (loaded > 0 && loaded < total) {
           hasReliableMidProgress = true;
+          lastRealVideoUploadEventAt = Date.now();
           const clamped = Math.min(Math.round(chunkTotal * 0.96), Math.round((loaded / total) * chunkTotal));
           if (clamped > reportedBytes) {
             reportedBytes = clamped;
@@ -4126,6 +4435,7 @@
       xhr.onload = () => {
         cleanup();
         if (xhr.status >= 200 && xhr.status < 300) {
+          lastRealVideoUploadEventAt = Date.now();
           const elapsedSec = Math.max(0.25, (Date.now() - startedAt) / 1000);
           const measuredBps = chunkTotal / elapsedSec;
           if (isFinite(measuredBps) && measuredBps > 50000) {
@@ -4151,7 +4461,8 @@
       };
       xhr.onabort = () => {
         cleanup();
-        reject(new Error("video_paused_for_call"));
+        const reason = videoUploadAbortReason || "call";
+        reject(new Error(reason === "call" ? "video_paused_for_call" : `video_aborted_${reason}`));
       };
       xhr.send(bodyBlob);
     });
@@ -4203,7 +4514,7 @@
         if (res && res.ok !== false) return true;
         lastErrMsg = "single_put_not_ok";
       } catch (err) {
-        if (err && err.message === "video_paused_for_call") throw err;
+        if (isVideoAbortError(err)) throw err;
         lastErrMsg = (err && err.message) ? err.message : "single_put_err";
         if (attempt === 0) await sleepMs(1200);
       }
@@ -4276,7 +4587,7 @@
             );
             if (partRes && partRes.etag) break;
           } catch (err) {
-            if (err && err.message === "video_paused_for_call") throw err;
+            if (isVideoAbortError(err)) throw err;
             partErrMsg = (err && err.message) ? `mp_p${partNumber}_${err.message}` : partErrMsg;
             if (attempt === 0) await sleepMs(1200);
           }
@@ -4390,15 +4701,19 @@
     });
     setVideoJobStatus(msgTs, {
       state: callState !== "idle" ? "paused" : "uploading",
-      progress: 0
+      progress: 0,
+      sentBytes: 0,
+      totalBytes: saved.blob.size || 0
     });
     if (callState === "idle" && !videoQueuePaused) {
       processNextVideoJob();
     }
   }
 
-  async function markVideoJobRetryableFail(job, reason) {
-    logAppError("video_upload", `${reason || "upload_fail"} (${job.mime || "?"}, ${formatBytesHuman(job.blob ? job.blob.size : 0)})`);
+  async function markVideoJobRetryableFail(job, reason, autoResumeOnVisible = false) {
+    if (!autoResumeOnVisible) {
+      logAppError("video_upload", `${reason || "upload_fail"} (${job.mime || "?"}, ${formatBytesHuman(job.blob ? job.blob.size : 0)})`);
+    }
     await idbPut("video_queue", {
       ts: job.ts,
       blob: job.blob,
@@ -4406,6 +4721,7 @@
       fileName: job.fileName || "",
       durationSec: job.durationSec || 1,
       failed: true,
+      autoResumeOnVisible: Boolean(autoResumeOnVisible),
       failReason: reason || "upload_fail"
     });
     if (pendingVideoQueue[0] && pendingVideoQueue[0].ts === job.ts) {
@@ -4419,6 +4735,10 @@
     if (pendingVideoQueue.length === 0) return;
 
     isProcessingVideoQueue = true;
+    videoUploadAbortReason = "";
+    videoUploadJobStartAt = Date.now();
+    lastRealVideoUploadEventAt = Date.now();
+    videoUploadWasHiddenDuringJob = document.hidden;
     const job = pendingVideoQueue[0];
 
     try {
@@ -4445,21 +4765,48 @@
 
       if (r2Meta && r2Meta.videoKey) {
         await idbDelete("video_queue", job.ts);
-        pendingVideoQueue.shift();
+        if (pendingVideoQueue[0] && pendingVideoQueue[0].ts === job.ts) {
+          pendingVideoQueue.shift();
+        }
         await markVideoReady(job.ts, workDur, r2Meta);
       } else {
-        await markVideoJobRetryableFail(job, "upload_fail");
+        await markVideoJobRetryableFail(job, "upload_fail", false);
       }
     } catch (err) {
-      if (err && err.message === "video_paused_for_call") {
+      const errMsg = (err && err.message) ? String(err.message) : "upload_fail";
+      const abortKind = videoUploadAbortReason;
+      if (errMsg === "video_aborted_deleted" || errMsg === "video_aborted_logout" || abortKind === "deleted" || abortKind === "logout") {
+        // 사용자 삭제 또는 로그아웃으로 의도적 중단됨
+      } else if (errMsg === "video_aborted_stalled" || abortKind === "stalled") {
+        // 백그라운드 복귀 후 소켓 멈춤 감지 → 큐 선두 유지한 채 즉시 재시작
+        job.bgRetries = (job.bgRetries || 0) + 1;
+        setVideoJobStatus(job.ts, { state: "uploading", progress: 1, sentBytes: 0, totalBytes: job.blob ? job.blob.size : 0 });
+      } else if (errMsg === "video_paused_for_call" || errMsg === "video_aborted_call" || videoQueuePaused || callState !== "idle") {
         setVideoJobStatus(job.ts, { state: "paused", progress: 0 });
       } else {
-        await markVideoJobRetryableFail(job, (err && err.message) ? err.message : "upload_fail");
+        const isTransientNet = (errMsg === "network_error" || errMsg === "timeout" || /network_error|timeout|Failed to fetch/i.test(errMsg));
+        const wasBgInterrupted = document.hidden || videoUploadWasHiddenDuringJob || (lastAppHiddenAt > 0 && (Date.now() - lastAppHiddenAt) < 15000);
+        if (wasBgInterrupted && isTransientNet) {
+          if (document.hidden) {
+            await markVideoJobRetryableFail(job, "bg_interrupted", true);
+          } else if ((job.bgRetries || 0) < 2) {
+            job.bgRetries = (job.bgRetries || 0) + 1;
+            setVideoJobStatus(job.ts, { state: "uploading", progress: 1, sentBytes: 0, totalBytes: job.blob ? job.blob.size : 0 });
+          } else {
+            await markVideoJobRetryableFail(job, errMsg, false);
+          }
+        } else {
+          await markVideoJobRetryableFail(job, errMsg, false);
+        }
       }
     } finally {
+      if (videoReturnWatchdogTimer) { clearTimeout(videoReturnWatchdogTimer); videoReturnWatchdogTimer = null; }
+      videoUploadAbortReason = "";
+      videoUploadJobStartAt = 0;
       isProcessingVideoQueue = false;
-      if (!videoQueuePaused && callState === "idle" && pendingVideoQueue.length > 0) {
-        setTimeout(processNextVideoJob, 150);
+      updateVideoUploadBannerUI();
+      if (!videoQueuePaused && callState === "idle" && pendingVideoQueue.length > 0 && roomPass) {
+        setTimeout(processNextVideoJob, 350);
       }
     }
   }
@@ -5130,6 +5477,7 @@
     if (unmuteAudioBadge) unmuteAudioBadge.textContent = text.unmuteAudioBadge;
     updatePhotoModalKeepAndDeleteUI();
     updateVideoModalKeepAndDeleteUI();
+    updateVideoUploadBannerUI();
     const khBox = document.getElementById("koHonorificBox");
     const khInp = document.getElementById("koHonorificInput");
     if (khBox) khBox.classList.toggle("hidden", myRole !== "ko");
@@ -6485,8 +6833,17 @@
   }
 
   function logoutRoom() {
+    if (roomPass && !videoQueuePaused && (isProcessingVideoQueue || pendingVideoQueue.length > 0)) {
+      if (!confirm(t().videoUploadLogoutConfirm)) return;
+    }
     closeSettingsMenu(false);
     if (callState !== "idle") cleanupVideoCall(false);
+    videoUploadAbortReason = "logout";
+    if (videoReturnWatchdogTimer) { clearTimeout(videoReturnWatchdogTimer); videoReturnWatchdogTimer = null; }
+    if (activeVideoXhr) { try { activeVideoXhr.abort(); } catch {} activeVideoXhr = null; }
+    if (activeVideoAbortCtrl) { try { activeVideoAbortCtrl.abort(); } catch {} activeVideoAbortCtrl = null; }
+    pendingVideoQueue = [];
+    stopVideoUploadBannerTick();
     flushPendingCallAudios();
     releaseMyLocks(true);
     stopCurrentAudio();
@@ -6533,6 +6890,8 @@
     if (doodleClearTimer) { clearTimeout(doodleClearTimer); doodleClearTimer = null; }
     if (liveSubClearTimer) { clearTimeout(liveSubClearTimer); liveSubClearTimer = null; }
     passInput.value = "";
+    updateVideoUploadBannerUI();
+    releaseWakeLock();
     lockScreen.classList.remove("hidden");
     applyStealthLockMode();
   }
@@ -7670,10 +8029,12 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
       const isCurrentActiveJob = Boolean(pendingVideoQueue[0] && pendingVideoQueue[0].ts === msgTs);
       pendingVideoQueue = pendingVideoQueue.filter(q => q.ts !== msgTs);
       if (isCurrentActiveJob) {
+        videoUploadAbortReason = "deleted";
         if (activeVideoXhr) { try { activeVideoXhr.abort(); } catch {} activeVideoXhr = null; }
         if (activeVideoAbortCtrl) { try { activeVideoAbortCtrl.abort(); } catch {} activeVideoAbortCtrl = null; }
       }
       delete videoJobStatusMap[msgTs];
+      updateVideoUploadBannerUI();
       delete videoCache[msgTs];
       idbDelete("videos", msgTs);
       idbDelete("video_queue", msgTs);
@@ -13080,10 +13441,14 @@ ${getHonorificRule(myRole)}
             } else if (jobSt.state === "paused") {
               stBadge.textContent = t().videoPausedCall;
             } else {
+              const bTotal = jobSt.totalBytes || m.videoSize || 0;
+              const bSent = jobSt.sentBytes || 0;
+              const bRemainSec = bTotal > 0 ? Math.ceil(Math.max(0, bTotal - bSent) / getActiveUploadBps(bSent)) : -1;
               stBadge.textContent = formatVideoUploadProgressText(
                 jobSt.progress || 0,
-                jobSt.sentBytes || 0,
-                jobSt.totalBytes || m.videoSize || 0
+                bSent,
+                bTotal,
+                bRemainSec
               );
             }
           } else {
@@ -16018,36 +16383,64 @@ ${getHonorificRule(myRole)}
     callTimerBadge.textContent = "00:00";
   }
 
+  function shouldKeepScreenAwake() {
+    if (callState === "active" || callState === "test" || callState === "outgoing") return true;
+    if (roomPass && callState === "idle" && !videoQueuePaused && (isProcessingVideoQueue || pendingVideoQueue.length > 0)) return true;
+    return false;
+  }
+
   async function requestWakeLock() {
     try {
-      if ("wakeLock" in navigator) {
-        wakeLockSentinel = await navigator.wakeLock.request("screen");
-      }
+      if (!("wakeLock" in navigator) || document.visibilityState !== "visible") return;
+      if (wakeLockSentinel && !wakeLockSentinel.released) return;
+      const sentinel = await navigator.wakeLock.request("screen");
+      wakeLockSentinel = sentinel;
+      sentinel.addEventListener("release", () => {
+        if (wakeLockSentinel === sentinel) wakeLockSentinel = null;
+      });
     } catch {}
   }
 
   function releaseWakeLock() {
     if (wakeLockSentinel) {
-      wakeLockSentinel.release().catch(() => {});
+      const s = wakeLockSentinel;
       wakeLockSentinel = null;
+      s.release().catch(() => {});
+    }
+  }
+
+  function syncWakeLockState() {
+    if (shouldKeepScreenAwake()) {
+      if (document.visibilityState === "visible") requestWakeLock();
+    } else {
+      releaseWakeLock();
     }
   }
 
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
       clearAllAppNotifications();
-      if (callState === "active" || callState === "test" || callState === "outgoing") {
-        requestWakeLock();
-      }
+      syncWakeLockState();
       if (roomPass) {
         sendHeartbeat();
         pollRoom();
-        if (callState === "idle") flushPendingAudioQueue();
+        if (callState === "idle") {
+          flushPendingAudioQueue();
+          resumePendingVideosOnReturn();
+        }
         if (Date.now() - lastPushResyncAt > 5 * 60 * 1000) {
           resyncMyPushSubIfEnabled(false);
         }
       }
     } else {
+      lastAppHiddenAt = Date.now();
+      if (isProcessingVideoQueue) {
+        videoUploadWasHiddenDuringJob = true;
+      }
+      if (videoReturnWatchdogTimer) {
+        clearTimeout(videoReturnWatchdogTimer);
+        videoReturnWatchdogTimer = null;
+      }
       if (callState === "idle") {
         stopPolling();
       }
@@ -17025,7 +17418,7 @@ ${getHonorificRule(myRole)}
     isLiveTranslateEnabled = true;
     stopCallTimer();
     hideVideoSubtitle();
-    releaseWakeLock();
+    syncWakeLockState();
 
     closeSubtitleDataChannel();
     if (pc) {
