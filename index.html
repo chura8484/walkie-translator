@@ -1850,8 +1850,78 @@
     .reply-quote { background: var(--quote-bg); border-left: 3px solid #42a5f5; padding: 4px 8px; border-radius: 6px; margin-bottom: 6px; font-size: 12px; color: var(--text-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
 
     .bubble-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
-    .translated { font-size: var(--msg-font-size); font-weight: bold; word-break: break-word; }
-    .original { font-size: var(--orig-font-size); color: var(--text-sub); word-break: break-word; }
+    .translated { font-size: var(--msg-font-size); font-weight: bold; word-break: break-word; white-space: pre-wrap; }
+    .original { font-size: var(--orig-font-size); color: var(--text-sub); word-break: break-word; white-space: pre-wrap; }
+    .msg-link {
+      color: #64b5f6;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      word-break: break-all;
+    }
+    body.light-theme .msg-link { color: #0060df; }
+    .original .msg-link { color: #90caf9; }
+    body.light-theme .original .msg-link { color: #1565c0; }
+    .msg-link-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 7px;
+    }
+    .msg-link-card {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 7px 9px;
+      border-radius: 9px;
+      background: rgba(0, 0, 0, 0.26);
+      border: 1px solid rgba(100, 181, 246, 0.34);
+    }
+    body.light-theme .msg-link-card {
+      background: rgba(0, 120, 255, 0.06);
+      border-color: rgba(0, 120, 255, 0.24);
+    }
+    .msg-link-url-label {
+      font-size: 11.5px;
+      color: var(--text-sub);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 240px;
+    }
+    .msg-link-actions {
+      display: flex;
+      gap: 6px;
+    }
+    .msg-link-btn {
+      flex: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 6px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: bold;
+      text-decoration: none;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .msg-link-btn.open {
+      background: #0078ff;
+      border-color: #0078ff;
+      color: #fff;
+    }
+    .msg-link-btn.copy {
+      background: var(--btn-bg);
+      color: var(--btn-text);
+    }
+    .msg-link-btn.copy.copied {
+      background: #2e7d32;
+      border-color: #2e7d32;
+      color: #fff;
+    }
+    .msg-link-btn:active { transform: scale(0.96); }
 
     .msg-photo-wrap { position: relative; display: inline-block; margin: 2px 0 4px; }
     .msg-photo { max-width: 210px; max-height: 220px; border-radius: 8px; display: block; cursor: pointer; object-fit: cover; background: rgba(0,0,0,0.15); }
@@ -2639,7 +2709,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v173</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v174</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2804,7 +2874,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 173;
+  const APP_VERSION = 174;
   const CLOUDINARY_CLOUD_NAME = "fcovkyoe";
   const CLOUDINARY_UPLOAD_PRESET = "anhem_video";
   const CLOUDINARY_MAX_BYTES = 100 * 1024 * 1024;
@@ -3117,7 +3187,12 @@
       glossarySave: "저장",
       glossarySaved: "저장됨 ✓",
       micBuiltIn: "📱 내장",
-      micExternal: "🎧 외부"
+      micExternal: "🎧 외부",
+      linkOpenBtn: "🔗 새 창 열기",
+      linkCopyBtn: "📋 복사",
+      linkCopiedBtn: "✅ 복사됨",
+      linkCopiedToast: "✅ 주소가 복사되었습니다",
+      linkCopyFailToast: "⚠️ 복사에 실패했습니다"
     },
     vi: {
       lockTitle: "🔒 Nhập mật khẩu phòng",
@@ -3303,7 +3378,12 @@
       glossarySave: "Lưu",
       glossarySaved: "Đã lưu ✓",
       micBuiltIn: "📱 Máy",
-      micExternal: "🎧 Ngoài"
+      micExternal: "🎧 Ngoài",
+      linkOpenBtn: "🔗 Mở trang",
+      linkCopyBtn: "📋 Sao chép",
+      linkCopiedBtn: "✅ Đã chép",
+      linkCopiedToast: "✅ Đã sao chép liên kết",
+      linkCopyFailToast: "⚠️ Không thể sao chép"
     }
   };
 
@@ -8836,10 +8916,285 @@
     updateNoTranslateUI();
   }
 
+  /* ================= 인터넷 주소(URL) 감지 · 링크 열기 · 복사 · 번역 보존 ================= */
+
+  const URL_MATCH_REGEX = /(?:https?:\/\/[^\s<>"'`]+)|(?:(?:^|[\s(\[{'"「『<])(www\.[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+(?:\/[^\s<>"'`]*)?))|(?:(?:^|[\s(\[{'"「『<])((?:[a-zA-Z0-9-]+\.)+(?:com|net|org|kr|vn|io|me|co|be|tv|gg|app|dev|ai|shop|store|link|ly|gl|to|page|site|xyz|info|gov|edu|ac|jp|cn|us|uk)(?:\/[^\s<>"'`]*)?)(?=$|[\s.,!?;:)\]}'"」』>]))/gi;
+
+  function trimTrailingUrlPunct(rawUrl) {
+    let url = String(rawUrl || "");
+    while (url.length > 0) {
+      const last = url[url.length - 1];
+      if (/[.,!?;:'"」』>]/.test(last)) {
+        url = url.slice(0, -1);
+        continue;
+      }
+      if (last === ")") {
+        const opens = (url.match(/\(/g) || []).length;
+        const closes = (url.match(/\)/g) || []).length;
+        if (closes > opens) {
+          url = url.slice(0, -1);
+          continue;
+        }
+      }
+      if (last === "]") {
+        const opens = (url.match(/\[/g) || []).length;
+        const closes = (url.match(/\]/g) || []).length;
+        if (closes > opens) {
+          url = url.slice(0, -1);
+          continue;
+        }
+      }
+      if (last === "}") {
+        const opens = (url.match(/\{/g) || []).length;
+        const closes = (url.match(/\}/g) || []).length;
+        if (closes > opens) {
+          url = url.slice(0, -1);
+          continue;
+        }
+      }
+      break;
+    }
+    return url;
+  }
+
+  function normalizeSafeHttpUrl(rawUrl) {
+    const cleaned = trimTrailingUrlPunct(rawUrl).trim();
+    if (!cleaned) return "";
+    const withScheme = /^https?:\/\//i.test(cleaned) ? cleaned : `https://${cleaned}`;
+    try {
+      const parsed = new URL(withScheme);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
+      if (!parsed.hostname || !parsed.hostname.includes(".")) return "";
+      return parsed.href;
+    } catch {
+      return "";
+    }
+  }
+
+  function findUrlsInText(text) {
+    const src = String(text || "");
+    if (!src) return [];
+    const results = [];
+    const rx = new RegExp(URL_MATCH_REGEX.source, "gi");
+    let m;
+    while ((m = rx.exec(src)) !== null) {
+      let raw = m[0];
+      let start = m.index;
+      if (m[1] !== undefined) {
+        const off = raw.indexOf(m[1]);
+        start += Math.max(0, off);
+        raw = m[1];
+      } else if (m[2] !== undefined) {
+        const off = raw.indexOf(m[2]);
+        start += Math.max(0, off);
+        raw = m[2];
+      }
+      // 이메일 주소(user@domain.com) 오탐 방지
+      if (start > 0 && src[start - 1] === "@") continue;
+      const trimmed = trimTrailingUrlPunct(raw);
+      if (!trimmed) continue;
+      const href = normalizeSafeHttpUrl(trimmed);
+      if (!href) continue;
+      results.push({
+        start,
+        end: start + trimmed.length,
+        raw: trimmed,
+        href
+      });
+    }
+    return results;
+  }
+
+  function splitTextAndUrls(text) {
+    const src = String(text || "");
+    const found = findUrlsInText(src);
+    if (found.length === 0) {
+      return { hasUrls: false, isUrlOnly: false, cleanText: src, urls: [] };
+    }
+    let clean = "";
+    let cursor = 0;
+    const rawUrls = [];
+    for (const item of found) {
+      clean += src.slice(cursor, item.start) + " ";
+      cursor = item.end;
+      rawUrls.push(item.raw);
+    }
+    clean += src.slice(cursor);
+    clean = clean.replace(/\s+/g, " ").trim();
+    const isOnlyPunctOrEmoji = !clean
+      || /^[\[\](){}<>.,!?;:'"\-~\/\\\s]+$/.test(clean)
+      || (typeof splitSourceTextAndEmojis === "function" && splitSourceTextAndEmojis(clean).isEmojiOnly);
+    return {
+      hasUrls: true,
+      isUrlOnly: isOnlyPunctOrEmoji,
+      cleanText: clean,
+      urls: rawUrls
+    };
+  }
+
+  function reattachUrlsToTranslation(translatedText, urlInfo) {
+    const base = String(translatedText || "").trim();
+    if (!urlInfo || !urlInfo.hasUrls || !Array.isArray(urlInfo.urls) || urlInfo.urls.length === 0) {
+      return base;
+    }
+    const missing = urlInfo.urls.filter(u => u && !base.includes(u));
+    if (missing.length === 0) return base;
+    return base ? `${base}\n${missing.join("\n")}` : missing.join("\n");
+  }
+
+  function formatShortUrlDisplay(href) {
+    try {
+      const u = new URL(href);
+      const host = u.hostname.replace(/^www\./i, "");
+      let path = decodeURIComponent((u.pathname || "") + (u.search || ""));
+      if (path === "/") path = "";
+      const full = host + path;
+      return full.length > 44 ? `${full.slice(0, 41)}...` : full;
+    } catch {
+      const s = String(href || "");
+      return s.length > 44 ? `${s.slice(0, 41)}...` : s;
+    }
+  }
+
+  function renderTextWithClickableLinks(el, text) {
+    if (!el) return;
+    const src = String(text || "");
+    el.textContent = "";
+    const urls = findUrlsInText(src);
+    if (urls.length === 0) {
+      el.textContent = src;
+      return;
+    }
+    let cursor = 0;
+    for (const u of urls) {
+      if (u.start > cursor) {
+        el.appendChild(document.createTextNode(src.slice(cursor, u.start)));
+      }
+      const a = document.createElement("a");
+      a.className = "msg-link";
+      a.href = u.href;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.textContent = u.raw;
+      el.appendChild(a);
+      cursor = u.end;
+    }
+    if (cursor < src.length) {
+      el.appendChild(document.createTextNode(src.slice(cursor)));
+    }
+  }
+
+  async function copyTextToClipboard(text) {
+    const val = String(text || "");
+    if (!val) return false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function" && window.isSecureContext) {
+        await navigator.clipboard.writeText(val);
+        return true;
+      }
+    } catch {}
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = val;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      ta.style.top = "0";
+      ta.style.fontSize = "16px";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      try { ta.setSelectionRange(0, val.length); } catch {}
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return Boolean(ok);
+    } catch {
+      return false;
+    }
+  }
+
+  function extractUniqueMessageUrls(m) {
+    if (!m || m.hasPhoto || m.hasVideo || m.videoExpired) return [];
+    const seen = new Set();
+    const list = [];
+    const addFrom = (txt) => {
+      const items = findUrlsInText(txt);
+      for (const it of items) {
+        if (!seen.has(it.href)) {
+          seen.add(it.href);
+          list.push(it);
+          if (list.length >= 5) return;
+        }
+      }
+    };
+    if (m.original) addFrom(m.original);
+    if (list.length === 0 && m.translated) addFrom(m.translated);
+    return list;
+  }
+
+  function buildMessageLinkCardsEl(urls) {
+    if (!Array.isArray(urls) || urls.length === 0) return null;
+    const wrap = document.createElement("div");
+    wrap.className = "msg-link-list";
+    const text = t();
+
+    urls.forEach((u) => {
+      const card = document.createElement("div");
+      card.className = "msg-link-card";
+
+      const label = document.createElement("div");
+      label.className = "msg-link-url-label";
+      label.textContent = `🔗 ${formatShortUrlDisplay(u.href)}`;
+      label.title = u.href;
+      card.appendChild(label);
+
+      const actRow = document.createElement("div");
+      actRow.className = "msg-link-actions";
+
+      const openLink = document.createElement("a");
+      openLink.className = "msg-link-btn open";
+      openLink.href = u.href;
+      openLink.target = "_blank";
+      openLink.rel = "noopener noreferrer";
+      openLink.textContent = text.linkOpenBtn;
+      actRow.appendChild(openLink);
+
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "msg-link-btn copy";
+      copyBtn.textContent = text.linkCopyBtn;
+      copyBtn.onclick = async (e) => {
+        e.stopPropagation();
+        const ok = await copyTextToClipboard(u.href);
+        if (ok) {
+          showMediaKeepToast(t().linkCopiedToast);
+          copyBtn.classList.add("copied");
+          copyBtn.textContent = t().linkCopiedBtn;
+          setTimeout(() => {
+            copyBtn.classList.remove("copied");
+            copyBtn.textContent = t().linkCopyBtn;
+          }, 1500);
+        } else {
+          showMediaKeepToast(t().linkCopyFailToast);
+        }
+      };
+      actRow.appendChild(copyBtn);
+
+      card.appendChild(actRow);
+      wrap.appendChild(card);
+    });
+    return wrap;
+  }
+
   async function translateTextForLang(text, msgLang) {
-    const emojiSplit = splitSourceTextAndEmojis(text);
+    const urlInfo = splitTextAndUrls(text);
+    if (urlInfo.isUrlOnly) {
+      return { text: String(text || "").trim(), emojis: [] };
+    }
+    const textForSplit = urlInfo.hasUrls ? urlInfo.cleanText : text;
+    const emojiSplit = splitSourceTextAndEmojis(textForSplit);
     if (emojiSplit.isEmojiOnly) {
-      return { text: emojiSplit.original, emojis: [] };
+      return { text: reattachUrlsToTranslation(emojiSplit.original, urlInfo), emojis: [] };
     }
 
     const sourceLang = msgLang === "ko" ? "한국어" : "베트남어";
@@ -8886,7 +9241,7 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
         if (p.text && p.text.trim()) {
           const parsed = parseTranslationWithEmojis(p.text.trim(), srcForAi, tlCode);
           if (parsed.text) {
-            return { text: reattachOriginalEmojis(parsed.text, emojiSplit), emojis: parsed.emojis };
+            return { text: reattachUrlsToTranslation(reattachOriginalEmojis(parsed.text, emojiSplit), urlInfo), emojis: parsed.emojis };
           }
         }
       }
@@ -8897,7 +9252,7 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
       if (groqOut) {
         const parsed = parseTranslationWithEmojis(groqOut, srcForAi, tlCode);
         if (parsed.text) {
-          return { text: reattachOriginalEmojis(parsed.text, emojiSplit), emojis: parsed.emojis };
+          return { text: reattachUrlsToTranslation(reattachOriginalEmojis(parsed.text, emojiSplit), urlInfo), emojis: parsed.emojis };
         }
       }
     } catch {}
@@ -8905,7 +9260,7 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
     const freeRaw = await translateWithFreeGoogle(srcForAi, slCode, tlCode);
     const freeClean = stripAllEmojisFromTranslation(freeRaw, []).text;
     const freeText = sanitizeTranslatedText(freeClean || freeRaw, srcForAi, tlCode);
-    return { text: reattachOriginalEmojis(freeText, emojiSplit), emojis: [] };
+    return { text: reattachUrlsToTranslation(reattachOriginalEmojis(freeText, emojiSplit), urlInfo), emojis: [] };
   }
 
   async function translateIncomingMessageByTs(msgTs, isManual = false) {
@@ -9266,12 +9621,15 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
 
     try {
       const msgLang = target.lang || myRole;
-      const emojiSplit = splitSourceTextAndEmojis(editedOrig);
+      const urlInfo = splitTextAndUrls(editedOrig);
+      const emojiSplit = splitSourceTextAndEmojis(urlInfo.hasUrls ? urlInfo.cleanText : editedOrig);
       let newTrans = "";
       let newReplyEmojis = [];
 
-      if (emojiSplit.isEmojiOnly) {
-        newTrans = emojiSplit.original;
+      if (urlInfo.isUrlOnly) {
+        newTrans = editedOrig;
+      } else if (emojiSplit.isEmojiOnly) {
+        newTrans = reattachUrlsToTranslation(emojiSplit.original, urlInfo);
       } else {
         const sourceLang = msgLang === "ko" ? "한국어" : "베트남어";
         const targetLang = msgLang === "ko" ? "베트남어" : "한국어";
@@ -9305,7 +9663,7 @@ ${srcForAi}${emojiSplit.toneHint}`;
             if (p.text && p.text.trim()) {
               const parsedTr = parseTranslationWithEmojis(p.text.trim(), srcForAi, tlCode);
               if (parsedTr.text) {
-                newTrans = reattachOriginalEmojis(parsedTr.text, emojiSplit);
+                newTrans = reattachUrlsToTranslation(reattachOriginalEmojis(parsedTr.text, emojiSplit), urlInfo);
                 newReplyEmojis = parsedTr.emojis;
                 break;
               }
@@ -9319,7 +9677,7 @@ ${srcForAi}${emojiSplit.toneHint}`;
             if (gRaw) {
               const parsedTr = parseTranslationWithEmojis(gRaw, srcForAi, tlCode);
               if (parsedTr.text) {
-                newTrans = reattachOriginalEmojis(parsedTr.text, emojiSplit);
+                newTrans = reattachUrlsToTranslation(reattachOriginalEmojis(parsedTr.text, emojiSplit), urlInfo);
                 newReplyEmojis = parsedTr.emojis;
               }
             }
@@ -9329,7 +9687,7 @@ ${srcForAi}${emojiSplit.toneHint}`;
           const freeRaw = await translateWithFreeGoogle(srcForAi, slCode, tlCode);
           const freeClean = stripAllEmojisFromTranslation(freeRaw, []).text;
           const freeText = sanitizeTranslatedText(freeClean || freeRaw, srcForAi, tlCode);
-          if (freeText) newTrans = reattachOriginalEmojis(freeText, emojiSplit);
+          if (freeText) newTrans = reattachUrlsToTranslation(reattachOriginalEmojis(freeText, emojiSplit), urlInfo);
         }
       }
 
@@ -9409,10 +9767,13 @@ ${srcForAi}${emojiSplit.toneHint}`;
           newReplyEmojis = crossRes.replyEmojis;
         }
       } else {
-        // 텍스트 메시지인 경우: 이모티콘 분리 후 원문 의미를 벗어나지 않고 문맥에 맞게 재번역
-        const emojiSplit = splitSourceTextAndEmojis(target.original);
-        if (emojiSplit.isEmojiOnly) {
-          newTrans = emojiSplit.original;
+        // 텍스트 메시지인 경우: URL·이모티콘 분리 후 원문 의미를 벗어나지 않고 문맥에 맞게 재번역
+        const urlInfo = splitTextAndUrls(target.original);
+        const emojiSplit = splitSourceTextAndEmojis(urlInfo.hasUrls ? urlInfo.cleanText : target.original);
+        if (urlInfo.isUrlOnly) {
+          newTrans = target.original;
+        } else if (emojiSplit.isEmojiOnly) {
+          newTrans = reattachUrlsToTranslation(emojiSplit.original, urlInfo);
         } else {
           const srcForAi = emojiSplit.cleanText || emojiSplit.original;
           const systemInstruction = `너는 한국어와 베트남어 실시간 전문 통역사야.
@@ -9441,7 +9802,7 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
             if (p.text && p.text.trim()) {
               const parsedTr = parseTranslationWithEmojis(p.text.trim(), srcForAi, msgLang === "ko" ? "vi" : "ko");
               if (parsedTr.text) {
-                newTrans = reattachOriginalEmojis(parsedTr.text, emojiSplit);
+                newTrans = reattachUrlsToTranslation(reattachOriginalEmojis(parsedTr.text, emojiSplit), urlInfo);
                 newReplyEmojis = parsedTr.emojis;
                 break;
               }
@@ -14558,24 +14919,31 @@ ${getHonorificRule(myRole)}
 
         if (m.untranslated) {
           if (isMine) {
-            transDiv.textContent = m.original || "";
+            renderTextWithClickableLinks(transDiv, m.original || "");
             origDiv.textContent = t().waitingPartnerTranslate;
           } else if (translatingIncomingSet.has(m.ts)) {
             transDiv.textContent = t().micTranslating;
-            origDiv.textContent = m.original || "";
+            renderTextWithClickableLinks(origDiv, m.original || "");
           } else {
-            transDiv.textContent = m.original || "";
+            renderTextWithClickableLinks(transDiv, m.original || "");
             origDiv.textContent = t().untranslatedHint;
           }
         } else {
-          const isPureEmojiSame = Boolean(
+          const isSameText = Boolean(
             m.translated && m.original &&
-            m.translated.trim() === m.original.trim() &&
-            splitSourceTextAndEmojis(m.original).isEmojiOnly
+            m.translated.trim() === m.original.trim()
           );
-          transDiv.textContent = m.translated || "";
-          origDiv.textContent = isPureEmojiSame ? "" : (m.original || "");
-          if (isPureEmojiSame) origDiv.classList.add("hidden");
+          const hideDuplicateOrig = isSameText && (
+            splitSourceTextAndEmojis(m.original).isEmojiOnly ||
+            splitTextAndUrls(m.original).isUrlOnly
+          );
+          renderTextWithClickableLinks(transDiv, m.translated || "");
+          if (hideDuplicateOrig) {
+            origDiv.textContent = "";
+            origDiv.classList.add("hidden");
+          } else {
+            renderTextWithClickableLinks(origDiv, m.original || "");
+          }
         }
         topDiv.appendChild(transDiv);
 
@@ -14595,6 +14963,12 @@ ${getHonorificRule(myRole)}
 
         div.appendChild(topDiv);
         div.appendChild(origDiv);
+
+        const msgUrls = extractUniqueMessageUrls(m);
+        if (msgUrls.length > 0) {
+          const linkCardsEl = buildMessageLinkCardsEl(msgUrls);
+          if (linkCardsEl) div.appendChild(linkCardsEl);
+        }
       }
 
       const footerDiv = document.createElement("div");
@@ -21935,11 +22309,15 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
       let replyEmojis = [];
       let isUntranslated = false;
 
-      const emojiSplit = splitSourceTextAndEmojis(spokenText);
+      const urlInfo = splitTextAndUrls(spokenText);
+      const emojiSplit = splitSourceTextAndEmojis(urlInfo.hasUrls ? urlInfo.cleanText : spokenText);
 
-      if (emojiSplit.isEmojiOnly) {
+      if (urlInfo.isUrlOnly) {
+        // 인터넷 주소만 보낸 경우 번역 API 호출 없이 원본 그대로 즉시 전송
+        translated = spokenText;
+      } else if (emojiSplit.isEmojiOnly) {
         // 이모티콘만 보낸 경우 번역 API 호출 없이 즉시 전송
-        translated = emojiSplit.original;
+        translated = reattachUrlsToTranslation(emojiSplit.original, urlInfo);
       } else if (sendRawWithoutTranslate) {
         isUntranslated = true;
       } else {
@@ -22024,7 +22402,7 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
         }
 
         if (translatedClean && !isUntranslated) {
-          translated = reattachOriginalEmojis(translatedClean, emojiSplit);
+          translated = reattachUrlsToTranslation(reattachOriginalEmojis(translatedClean, emojiSplit), urlInfo);
         }
       }
 
