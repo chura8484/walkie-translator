@@ -1380,20 +1380,109 @@
       padding: 24px;
       z-index: 2;
     }
-    #videoConvertBtn {
-      padding: 11px 20px;
+    #videoModalLoading.tap-play-mode {
+      background: rgba(0, 0, 0, 0.42);
+    }
+    .video-dl-card {
+      width: 100%;
+      max-width: 310px;
+      background: rgba(20, 24, 32, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 16px;
+      padding: 18px 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 11px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.58);
+    }
+    #videoModalLoading.tap-play-mode .video-dl-card {
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      padding: 0;
+    }
+    #videoDlProgressWrap {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .video-dl-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.16);
+      overflow: hidden;
+    }
+    #videoDlProgressFill {
+      width: 0%;
+      height: 100%;
+      border-radius: 6px;
+      background: linear-gradient(90deg, #29b6f6, #00e676);
+      transition: width 0.18s ease-out;
+    }
+    #videoDlProgressPct {
+      font-size: 13px;
+      font-weight: 800;
+      color: #80d8ff;
+      letter-spacing: 0.2px;
+    }
+    #videoDlProgressMeta {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.82);
+    }
+    .video-loading-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+    }
+    #videoConvertBtn,
+    #videoStreamNowBtn,
+    #videoRetryDlBtn,
+    #videoPlayTapBtn {
+      padding: 10px 18px;
       border: none;
       border-radius: 22px;
-      background: #0078ff;
       color: #fff;
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: bold;
       cursor: pointer;
+    }
+    #videoConvertBtn {
+      background: #0078ff;
       box-shadow: 0 4px 14px rgba(0, 120, 255, 0.45);
     }
     #videoConvertBtn:disabled {
       opacity: 0.6;
       cursor: wait;
+    }
+    #videoStreamNowBtn {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      font-size: 12.5px;
+      padding: 8px 15px;
+    }
+    #videoRetryDlBtn {
+      background: #ef6c00;
+      box-shadow: 0 4px 12px rgba(239, 108, 0, 0.4);
+    }
+    #videoPlayTapBtn {
+      padding: 14px 26px;
+      font-size: 16px;
+      border-radius: 28px;
+      background: rgba(0, 120, 255, 0.94);
+      border: 2px solid rgba(255, 255, 255, 0.72);
+      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.58);
+    }
+    #videoPlayTapBtn:active,
+    #videoStreamNowBtn:active,
+    #videoRetryDlBtn:active {
+      transform: scale(0.95);
     }
     #videoModal .video-modal-actions {
       position: fixed;
@@ -2551,8 +2640,20 @@
   <div id="videoModalStage">
     <video id="videoModalPlayer" playsinline webkit-playsinline controls></video>
     <div id="videoModalLoading" class="hidden">
-      <div id="videoModalLoadingText">⏳ 동영상 불러오는 중...</div>
-      <button id="videoConvertBtn" class="hidden" onclick="convertCurrentVideoViaCloudinary()">🔄 변환하여 업로드</button>
+      <div class="video-dl-card" onclick="event.stopPropagation()">
+        <div id="videoModalLoadingText">⏳ 동영상 불러오는 중...</div>
+        <div id="videoDlProgressWrap" class="hidden">
+          <div class="video-dl-track"><div id="videoDlProgressFill"></div></div>
+          <div id="videoDlProgressPct">0%</div>
+          <div id="videoDlProgressMeta"></div>
+        </div>
+        <div class="video-loading-actions">
+          <button id="videoPlayTapBtn" class="hidden" onclick="handleVideoTapToPlay(event)">▶ 터치해서 재생</button>
+          <button id="videoStreamNowBtn" class="hidden" onclick="switchCurrentVideoToStreaming(event)">▶ 바로 재생 (스트리밍)</button>
+          <button id="videoRetryDlBtn" class="hidden" onclick="retryCurrentVideoLoad(event)">🔄 다시 받기</button>
+          <button id="videoConvertBtn" class="hidden" onclick="convertCurrentVideoViaCloudinary()">🔄 변환하여 업로드</button>
+        </div>
+      </div>
     </div>
   </div>
   <div class="photo-modal-actions video-modal-actions">
@@ -2709,7 +2810,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v174</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v175</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2874,7 +2975,10 @@
 </footer>
 
 <script>
-  const APP_VERSION = 174;
+  const APP_VERSION = 175;
+  const VIDEO_PRELOAD_MAX_BYTES = 80 * 1024 * 1024;
+  const VIDEO_IDB_CACHE_MAX_BYTES = 150 * 1024 * 1024;
+  const VIDEO_DL_STALL_TIMEOUT_MS = 30000;
   const CLOUDINARY_CLOUD_NAME = "fcovkyoe";
   const CLOUDINARY_UPLOAD_PRESET = "anhem_video";
   const CLOUDINARY_MAX_BYTES = 100 * 1024 * 1024;
@@ -3192,7 +3296,15 @@
       linkCopyBtn: "📋 복사",
       linkCopiedBtn: "✅ 복사됨",
       linkCopiedToast: "✅ 주소가 복사되었습니다",
-      linkCopyFailToast: "⚠️ 복사에 실패했습니다"
+      linkCopyFailToast: "⚠️ 복사에 실패했습니다",
+      videoDownloading: "📥 동영상 다운로드 중...",
+      videoStreamingPrep: "⏳ 대용량 스트리밍 준비 중...",
+      videoBufferingPct: "버퍼링",
+      videoStreamNowBtn: "▶ 바로 재생 (스트리밍)",
+      videoRetryDlBtn: "🔄 다시 받기",
+      videoTapToPlayBtn: "▶ 터치해서 재생",
+      videoDlFailed: "⚠️ 동영상 다운로드에 실패했습니다.",
+      videoDlStalled: "⚠️ 네트워크 응답이 없어 다운로드가 중단되었습니다."
     },
     vi: {
       lockTitle: "🔒 Nhập mật khẩu phòng",
@@ -3383,7 +3495,15 @@
       linkCopyBtn: "📋 Sao chép",
       linkCopiedBtn: "✅ Đã chép",
       linkCopiedToast: "✅ Đã sao chép liên kết",
-      linkCopyFailToast: "⚠️ Không thể sao chép"
+      linkCopyFailToast: "⚠️ Không thể sao chép",
+      videoDownloading: "📥 Đang tải video xuống...",
+      videoStreamingPrep: "⏳ Đang chuẩn bị phát trực tiếp...",
+      videoBufferingPct: "Đang đệm",
+      videoStreamNowBtn: "▶ Phát ngay (trực tiếp)",
+      videoRetryDlBtn: "🔄 Tải lại",
+      videoTapToPlayBtn: "▶ Chạm để phát",
+      videoDlFailed: "⚠️ Không thể tải video xuống.",
+      videoDlStalled: "⚠️ Mạng chậm, quá trình tải video bị gián đoạn."
     }
   };
 
@@ -5822,6 +5942,9 @@
       }
 
       if (r2Meta && r2Meta.videoKey) {
+        if (workBlob && workBlob.size > 0 && workBlob.size <= VIDEO_PRELOAD_MAX_BYTES) {
+          cacheDownloadedVideoBlob(job.ts, workBlob, r2Meta.mime || job.mime || "video/mp4", "r2", getR2VideoUrl(r2Meta.videoKey));
+        }
         await idbDelete("video_queue", job.ts);
         if (pendingVideoQueue[0] && pendingVideoQueue[0].ts === job.ts) {
           pendingVideoQueue.shift();
@@ -7958,6 +8081,7 @@
     if (videoReturnWatchdogTimer) { clearTimeout(videoReturnWatchdogTimer); videoReturnWatchdogTimer = null; }
     if (partnerUploadBannerTimer) { clearInterval(partnerUploadBannerTimer); partnerUploadBannerTimer = null; }
     abortAllActiveVideoTransfers("logout");
+    abortActiveVideoDownload();
     reportVideoUploadStatus("done", {}, { force: true, keepalive: true });
     pendingVideoQueue = [];
     dismissedPartnerUploadKey = "";
@@ -12560,11 +12684,26 @@ Quy tắc:
         let tempBlobUrl = "";
 
         if (item.videoStorage === "r2" && item.videoKey) {
-          srcUrl = getR2VideoUrl(item.videoKey);
-          isCrossOrigin = true;
+          const r2Url = getR2VideoUrl(item.videoKey);
+          const localRec = await getCachedVideoBlob(item.ts, "r2", r2Url);
+          if (localRec && localRec.blob) {
+            tempBlobUrl = URL.createObjectURL(localRec.blob);
+            srcUrl = tempBlobUrl;
+            isCrossOrigin = false;
+          } else {
+            srcUrl = r2Url;
+            isCrossOrigin = true;
+          }
         } else if (item.videoStorage === "cloudinary" && item.videoUrl) {
-          srcUrl = item.videoUrl;
-          isCrossOrigin = true;
+          const localRec = await getCachedVideoBlob(item.ts, "cloudinary", item.videoUrl);
+          if (localRec && localRec.blob) {
+            tempBlobUrl = URL.createObjectURL(localRec.blob);
+            srcUrl = tempBlobUrl;
+            isCrossOrigin = false;
+          } else {
+            srcUrl = item.videoUrl;
+            isCrossOrigin = true;
+          }
         } else {
           // 기존 Firebase 저장 영상은 트래픽 절약을 위해 로컬 캐시(메모리/IndexedDB)에 있을 때만 자동 복구
           let cached = videoCache[item.ts];
@@ -12692,34 +12831,316 @@ Quy tắc:
     }
   }
 
-  /* ================= 전체화면 동영상 플레이어 ================= */
+  /* ================= 전체화면 동영상 플레이어 (80MB 하이브리드 다운로드 · 로컬 캐시 · 스트리밍) ================= */
 
   const videoModal = document.getElementById("videoModal");
   const videoModalStage = document.getElementById("videoModalStage");
   const videoModalPlayer = document.getElementById("videoModalPlayer");
   const videoModalLoading = document.getElementById("videoModalLoading");
   const videoModalLoadingText = document.getElementById("videoModalLoadingText");
+  const videoDlProgressWrap = document.getElementById("videoDlProgressWrap");
+  const videoDlProgressFill = document.getElementById("videoDlProgressFill");
+  const videoDlProgressPct = document.getElementById("videoDlProgressPct");
+  const videoDlProgressMeta = document.getElementById("videoDlProgressMeta");
+  const videoPlayTapBtn = document.getElementById("videoPlayTapBtn");
+  const videoStreamNowBtn = document.getElementById("videoStreamNowBtn");
+  const videoRetryDlBtn = document.getElementById("videoRetryDlBtn");
   const videoConvertBtn = document.getElementById("videoConvertBtn");
   let isConvertingVideo = false;
+  let videoModalSessionId = 0;
+  let activeVideoDownloadCtrl = null;
+  let activeVideoDownloadStallTimer = null;
 
-  function setVideoModalOverlay(text, showConvertBtn = false) {
-    if (videoModalLoadingText) videoModalLoadingText.textContent = text || "";
+  function abortActiveVideoDownload() {
+    if (activeVideoDownloadStallTimer) {
+      clearInterval(activeVideoDownloadStallTimer);
+      activeVideoDownloadStallTimer = null;
+    }
+    if (activeVideoDownloadCtrl) {
+      try { activeVideoDownloadCtrl.abort(); } catch {}
+      activeVideoDownloadCtrl = null;
+    }
+  }
+
+  function setVideoModalOverlay(text, optsOrShowConvert = false) {
+    const opts = (typeof optsOrShowConvert === "object" && optsOrShowConvert !== null)
+      ? optsOrShowConvert
+      : { showConvertBtn: Boolean(optsOrShowConvert) };
+    const uiTxt = t();
+    if (videoModalLoading) {
+      videoModalLoading.classList.toggle("tap-play-mode", Boolean(opts.tapPlayMode));
+      videoModalLoading.classList.remove("hidden");
+    }
+    if (videoModalLoadingText) {
+      videoModalLoadingText.textContent = text || "";
+      videoModalLoadingText.classList.toggle("hidden", !text);
+    }
+    if (videoDlProgressWrap) {
+      const showProg = Boolean(opts.showProgress);
+      videoDlProgressWrap.classList.toggle("hidden", !showProg);
+      if (showProg) {
+        const pct = Math.max(0, Math.min(100, Math.round(Number(opts.pct || 0))));
+        if (videoDlProgressFill) videoDlProgressFill.style.width = `${Math.max(2, pct)}%`;
+        if (videoDlProgressPct) videoDlProgressPct.textContent = opts.pctLabel || `${pct}%`;
+        if (videoDlProgressMeta) {
+          videoDlProgressMeta.textContent = opts.metaLabel || "";
+          videoDlProgressMeta.classList.toggle("hidden", !opts.metaLabel);
+        }
+      }
+    }
+    if (videoPlayTapBtn) {
+      videoPlayTapBtn.textContent = uiTxt.videoTapToPlayBtn;
+      videoPlayTapBtn.classList.toggle("hidden", !opts.showPlayTapBtn);
+    }
+    if (videoStreamNowBtn) {
+      videoStreamNowBtn.textContent = uiTxt.videoStreamNowBtn;
+      videoStreamNowBtn.classList.toggle("hidden", !opts.showStreamNowBtn);
+    }
+    if (videoRetryDlBtn) {
+      videoRetryDlBtn.textContent = uiTxt.videoRetryDlBtn;
+      videoRetryDlBtn.classList.toggle("hidden", !opts.showRetryBtn);
+    }
     if (videoConvertBtn) {
       videoConvertBtn.textContent = myRole === "ko" ? "🔄 변환하여 업로드" : "🔄 Chuyển đổi & tải lên";
       videoConvertBtn.disabled = false;
-      videoConvertBtn.classList.toggle("hidden", !showConvertBtn);
+      videoConvertBtn.classList.toggle("hidden", !opts.showConvertBtn);
     }
-    if (videoModalLoading) videoModalLoading.classList.remove("hidden");
+  }
+
+  function updateVideoDownloadProgressUI(pct, loadedBytes, totalBytes, bps, opts = {}) {
+    const safePct = totalBytes > 0 ? Math.max(0, Math.min(99, Math.round(pct))) : 0;
+    let pctLabel = "";
+    if (totalBytes > 0) {
+      if (totalBytes >= 1024 * 1024) {
+        const totalMb = (totalBytes / (1024 * 1024)).toFixed(1);
+        const sentMb = Math.min(Number(totalMb), loadedBytes / (1024 * 1024)).toFixed(1);
+        pctLabel = `${safePct}% · ${sentMb} / ${totalMb}MB`;
+      } else {
+        pctLabel = `${safePct}% · ${formatBytesHuman(loadedBytes)} / ${formatBytesHuman(totalBytes)}`;
+      }
+    } else {
+      pctLabel = loadedBytes >= 1024 * 1024
+        ? `${(loadedBytes / (1024 * 1024)).toFixed(1)}MB`
+        : formatBytesHuman(loadedBytes);
+    }
+    const spdTxt = formatUploadSpeedText(bps);
+    let etaTxt = "";
+    if (totalBytes > 0 && bps > 30000 && loadedBytes < totalBytes) {
+      const remSec = Math.ceil((totalBytes - loadedBytes) / bps);
+      etaTxt = formatVideoUploadEta(remSec, false);
+    }
+    const metaLabel = [spdTxt ? `⚡ ${spdTxt}` : "", etaTxt].filter(Boolean).join(" · ");
+    setVideoModalOverlay(opts.title || t().videoDownloading, {
+      showProgress: true,
+      pct: totalBytes > 0 ? safePct : Math.min(90, Math.max(8, Math.round((loadedBytes / (10 * 1024 * 1024)) * 35))),
+      pctLabel,
+      metaLabel,
+      showStreamNowBtn: Boolean(opts.allowStreamNow)
+    });
   }
 
   function hideVideoModalOverlay() {
+    if (videoModalLoading) {
+      videoModalLoading.classList.remove("tap-play-mode");
+      videoModalLoading.classList.add("hidden");
+    }
+    if (videoDlProgressWrap) videoDlProgressWrap.classList.add("hidden");
+    if (videoPlayTapBtn) videoPlayTapBtn.classList.add("hidden");
+    if (videoStreamNowBtn) videoStreamNowBtn.classList.add("hidden");
+    if (videoRetryDlBtn) videoRetryDlBtn.classList.add("hidden");
     if (videoConvertBtn) videoConvertBtn.classList.add("hidden");
-    if (videoModalLoading) videoModalLoading.classList.add("hidden");
+  }
+
+  function showVideoTapToPlayOverlay() {
+    setVideoModalOverlay("", {
+      tapPlayMode: true,
+      showPlayTapBtn: true
+    });
+  }
+
+  function handleVideoTapToPlay(e) {
+    if (e) e.stopPropagation();
+    hideVideoModalOverlay();
+    try {
+      const p = videoModalPlayer.play();
+      if (p && typeof p.catch === "function") {
+        p.catch(() => {});
+      }
+    } catch {}
+  }
+
+  function switchCurrentVideoToStreaming(e) {
+    if (e) e.stopPropagation();
+    if (!currentModalVideoMsg || videoModal.classList.contains("hidden")) return;
+    const msg = currentModalVideoMsg;
+    abortActiveVideoDownload();
+    openVideoModal(msg, { forceStream: true });
+  }
+
+  function retryCurrentVideoLoad(e) {
+    if (e) e.stopPropagation();
+    if (!currentModalVideoMsg || videoModal.classList.contains("hidden")) return;
+    openVideoModal(currentModalVideoMsg, { forceStream: false });
+  }
+
+  async function getCachedVideoBlob(ts, expectedStorage, expectedUrl) {
+    try {
+      const rec = await idbGet("videos", ts);
+      if (!rec || !rec.blob || !(rec.blob instanceof Blob) || rec.blob.size <= 0) return null;
+      if (expectedStorage && rec.storage && rec.storage !== expectedStorage) return null;
+      if (expectedUrl && rec.cachedUrl && rec.cachedUrl !== expectedUrl) return null;
+      return { blob: rec.blob, mime: rec.mime || rec.blob.type || "video/mp4" };
+    } catch {
+      return null;
+    }
+  }
+
+  async function pruneLocalVideoBlobCache(excludeTs = 0) {
+    try {
+      const all = await idbGetAll("videos");
+      if (!Array.isArray(all) || all.length === 0) return;
+      const blobItems = all
+        .filter(it => it && it.ts && it.blob && it.blob.size > 0)
+        .sort((a, b) => Number(a.cachedAt || a.ts || 0) - Number(b.cachedAt || b.ts || 0));
+      let totalBytes = blobItems.reduce((sum, it) => sum + Number(it.size || it.blob.size || 0), 0);
+      for (const it of blobItems) {
+        if (totalBytes <= VIDEO_IDB_CACHE_MAX_BYTES) break;
+        if (Number(it.ts) === Number(excludeTs)) continue;
+        await idbDelete("videos", it.ts);
+        totalBytes -= Number(it.size || it.blob.size || 0);
+      }
+    } catch {}
+  }
+
+  function cacheDownloadedVideoBlob(ts, blob, mime, storage, cachedUrl) {
+    if (!ts || !blob || blob.size <= 0 || blob.size > VIDEO_PRELOAD_MAX_BYTES) return;
+    idbPut("videos", {
+      ts,
+      blob,
+      mime: mime || blob.type || "video/mp4",
+      size: blob.size,
+      storage: storage || "r2",
+      cachedUrl: cachedUrl || "",
+      cachedAt: Date.now()
+    }).then(() => pruneLocalVideoBlobCache(ts)).catch(() => {});
+  }
+
+  async function downloadVideoBlobWithProgress(url, opts = {}) {
+    const {
+      expectedBytes = 0,
+      fallbackMime = "video/mp4",
+      maxBytes = VIDEO_PRELOAD_MAX_BYTES,
+      sessionId = 0,
+      onProgress = null
+    } = opts;
+
+    abortActiveVideoDownload();
+    const ctrl = new AbortController();
+    activeVideoDownloadCtrl = ctrl;
+
+    let stalled = false;
+    let abortedForTooLarge = false;
+    let lastActivityAt = Date.now();
+
+    activeVideoDownloadStallTimer = setInterval(() => {
+      if (Date.now() - lastActivityAt >= VIDEO_DL_STALL_TIMEOUT_MS) {
+        stalled = true;
+        try { ctrl.abort(); } catch {}
+      }
+    }, 2000);
+
+    try {
+      const res = await fetch(url, { method: "GET", signal: ctrl.signal });
+      if (sessionId !== videoModalSessionId) return { cancelled: true };
+      if (res.status === 404) return { notFound: true };
+      if (!res.ok) throw new Error(`http_${res.status}`);
+
+      lastActivityAt = Date.now();
+      const clHeader = res.headers.get("content-length");
+      const headerBytes = (clHeader !== null && clHeader !== "" && Number.isFinite(Number(clHeader))) ? Number(clHeader) : 0;
+      const totalBytes = headerBytes > 0 ? headerBytes : Math.max(0, Number(expectedBytes || 0));
+      const respMime = (res.headers.get("content-type") || fallbackMime || "video/mp4").split(";")[0].trim() || "video/mp4";
+
+      if (maxBytes > 0 && headerBytes > maxBytes) {
+        abortedForTooLarge = true;
+        try { ctrl.abort(); } catch {}
+        return { tooLargeForPreload: true, totalBytes: headerBytes };
+      }
+
+      if (!res.body || typeof res.body.getReader !== "function") {
+        const blob = await res.blob();
+        if (sessionId !== videoModalSessionId) return { cancelled: true };
+        return { blob, mime: respMime, size: blob.size };
+      }
+
+      const reader = res.body.getReader();
+      const chunks = [];
+      let received = 0;
+      const startedAt = Date.now();
+      let lastUiAt = 0;
+      let smoothBps = 0;
+
+      if (onProgress) onProgress(0, 0, totalBytes, 0);
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (sessionId !== videoModalSessionId) {
+          try { await reader.cancel(); } catch {}
+          chunks.length = 0;
+          return { cancelled: true };
+        }
+        if (done) break;
+        if (value && value.byteLength > 0) {
+          received += value.byteLength;
+          lastActivityAt = Date.now();
+          if (maxBytes > 0 && received > maxBytes) {
+            abortedForTooLarge = true;
+            chunks.length = 0;
+            try { await reader.cancel(); } catch {}
+            return { tooLargeForPreload: true, totalBytes: received };
+          }
+          chunks.push(value);
+
+          const now = Date.now();
+          if (onProgress && (now - lastUiAt >= 120 || (totalBytes > 0 && received >= totalBytes))) {
+            lastUiAt = now;
+            const elapsedSec = Math.max(0.25, (now - startedAt) / 1000);
+            const curBps = received / elapsedSec;
+            smoothBps = smoothBps > 0 ? (smoothBps * 0.45 + curBps * 0.55) : curBps;
+            const pct = totalBytes > 0 ? Math.min(99, Math.round((received / totalBytes) * 100)) : 0;
+            onProgress(pct, received, totalBytes, smoothBps);
+          }
+        }
+      }
+
+      const blob = new Blob(chunks, { type: respMime });
+      chunks.length = 0;
+      return { blob, mime: respMime, size: blob.size };
+    } catch (err) {
+      if (abortedForTooLarge) return { tooLargeForPreload: true };
+      if (stalled) throw new Error("dl_stalled");
+      if (sessionId !== videoModalSessionId || (err && err.name === "AbortError")) {
+        return { cancelled: true };
+      }
+      throw err;
+    } finally {
+      if (activeVideoDownloadStallTimer) {
+        clearInterval(activeVideoDownloadStallTimer);
+        activeVideoDownloadStallTimer = null;
+      }
+      if (activeVideoDownloadCtrl === ctrl) {
+        activeVideoDownloadCtrl = null;
+      }
+    }
   }
   const videoRotateBtn = document.getElementById("videoRotateBtn");
 
   if (videoModalStage) {
     videoModalStage.addEventListener("touchstart", (e) => {
+      if (e.target && e.target.closest && e.target.closest("button")) {
+        videoSwipeTracking = false;
+        return;
+      }
       if (e.touches.length !== 1) {
         videoSwipeTracking = false;
         return;
@@ -12775,20 +13196,30 @@ Quy tắc:
     });
   }
 
-  async function openVideoModal(rawMsg) {
+  async function openVideoModal(rawMsg, opts = {}) {
     if (!rawMsg || !rawMsg.ts) return;
     const msg = findMediaItemByTs(rawMsg.ts) || rawMsg;
     if (isVideoExpiredMsg(msg)) return;
     stopCurrentAudio();
+    abortActiveVideoDownload();
+    const mySessionId = ++videoModalSessionId;
     try {
       videoModalPlayer.onloadedmetadata = null;
       videoModalPlayer.onloadeddata = null;
       videoModalPlayer.oncanplay = null;
+      videoModalPlayer.onplay = null;
+      videoModalPlayer.onplaying = null;
+      videoModalPlayer.onprogress = null;
+      videoModalPlayer.onwaiting = null;
       videoModalPlayer.ontimeupdate = null;
       videoModalPlayer.onended = null;
       videoModalPlayer.onerror = null;
       videoModalPlayer.pause();
     } catch {}
+    if (currentVideoObjectUrl && currentVideoObjectUrl.startsWith("blob:")) {
+      try { URL.revokeObjectURL(currentVideoObjectUrl); } catch {}
+      currentVideoObjectUrl = "";
+    }
     currentModalVideoTs = msg.ts;
     currentModalVideoMsg = msg;
     currentModalVideoUrl = "";
@@ -12809,8 +13240,10 @@ Quy tắc:
     let recoveredThumbDone = false;
     let darkThumbAttempts = 0;
     pendingDarkVideoThumb = null;
+    const isAlive = () => (mySessionId === videoModalSessionId && currentModalVideoTs === msg.ts && !videoModal.classList.contains("hidden"));
+
     const tryRecoverThumb = (forceFallback = false) => {
-      if (!needsThumbRecovery || recoveredThumbDone || currentModalVideoTs !== msg.ts) return;
+      if (!needsThumbRecovery || recoveredThumbDone || !isAlive()) return;
       const cap = captureThumbFromVideoEl(videoModalPlayer);
       if (cap.dataUrl) {
         if (!cap.isDark) {
@@ -12838,7 +13271,7 @@ Quy tắc:
     };
     if (msg.videoThumb) {
       isThumbDataUrlDark(msg.ts, msg.videoThumb).then((isBlack) => {
-        if (isBlack && currentModalVideoTs === msg.ts && !recoveredThumbDone && !videoModal.classList.contains("hidden")) {
+        if (isBlack && isAlive() && !recoveredThumbDone) {
           needsThumbRecovery = true;
           isReplacingDarkThumb = true;
           tryRecoverThumb(false);
@@ -12846,121 +13279,250 @@ Quy tắc:
       }).catch(() => {});
     }
 
-    // 0) Cloudinary 호환 변환 동영상 재생
-    if (msg.videoStorage === "cloudinary" && msg.videoUrl) {
-      currentModalVideoUrl = msg.videoUrl;
-      currentModalVideoStorage = "cloudinary";
-      currentModalVideoMime = "video/mp4";
-      if (currentVideoObjectUrl && currentVideoObjectUrl.startsWith("blob:")) {
-        try { URL.revokeObjectURL(currentVideoObjectUrl); } catch {}
-        currentVideoObjectUrl = "";
+    const attemptPlayWithFallback = () => {
+      if (!isAlive()) return;
+      try {
+        const p = videoModalPlayer.play();
+        if (p && typeof p.then === "function") {
+          p.then(() => {
+            if (isAlive()) hideVideoModalOverlay();
+          }).catch(() => {
+            if (isAlive() && !videoModalPlayer.error && videoModalPlayer.paused) {
+              showVideoTapToPlayOverlay();
+            }
+          });
+        }
+      } catch {
+        if (isAlive() && !videoModalPlayer.error && videoModalPlayer.paused) {
+          showVideoTapToPlayOverlay();
+        }
       }
-      videoModalPlayer.crossOrigin = "anonymous";
-      const onReady = () => {
-        if (currentModalVideoTs !== msg.ts || videoModal.classList.contains("hidden")) return;
-        hideVideoModalOverlay();
-        tryRecoverThumb();
-      };
-      videoModalPlayer.onloadeddata = onReady;
-      videoModalPlayer.oncanplay = onReady;
-      videoModalPlayer.ontimeupdate = () => tryRecoverThumb(false);
-      videoModalPlayer.onended = () => tryRecoverThumb(true);
-      videoModalPlayer.onerror = () => {
-        if (currentModalVideoTs !== msg.ts || videoModal.classList.contains("hidden")) return;
-        const mErr = videoModalPlayer.error;
+    };
+
+    const handleR2OrCldPlayError = async (storageKind, remoteUrl) => {
+      if (!isAlive()) return;
+      const mErr = videoModalPlayer.error;
+      if (storageKind === "cloudinary") {
         const detail = `Cloudinary 오류(${mErr ? mErr.code : "?"})`;
         logAppError("video_play_cld", detail);
         setVideoModalOverlay(
           myRole === "ko"
             ? `⚠️ 변환된 동영상을 불러오지 못했습니다.\n(${detail})\n\n잠시 후 다시 열거나 💾 저장 버튼을 이용해 주세요.`
             : `⚠️ Không thể phát video đã chuyển đổi.\n(${detail})`,
-          false
+          { showRetryBtn: true }
         );
-      };
-      videoModalPlayer.src = msg.videoUrl;
-      videoModalPlayer.play().catch(() => {
-        if (currentModalVideoTs === msg.ts && !videoModalPlayer.error) hideVideoModalOverlay();
-      });
-      return;
-    }
-
-    // 1) Cloudflare R2 원본 스트리밍 재생 (HTTP 206 Range 지원)
-    if (msg.videoStorage === "r2" && msg.videoKey) {
-      const streamUrl = getR2VideoUrl(msg.videoKey);
-      currentModalVideoUrl = streamUrl;
-      currentModalVideoStorage = "r2";
-      currentModalVideoMime = msg.videoMime || "video/mp4";
-      if (currentVideoObjectUrl && currentVideoObjectUrl.startsWith("blob:")) {
-        try { URL.revokeObjectURL(currentVideoObjectUrl); } catch {}
-        currentVideoObjectUrl = "";
+        return;
       }
 
-      videoModalPlayer.crossOrigin = "anonymous";
+      const codeMap = { 1: "중단됨(1)", 2: "네트워크(2)", 3: "디코딩/코덱(3)", 4: "형식 미지원(4)" };
+      const codeTxt = mErr ? (codeMap[mErr.code] || `코드 ${mErr.code}`) : "알 수 없음";
+      let srvInfo = "";
+      let srvOk = false;
+      let isEmptyServerFile = false;
+      try {
+        const headRes = await fetch(remoteUrl, { method: "HEAD", cache: "no-store" });
+        if (!isAlive()) return;
+        if (headRes.status === 404) {
+          closeVideoModal(false);
+          await markVideoFailedOrExpired(msg.ts);
+          return;
+        }
+        srvOk = headRes.ok;
+        const clRaw = headRes.headers.get("content-length");
+        const hasCl = (clRaw !== null && clRaw !== "" && Number.isFinite(Number(clRaw)));
+        const clNum = hasCl ? Number(clRaw) : -1;
+        const ct = headRes.headers.get("content-type") || "";
+        isEmptyServerFile = (hasCl && clNum === 0);
+        srvInfo = `HTTP ${headRes.status}${ct ? ` · ${ct}` : ""}${hasCl ? ` · ${formatBytesHuman(clNum)}` : ""}`;
+      } catch {
+        srvInfo = "서버 응답 확인 불가";
+      }
+      const detail = `${codeTxt} · ${msg.videoMime || "unknown"} · ${formatBytesHuman(msg.videoSize || 0)} | ${srvInfo}`;
+      logAppError("video_play", detail);
+      const canConvert = srvOk && !isEmptyServerFile && (!msg.videoSize || msg.videoSize <= CLOUDINARY_MAX_BYTES);
+      const overlayMsg = isEmptyServerFile
+        ? (myRole === "ko"
+            ? `⚠️ 서버에 저장된 동영상 데이터가 비어 있습니다(0 B).\n(${detail})\n\n업로드 중 손상된 영상이므로 다시 전송해 주세요.`
+            : `⚠️ Dữ liệu video trên máy chủ bị trống (0 B).\n(${detail})\n\nVui lòng gửi lại video này.`)
+        : (myRole === "ko"
+            ? `⚠️ 이 브라우저에서 재생할 수 없는 동영상입니다.\n(${detail})\n\n${canConvert ? "아래 [변환하여 업로드]를 누르면 재생 가능한 MP4로 변환됩니다." : "상단 💾 저장 버튼으로 저장 후 갤러리에서 재생해 보세요."}`
+            : `⚠️ Trình duyệt không thể phát video này.\n(${detail})\n\n${canConvert ? "Bấm nút bên dưới để chuyển đổi sang MP4." : "Hãy bấm nút 💾 Lưu ở trên để xem."}`);
+      setVideoModalOverlay(overlayMsg, { showConvertBtn: canConvert });
+    };
+
+    const startBlobPlayback = (blob, storageKind, remoteUrl) => {
+      if (!isAlive()) return;
+      const blobUrl = URL.createObjectURL(blob);
+      if (currentVideoObjectUrl && currentVideoObjectUrl.startsWith("blob:")) {
+        try { URL.revokeObjectURL(currentVideoObjectUrl); } catch {}
+      }
+      currentVideoObjectUrl = blobUrl;
+      videoModalPlayer.removeAttribute("crossorigin");
+
+      let playbackStarted = false;
       const onReady = () => {
-        if (currentModalVideoTs !== msg.ts || videoModal.classList.contains("hidden")) return;
-        hideVideoModalOverlay();
-        tryRecoverThumb();
+        if (!isAlive()) return;
+        tryRecoverThumb(false);
+        if (!playbackStarted) {
+          playbackStarted = true;
+          hideVideoModalOverlay();
+          attemptPlayWithFallback();
+        }
       };
       videoModalPlayer.onloadedmetadata = () => {
-        if (currentModalVideoTs !== msg.ts || videoModal.classList.contains("hidden")) return;
+        if (!isAlive()) return;
         if (videoModalPlayer.duration === Infinity) {
           fixInfiniteVideoDuration(videoModalPlayer, () => {
-            if (currentModalVideoTs === msg.ts && !videoModal.classList.contains("hidden")) {
-              videoModalPlayer.play().catch(() => {});
-            }
+            if (isAlive()) attemptPlayWithFallback();
           });
         }
       };
       videoModalPlayer.onloadeddata = onReady;
       videoModalPlayer.oncanplay = onReady;
+      videoModalPlayer.onplay = () => { if (isAlive()) hideVideoModalOverlay(); };
+      videoModalPlayer.onplaying = () => { if (isAlive()) hideVideoModalOverlay(); };
       videoModalPlayer.ontimeupdate = () => tryRecoverThumb(false);
       videoModalPlayer.onended = () => tryRecoverThumb(true);
-      videoModalPlayer.onerror = async () => {
-        if (currentModalVideoTs !== msg.ts || videoModal.classList.contains("hidden")) return;
-        const mErr = videoModalPlayer.error;
-        const codeMap = { 1: "중단됨(1)", 2: "네트워크(2)", 3: "디코딩/코덱(3)", 4: "형식 미지원(4)" };
-        const codeTxt = mErr ? (codeMap[mErr.code] || `코드 ${mErr.code}`) : "알 수 없음";
-        let srvInfo = "";
-        let srvOk = false;
-        let isEmptyServerFile = false;
+      videoModalPlayer.onerror = () => handleR2OrCldPlayError(storageKind, remoteUrl);
+
+      videoModalPlayer.src = blobUrl;
+      videoModalPlayer.load();
+      attemptPlayWithFallback();
+    };
+
+    const startStreamingPlayback = (storageKind, remoteUrl) => {
+      if (!isAlive()) return;
+      if (currentVideoObjectUrl && currentVideoObjectUrl.startsWith("blob:")) {
+        try { URL.revokeObjectURL(currentVideoObjectUrl); } catch {}
+        currentVideoObjectUrl = "";
+      }
+      videoModalPlayer.crossOrigin = "anonymous";
+
+      const updateStreamBufferOverlay = () => {
+        if (!isAlive() || (!videoModalPlayer.paused && videoModalPlayer.readyState >= 3)) return;
+        if (videoModalLoading && videoModalLoading.classList.contains("hidden")) return;
+        let bufPct = 0;
         try {
-          const headRes = await fetch(streamUrl, { method: "HEAD", cache: "no-store" });
-          if (headRes.status === 404) {
-            closeVideoModal(false);
-            await markVideoFailedOrExpired(msg.ts);
-            return;
+          const dur = videoModalPlayer.duration;
+          if (dur && isFinite(dur) && dur > 0 && videoModalPlayer.buffered && videoModalPlayer.buffered.length > 0) {
+            const end = videoModalPlayer.buffered.end(videoModalPlayer.buffered.length - 1);
+            bufPct = Math.max(0, Math.min(99, Math.round((end / dur) * 100)));
           }
-          srvOk = headRes.ok;
-          const clRaw = headRes.headers.get("content-length");
-          const hasCl = (clRaw !== null && clRaw !== "" && Number.isFinite(Number(clRaw)));
-          const clNum = hasCl ? Number(clRaw) : -1;
-          const ct = headRes.headers.get("content-type") || "";
-          isEmptyServerFile = (hasCl && clNum === 0);
-          srvInfo = `HTTP ${headRes.status}${ct ? ` · ${ct}` : ""}${hasCl ? ` · ${formatBytesHuman(clNum)}` : ""}`;
-        } catch {
-          srvInfo = "서버 응답 확인 불가";
-        }
-        const detail = `${codeTxt} · ${msg.videoMime || "unknown"} · ${formatBytesHuman(msg.videoSize || 0)} | ${srvInfo}`;
-        logAppError("video_play", detail);
-        const canConvert = srvOk && !isEmptyServerFile && (!msg.videoSize || msg.videoSize <= CLOUDINARY_MAX_BYTES);
-        const overlayMsg = isEmptyServerFile
-          ? (myRole === "ko"
-              ? `⚠️ 서버에 저장된 동영상 데이터가 비어 있습니다(0 B).\n(${detail})\n\n업로드 중 손상된 영상이므로 다시 전송해 주세요.`
-              : `⚠️ Dữ liệu video trên máy chủ bị trống (0 B).\n(${detail})\n\nVui lòng gửi lại video này.`)
-          : (myRole === "ko"
-              ? `⚠️ 이 브라우저에서 재생할 수 없는 동영상입니다.\n(${detail})\n\n${canConvert ? "아래 [변환하여 업로드]를 누르면 재생 가능한 MP4로 변환됩니다." : "상단 💾 저장 버튼으로 저장 후 갤러리에서 재생해 보세요."}`
-              : `⚠️ Trình duyệt không thể phát video này.\n(${detail})\n\n${canConvert ? "Bấm nút bên dưới để chuyển đổi sang MP4." : "Hãy bấm nút 💾 Lưu ở trên để xem."}`);
-        setVideoModalOverlay(overlayMsg, canConvert);
+        } catch {}
+        const sizeLabel = msg.videoSize > 0 ? formatBytesHuman(msg.videoSize) : "";
+        setVideoModalOverlay(t().videoStreamingPrep, {
+          showProgress: true,
+          pct: Math.max(5, bufPct),
+          pctLabel: bufPct > 0 ? `${t().videoBufferingPct} ${bufPct}%` : t().videoLoading,
+          metaLabel: sizeLabel
+        });
       };
 
-      videoModalPlayer.src = streamUrl;
-      videoModalPlayer.play().catch(() => {
-        if (currentModalVideoTs === msg.ts && !videoModalPlayer.error) hideVideoModalOverlay();
-      });
+      const onReady = () => {
+        if (!isAlive()) return;
+        hideVideoModalOverlay();
+        tryRecoverThumb(false);
+      };
+      videoModalPlayer.onloadedmetadata = () => {
+        if (!isAlive()) return;
+        updateStreamBufferOverlay();
+        if (videoModalPlayer.duration === Infinity) {
+          fixInfiniteVideoDuration(videoModalPlayer, () => {
+            if (isAlive()) attemptPlayWithFallback();
+          });
+        }
+      };
+      videoModalPlayer.onprogress = updateStreamBufferOverlay;
+      videoModalPlayer.onwaiting = updateStreamBufferOverlay;
+      videoModalPlayer.onloadeddata = onReady;
+      videoModalPlayer.oncanplay = onReady;
+      videoModalPlayer.onplay = () => { if (isAlive()) hideVideoModalOverlay(); };
+      videoModalPlayer.onplaying = () => { if (isAlive()) hideVideoModalOverlay(); };
+      videoModalPlayer.ontimeupdate = () => tryRecoverThumb(false);
+      videoModalPlayer.onended = () => tryRecoverThumb(true);
+      videoModalPlayer.onerror = () => handleR2OrCldPlayError(storageKind, remoteUrl);
+
+      updateStreamBufferOverlay();
+      videoModalPlayer.src = remoteUrl;
+      attemptPlayWithFallback();
+    };
+
+    // 0) Cloudinary 호환 변환 동영상 / 1) Cloudflare R2 원본 동영상 (80MB 하이브리드 다운로드 & 로컬 캐시)
+    const isCloudinary = (msg.videoStorage === "cloudinary" && msg.videoUrl);
+    const isR2 = (msg.videoStorage === "r2" && msg.videoKey);
+    if (isCloudinary || isR2) {
+      const storageKind = isCloudinary ? "cloudinary" : "r2";
+      const remoteUrl = isCloudinary ? msg.videoUrl : getR2VideoUrl(msg.videoKey);
+      currentModalVideoUrl = remoteUrl;
+      currentModalVideoStorage = storageKind;
+      currentModalVideoMime = isCloudinary ? "video/mp4" : (msg.videoMime || "video/mp4");
+
+      // A) 이미 이 기기에 받아둔 로컬 캐시가 있으면 다운로드 없이 즉시 재생
+      if (!opts.forceStream) {
+        const cachedLocal = await getCachedVideoBlob(msg.ts, storageKind, remoteUrl);
+        if (!isAlive()) return;
+        if (cachedLocal && cachedLocal.blob) {
+          currentModalVideoMime = cachedLocal.mime || currentModalVideoMime;
+          startBlobPlayback(cachedLocal.blob, storageKind, remoteUrl);
+          return;
+        }
+      }
+
+      // B) 80MB 초과 대용량 또는 사용자가 '바로 재생'을 선택한 경우 -> iOS 메모리 보호를 위해 스트리밍 + 버퍼링률 표시
+      const knownSize = Number(msg.videoSize || 0);
+      if (opts.forceStream || knownSize > VIDEO_PRELOAD_MAX_BYTES) {
+        startStreamingPlayback(storageKind, remoteUrl);
+        return;
+      }
+
+      // C) 80MB 이하 (또는 크기 미확인) -> 진행률 표시하며 다운로드 완료 후 로컬 캐시 저장 & 재생
+      updateVideoDownloadProgressUI(0, 0, knownSize, 0, { allowStreamNow: true });
+      try {
+        const dl = await downloadVideoBlobWithProgress(remoteUrl, {
+          expectedBytes: knownSize,
+          fallbackMime: currentModalVideoMime,
+          maxBytes: VIDEO_PRELOAD_MAX_BYTES,
+          sessionId: mySessionId,
+          onProgress: (pct, loaded, total, bps) => {
+            if (isAlive()) {
+              updateVideoDownloadProgressUI(pct, loaded, total, bps, { allowStreamNow: true });
+            }
+          }
+        });
+        if (!isAlive() || (dl && dl.cancelled)) return;
+        if (dl && dl.notFound) {
+          closeVideoModal(false);
+          await markVideoFailedOrExpired(msg.ts);
+          return;
+        }
+        if (dl && dl.tooLargeForPreload) {
+          startStreamingPlayback(storageKind, remoteUrl);
+          return;
+        }
+        if (!dl || !dl.blob || dl.blob.size <= 0) {
+          const emptyMsg = myRole === "ko"
+            ? "⚠️ 서버에 저장된 동영상 데이터가 비어 있습니다(0 B).\n\n업로드 중 손상된 영상이므로 다시 전송해 주세요."
+            : "⚠️ Dữ liệu video trên máy chủ bị trống (0 B).\n\nVui lòng gửi lại video này.";
+          setVideoModalOverlay(emptyMsg, { showRetryBtn: false });
+          return;
+        }
+        currentModalVideoMime = dl.mime || currentModalVideoMime;
+        cacheDownloadedVideoBlob(msg.ts, dl.blob, currentModalVideoMime, storageKind, remoteUrl);
+        startBlobPlayback(dl.blob, storageKind, remoteUrl);
+      } catch (err) {
+        if (!isAlive()) return;
+        const errMsg = err && err.message ? err.message : "dl_fail";
+        logAppError("video_download", `${errMsg} · ${formatBytesHuman(knownSize)}`);
+        const baseText = errMsg === "dl_stalled" ? t().videoDlStalled : t().videoDlFailed;
+        setVideoModalOverlay(`${baseText}\n(${errMsg})`, {
+          showRetryBtn: true,
+          showStreamNowBtn: true
+        });
+      }
       return;
     }
 
-    // 2) 기존 Firebase 저장 동영상 하위 호환 재생
+    // 2) 기존 Firebase 저장 동영상 하위 호환 재생 (다운로드 진행바 지원)
     try {
       currentModalVideoStorage = "firebase";
       videoModalPlayer.removeAttribute("crossorigin");
@@ -12974,9 +13536,28 @@ Quy tắc:
         }
       }
       if (!cached) {
-        const res = await fetchWithTimeout(`${getVideoBaseUrl()}/${msg.ts}.json`, { method: "GET" }, 35000);
-        if (!res.ok) throw new Error("video_fetch_failed");
-        cached = await readJsonAndTrackFirebase(res);
+        const fbUrl = `${getVideoBaseUrl()}/${msg.ts}.json`;
+        updateVideoDownloadProgressUI(0, 0, 0, 0, { allowStreamNow: false });
+        const dl = await downloadVideoBlobWithProgress(fbUrl, {
+          expectedBytes: 0,
+          fallbackMime: "application/json",
+          maxBytes: 0,
+          sessionId: mySessionId,
+          onProgress: (pct, loaded, total, bps) => {
+            if (isAlive()) {
+              updateVideoDownloadProgressUI(pct, loaded, total, bps, { allowStreamNow: false });
+            }
+          }
+        });
+        if (!isAlive() || (dl && dl.cancelled)) return;
+        if (!dl || !dl.blob || dl.notFound) {
+          closeVideoModal(false);
+          await markVideoFailedOrExpired(msg.ts);
+          return;
+        }
+        const rawText = await dl.blob.text();
+        trackFirebaseTraffic(rawText.length + 220);
+        try { cached = rawText ? JSON.parse(rawText) : null; } catch { cached = null; }
         if (!cached || !cached.data) {
           closeVideoModal(false);
           await markVideoFailedOrExpired(msg.ts);
@@ -12987,7 +13568,7 @@ Quy tắc:
         idbPut("videos", { ts: msg.ts, data: cached.data, mime: cached.mime });
       }
 
-      if (videoModal.classList.contains("hidden") || currentModalVideoTs !== msg.ts) return;
+      if (!isAlive()) return;
 
       currentModalVideoMime = cached.mime || "video/mp4";
       const blobUrl = base64ToBlobUrl(cached.data, currentModalVideoMime);
@@ -12997,20 +13578,20 @@ Quy tắc:
       currentVideoObjectUrl = blobUrl;
 
       videoModalPlayer.onloadedmetadata = () => {
-        if (currentModalVideoTs !== msg.ts || videoModal.classList.contains("hidden")) return;
+        if (!isAlive()) return;
         if (videoModalPlayer.duration === Infinity) {
           fixInfiniteVideoDuration(videoModalPlayer, () => {
-            if (currentModalVideoTs === msg.ts && !videoModal.classList.contains("hidden")) {
-              videoModalPlayer.play().catch(() => {});
-            }
+            if (isAlive()) attemptPlayWithFallback();
           });
         }
       };
       videoModalPlayer.onloadeddata = () => tryRecoverThumb(false);
+      videoModalPlayer.onplay = () => { if (isAlive()) hideVideoModalOverlay(); };
+      videoModalPlayer.onplaying = () => { if (isAlive()) hideVideoModalOverlay(); };
       videoModalPlayer.ontimeupdate = () => tryRecoverThumb(false);
       videoModalPlayer.onended = () => tryRecoverThumb(true);
       videoModalPlayer.onerror = () => {
-        if (currentModalVideoTs !== msg.ts || videoModal.classList.contains("hidden")) return;
+        if (!isAlive()) return;
         const mErr = videoModalPlayer.error;
         const codeTxt = mErr ? `코드 ${mErr.code}` : "알 수 없음";
         const detail = `${codeTxt} · ${currentModalVideoMime || "unknown"}`;
@@ -13024,12 +13605,11 @@ Quy tắc:
       };
       videoModalPlayer.src = blobUrl;
       hideVideoModalOverlay();
-      videoModalPlayer.play().catch(() => {});
-    } catch {
-      hideVideoModalOverlay();
-      if (!videoModal.classList.contains("hidden")) {
-        closeVideoModal(false);
-      }
+      attemptPlayWithFallback();
+    } catch (fbErr) {
+      if (!isAlive()) return;
+      const errMsg = fbErr && fbErr.message ? fbErr.message : "fb_dl_fail";
+      setVideoModalOverlay(`${t().videoDlFailed}\n(${errMsg})`, { showRetryBtn: true });
     }
   }
 
@@ -13113,17 +13693,24 @@ Quy tắc:
             ? "☁️ 직접 업로드로 변환 재시도 중..."
             : "☁️ Đang thử tải lên trực tiếp...";
         }
-        let dlRes = null;
-        try {
-          dlRes = await fetchWithTimeout(srcUrl, { method: "GET" }, 60000);
-        } catch (fetchErr) {
-          throw new Error(`1차: ${firstReason} | 2차 GET 예외: ${(fetchErr && fetchErr.message) || fetchErr}`);
+        let blob = null;
+        let clHeader = "cache";
+        const localRec = await getCachedVideoBlob(msgTs, "r2", srcUrl);
+        if (localRec && localRec.blob && localRec.blob.size > 0) {
+          blob = localRec.blob;
+        } else {
+          let dlRes = null;
+          try {
+            dlRes = await fetchWithTimeout(srcUrl, { method: "GET" }, 60000);
+          } catch (fetchErr) {
+            throw new Error(`1차: ${firstReason} | 2차 GET 예외: ${(fetchErr && fetchErr.message) || fetchErr}`);
+          }
+          if (!dlRes.ok) {
+            throw new Error(`1차: ${firstReason} | 2차 R2 HTTP ${dlRes.status}`);
+          }
+          blob = await dlRes.blob();
+          clHeader = dlRes.headers.get("content-length") || "?";
         }
-        if (!dlRes.ok) {
-          throw new Error(`1차: ${firstReason} | 2차 R2 HTTP ${dlRes.status}`);
-        }
-        const blob = await dlRes.blob();
-        const clHeader = dlRes.headers.get("content-length") || "?";
         if (!blob || blob.size <= 0) {
           throw new Error(`1차: ${firstReason} | 2차 수신 0B (CL=${clHeader})`);
         }
@@ -13217,6 +13804,8 @@ Quy tắc:
 
   function closeVideoModal(fromPopState = false) {
     if (videoModal.classList.contains("hidden")) return;
+    videoModalSessionId++;
+    abortActiveVideoDownload();
     if (pendingDarkVideoThumb && pendingDarkVideoThumb.ts === currentModalVideoTs && pendingDarkVideoThumb.dataUrl) {
       const flushThumb = pendingDarkVideoThumb;
       pendingDarkVideoThumb = null;
@@ -13228,6 +13817,10 @@ Quy tắc:
       videoModalPlayer.onloadedmetadata = null;
       videoModalPlayer.onloadeddata = null;
       videoModalPlayer.oncanplay = null;
+      videoModalPlayer.onplay = null;
+      videoModalPlayer.onplaying = null;
+      videoModalPlayer.onprogress = null;
+      videoModalPlayer.onwaiting = null;
       videoModalPlayer.ontimeupdate = null;
       videoModalPlayer.onended = null;
       videoModalPlayer.onerror = null;
@@ -20325,9 +20918,16 @@ ${getHonorificRule(myRole)}
       if (Number(msg.videoSize || 0) > VIDEO_AI_MAX_BYTES) {
         throw new Error("video_too_large_for_ai");
       }
-      const res = await fetchWithTimeout(getR2VideoUrl(msg.videoKey), { method: "GET" }, 45000);
-      if (!res.ok) return null;
-      const blob = await res.blob();
+      const r2Url = getR2VideoUrl(msg.videoKey);
+      let blob = null;
+      const localRec = await getCachedVideoBlob(ts, "r2", r2Url);
+      if (localRec && localRec.blob && localRec.blob.size > 0) {
+        blob = localRec.blob;
+      } else {
+        const res = await fetchWithTimeout(r2Url, { method: "GET" }, 45000);
+        if (!res.ok) return null;
+        blob = await res.blob();
+      }
       if (blob.size > VIDEO_AI_MAX_BYTES) {
         throw new Error("video_too_large_for_ai");
       }
