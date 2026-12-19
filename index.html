@@ -2831,7 +2831,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v179</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v180</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -3003,7 +3003,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 179;
+  const APP_VERSION = 180;
   const VIDEO_PRELOAD_MAX_BYTES = 80 * 1024 * 1024;
   const VIDEO_IDB_CACHE_MAX_BYTES = 150 * 1024 * 1024;
   const VIDEO_DL_STALL_TIMEOUT_MS = 30000;
@@ -3347,7 +3347,7 @@
       videoDlStalled: "⚠️ 네트워크 응답이 없어 다운로드가 중단되었습니다.",
       contextBoardLabel: "🧠 실시간 상황판 (자동)",
       contextBoardReset: "초기화",
-      contextBoardEmpty: "감지된 상태 없음 (근무·활동 대화 시 자동 표시)",
+      contextBoardEmpty: "감지된 상대방 상태 없음 (대화 시 자동 표시)",
       contextBoardClearedToast: "🧠 상황판이 초기화되었습니다"
     },
     vi: {
@@ -3550,7 +3550,7 @@
       videoDlStalled: "⚠️ Mạng chậm, quá trình tải video bị gián đoạn.",
       contextBoardLabel: "🧠 Tình trạng hiện tại (Tự động)",
       contextBoardReset: "Đặt lại",
-      contextBoardEmpty: "Chưa có trạng thái (tự cập nhật khi trò chuyện)",
+      contextBoardEmpty: "Chưa có trạng thái của anh (tự cập nhật khi trò chuyện)",
       contextBoardClearedToast: "🧠 Đã đặt lại trạng thái"
     }
   };
@@ -22912,21 +22912,15 @@ ${lines.join("\n")}`;
     if (!viewEl) return;
     const now = Date.now();
     const rawBoard = (roomState.contextBoard && typeof roomState.contextBoard === "object") ? roomState.contextBoard : null;
-    const koEntry = sanitizeContextBoardRole(rawBoard && rawBoard.ko, now);
-    const viEntry = sanitizeContextBoardRole(rawBoard && rawBoard.vi, now);
-    const lines = [];
+    const partnerRole = getOtherRole();
+    const partnerEntry = sanitizeContextBoardRole(rawBoard && rawBoard[partnerRole], now);
     if (myRole === "ko") {
-      const koDisp = formatContextRoleDisplayKo(koEntry, now);
-      if (koDisp) lines.push(`👨 나: ${koDisp}`);
-      const viDisp = formatContextRoleDisplayKo(viEntry, now);
-      if (viDisp) lines.push(`👩 상대방: ${viDisp}`);
+      const viDisp = formatContextRoleDisplayKo(partnerEntry, now);
+      viewEl.textContent = viDisp ? `👩 상대방: ${viDisp}` : t().contextBoardEmpty;
     } else {
-      const viDisp = formatContextRoleDisplayVi(viEntry);
-      if (viDisp) lines.push(`👩 Tôi: ${viDisp}`);
-      const koDisp = formatContextRoleDisplayVi(koEntry);
-      if (koDisp) lines.push(`👨 Anh: ${koDisp}`);
+      const koDisp = formatContextRoleDisplayVi(partnerEntry);
+      viewEl.textContent = koDisp ? `👨 Anh: ${koDisp}` : t().contextBoardEmpty;
     }
-    viewEl.textContent = lines.length > 0 ? lines.join("\n") : t().contextBoardEmpty;
   }
 
   // 이모티콘 단독·URL 단독 메시지만 상황판 갱신에서 제외 ("응", "Ừ", "아니" 같은 짧은 답변은 반드시 포함)
