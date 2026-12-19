@@ -2831,7 +2831,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v181</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v182</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -3003,7 +3003,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 181;
+  const APP_VERSION = 182;
   const VIDEO_PRELOAD_MAX_BYTES = 80 * 1024 * 1024;
   const VIDEO_IDB_CACHE_MAX_BYTES = 150 * 1024 * 1024;
   const VIDEO_DL_STALL_TIMEOUT_MS = 30000;
@@ -3061,7 +3061,7 @@
   const CONTEXT_BOARD_SENDER_DEBOUNCE_MS = 3000;
   const CONTEXT_BOARD_RECEIVER_BACKUP_MS = 6500;
   const CONTEXT_BOARD_MAX_CHAT_LINES = 10;
-  const VOICE_TAIL_BUFFER_MS = 240;
+  const VOICE_TAIL_BUFFER_MS = 150;
   const GLOSSARY_STORAGE_KEY = "wt_custom_glossary_v1";
   const GLOSSARY_META_KEY = "wt_glossary_meta_v1";
   const GLOSSARY_MAX_ITEMS = 20;
@@ -9971,24 +9971,15 @@ ${srcForAi}${emojiSplit.toneHint}`;
       let newTrans = "";
       let newReplyEmojis = [];
 
-      // 음성 메시지인 경우: 저장된 원본 오디오를 120Hz 필터 + Whisper + 3.8-flash(low) 정밀 교차 검증으로 재인식
+      // 음성 메시지인 경우: 중복 Whisper 호출 없이 저장된 원본 오디오를 3.8-flash(low)가 직접 청취해 교정·재번역
       const audioPayload = (target.hasAudio || target.audioData) ? await loadAudioPayloadForMsg(target) : null;
       if (audioPayload && audioPayload.data) {
-        const slCode = msgLang === "ko" ? "ko" : "vi";
-        const origBlob = base64ToBlob(audioPayload.data, audioPayload.mime || "audio/mp4");
-        const sttAudio = await preprocessVoiceBlobForStt(origBlob, audioPayload.mime || "audio/mp4");
-        const groqRes = await transcribeWithGroq(sttAudio.blob, sttAudio.mime, slCode, {
-          prompt: buildGlossaryWhisperHint(slCode)
-        });
-        const whisperDraft = (groqRes && groqRes.ok && groqRes.text) ? groqRes.text : "";
-        const sttBase64 = sttAudio.preprocessed ? await blobToBase64(sttAudio.blob) : audioPayload.data;
-
         const crossRes = await runGeminiAudioCrossCheck(
-          sttBase64,
-          sttAudio.mime,
+          audioPayload.data,
+          audioPayload.mime || "audio/mp4",
           msgLang,
           contextText,
-          whisperDraft
+          target.original || ""
         );
         if (crossRes.orig) newOrig = crossRes.orig;
         if (crossRes.trans) newTrans = crossRes.trans;
@@ -15196,10 +15187,10 @@ ${getHonorificRule(myRole)}
             if (p.thought) continue;
             if (p.text) { rawJson = p.text.trim(); break; }
           }
-          rawJson = rawJson.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
-          const parsed = JSON.parse(rawJson);
-          orig = (parsed.original || "").trim();
-          trans = (parsed.translated || "").trim();
+          const parsed = parseSafeJsonObject(rawJson);
+          if (!parsed) throw new Error("invalid json");
+          orig = String(parsed.original || "").trim();
+          trans = String(parsed.translated || "").trim();
           geminiDirectOk = true;
         } catch {
           geminiDirectOk = false;
@@ -16063,6 +16054,22 @@ ${getHonorificRule(myRole)}
     },
     required: ["ko_work", "ko_act", "vi_work", "vi_act", "reply_emojis"]
   };
+
+  function parseSafeJsonObject(rawText) {
+    let cleaned = String(rawText || "").trim();
+    if (!cleaned) return null;
+    cleaned = cleaned.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+    cleaned = cleaned.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+    const s = cleaned.indexOf("{");
+    const e = cleaned.lastIndexOf("}");
+    if (s === -1 || e <= s) return null;
+    try {
+      const obj = JSON.parse(cleaned.slice(s, e + 1));
+      return (obj && typeof obj === "object") ? obj : null;
+    } catch {
+      return null;
+    }
+  }
 
   function buildPureTranslateOutputInstruction(targetLang) {
     return `- 반드시 아래 JSON 형식으로만 응답해. (설명·코드블록 금지)
@@ -21851,8 +21858,7 @@ ${getHonorificRule(myRole)}
         if (p.thought) continue;
         if (p.text) { rawJson = p.text.trim(); break; }
       }
-      rawJson = rawJson.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
-      const parsed = JSON.parse(rawJson);
+      const parsed = parseSafeJsonObject(rawJson);
       if (parsed && Array.isArray(parsed.terms) && parsed.terms.length > 0) {
         await mergeGlossaryTerms(parsed.terms);
       }
@@ -21913,8 +21919,7 @@ ${lines.join("\n")}`;
         if (p.thought) continue;
         if (p.text) { rawJson = p.text.trim(); break; }
       }
-      rawJson = rawJson.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
-      const parsed = JSON.parse(rawJson);
+      const parsed = parseSafeJsonObject(rawJson);
       if (parsed && Array.isArray(parsed.terms) && parsed.terms.length > 0) {
         await mergeGlossaryTerms(parsed.terms);
       }
@@ -22257,7 +22262,7 @@ ${lines.join("\n")}`;
       }
 
       const mimeType = pickAudioMimeType();
-      const options = { audioBitsPerSecond: 128000 };
+      const options = { audioBitsPerSecond: 64000 };
       if (mimeType) options.mimeType = mimeType;
 
       audioChunks = [];
@@ -22280,7 +22285,7 @@ ${lines.join("\n")}`;
         if (e.data && e.data.size > 0) {
           audioChunks.push(e.data);
           // Fallback reactive bar level from chunk byte size when AudioContext outputs flat samples
-          const norm = Math.min(88, Math.max(12, Math.round((e.data.size / 2200) * 58)));
+          const norm = Math.min(88, Math.max(12, Math.round((e.data.size / 1200) * 58)));
           lastChunkVolLevel = norm;
           lastChunkAt = Date.now();
         }
@@ -22464,7 +22469,7 @@ ${lines.join("\n")}`;
     isFinishingRecording = true;
     isProcessing = true;
     setProcessingStage("recognizing");
-    // 말끝 어미·성조 잘림 방지를 위해 0.28초 테일 버퍼 녹음 후 정지
+    // 말끝 어미·성조 잘림 방지를 위해 0.15초 테일 버퍼 녹음 후 정지
     if (recTailStopTimer) clearTimeout(recTailStopTimer);
     recTailStopTimer = setTimeout(() => {
       recTailStopTimer = null;
@@ -22475,12 +22480,20 @@ ${lines.join("\n")}`;
     }, VOICE_TAIL_BUFFER_MS);
   }
 
-  async function finishTurnLock(extraPatch = {}) {
+  async function finishTurnLock(extraPatch = {}, opts = {}) {
     const patch = { ...extraPatch, lockedBy: "", lockedAt: 0 };
     if (roomState.reservedBy && roomState.reservedBy !== myRole) {
       patch.turnFor = roomState.reservedBy;
       patch.turnAt = Date.now();
       patch.reservedBy = "";
+    }
+    roomState.lockedBy = "";
+    roomState.lockedAt = 0;
+    if (opts && opts.nonBlocking) {
+      isProcessing = false;
+      setProcessingStage("idle");
+      patchRoom(patch).catch(() => {});
+      return;
     }
     await patchRoom(patch);
     isProcessing = false;
@@ -23445,80 +23458,17 @@ ${newMsgs.map(formatBoardLine).join("\n")}
     return new Blob([bytes], { type: mimeType || "audio/mp4" });
   }
 
-  async function preprocessVoiceBlobForStt(audioBlob, cleanMime) {
-    const fallback = { blob: audioBlob, mime: cleanMime || "audio/mp4", preprocessed: false };
-    try {
-      if (!audioBlob || audioBlob.size < 1024) return fallback;
-      const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!OfflineCtx) return fallback;
-
-      const arrBuf = await audioBlob.arrayBuffer();
-      if (!arrBuf || arrBuf.byteLength < 512) return fallback;
-
-      let decoded = null;
-      try {
-        // 하드웨어 오디오 경로(블루투스 등)를 건드리지 않고 OfflineAudioContext로 디코딩
-        const decCtx = new OfflineCtx(1, 16000, 16000);
-        decoded = await decCtx.decodeAudioData(arrBuf.slice(0));
-      } catch {
-        if (AudioCtx) {
-          const tmpCtx = new AudioCtx();
-          try {
-            decoded = await tmpCtx.decodeAudioData(arrBuf.slice(0));
-          } finally {
-            tmpCtx.close().catch(() => {});
-          }
-        }
-      }
-      if (!decoded || !decoded.length || decoded.duration <= 0.15 || decoded.duration > 120) {
-        return fallback;
-      }
-
-      const targetRate = LIVE_WAV_SAMPLE_RATE;
-      const targetLen = Math.max(1600, Math.ceil(decoded.duration * targetRate));
-      const offCtx = new OfflineCtx(1, targetLen, targetRate);
-      const src = offCtx.createBufferSource();
-      src.buffer = decoded;
-
-      // 차량 엔진·노면 저주파(120Hz 이하) 제거 + 16kHz 변환 안티앨리어싱(7.4kHz)
-      const hp = offCtx.createBiquadFilter();
-      hp.type = "highpass";
-      hp.frequency.value = 120;
-      hp.Q.value = 0.707;
-
-      const lp = offCtx.createBiquadFilter();
-      lp.type = "lowpass";
-      lp.frequency.value = 7400;
-      lp.Q.value = 0.707;
-
-      src.connect(hp);
-      hp.connect(lp);
-      lp.connect(offCtx.destination);
-      src.start(0);
-
-      const rendered = await offCtx.startRendering();
-      const pcm = rendered.getChannelData(0);
-      if (!pcm || pcm.length < 1600) return fallback;
-
-      const wavBlob = encodePcmToWavBlob([pcm], targetRate, targetRate);
-      if (!wavBlob || wavBlob.size < 1024) return fallback;
-      return { blob: wavBlob, mime: "audio/wav", preprocessed: true };
-    } catch {
-      return fallback;
-    }
-  }
-
   function shouldEscalateVoiceTo38(groqRes, durationSec = 0) {
-    // Whisper 확신도가 높은 또렷한 문장은 빠른 3.5-flash-lite 텍스트 번역으로 직행하고,
-    // 잡음·차량 주행·뭉개진 발음 등 확신도가 애매한 경우만 3.8-flash(low) 오디오 교차 검증으로 자동 승격
+    // 1KB 미만 빈 녹음은 3.8 호출 생략
+    if (groqRes && groqRes.ok && groqRes.skipped) return false;
+    // 평소 또렷한 발화는 빠른 3.5-flash-lite 텍스트 번역으로 직행하고,
+    // Whisper 실패·빈 결과 또는 뚜렷하게 뭉개진 발음만 3.8-flash(low) 오디오 교차 검증으로 자동 승격
     if (!groqRes || !groqRes.ok || !groqRes.text) return true;
-    if (groqRes.usedJsonFallback) return true;
-    if (typeof groqRes.minLogProb === "number" && groqRes.minLogProb < -0.45) return true;
-    if (typeof groqRes.avgLogProb === "number" && groqRes.avgLogProb < -0.38) return true;
-    if (typeof groqRes.maxNoSpeechProb === "number" && groqRes.maxNoSpeechProb > 0.35) return true;
-    if (typeof groqRes.maxCompressionRatio === "number" && groqRes.maxCompressionRatio > 2.2) return true;
-    if (durationSec >= 5 && groqRes.text.length < 6) return true;
+    if (typeof groqRes.minLogProb === "number" && groqRes.minLogProb < -0.80) return true;
+    if (typeof groqRes.avgLogProb === "number" && groqRes.avgLogProb < -0.65) return true;
+    if (typeof groqRes.maxNoSpeechProb === "number" && groqRes.maxNoSpeechProb > 0.55) return true;
+    if (typeof groqRes.maxCompressionRatio === "number" && groqRes.maxCompressionRatio > 2.6) return true;
+    if (durationSec >= 6 && groqRes.text.length < 6) return true;
     return false;
   }
 
@@ -23576,9 +23526,9 @@ ${getHonorificRule(msgLang)}
       if (p.thought) continue;
       if (p.text) { rawJson = p.text.trim(); break; }
     }
-    rawJson = rawJson.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
-    const parsed = JSON.parse(rawJson);
-    const outOrig = stripAllEmojisFromTranslation((parsed.original || "").trim(), []).text;
+    const parsed = parseSafeJsonObject(rawJson);
+    if (!parsed) throw new Error("invalid cross-check json");
+    const outOrig = stripAllEmojisFromTranslation(String(parsed.original || "").trim(), []).text;
     const rawEmojis = outOrig ? extractSanitizedReplyEmojis(parsed.emojis || parsed.replyEmojis || [], 6) : [];
     const cleaned = stripAllEmojisFromTranslation((parsed.translated || "").trim(), rawEmojis);
     const outTrans = sanitizeTranslatedText(cleaned.text, outOrig, msgLang === "ko" ? "vi" : "ko");
@@ -23632,8 +23582,8 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
               responseSchema: TRANSLATE_ONLY_SCHEMA
             }
           }, {
-            baseTimeoutMs: 6000,
-            fallbackTimeoutMs: 8000,
+            baseTimeoutMs: 4500,
+            fallbackTimeoutMs: 6500,
             onRetry: () => setProcessingStage("retrying")
           });
 
@@ -23671,16 +23621,13 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
         }
       };
 
-      // 재생용 원본 base64와 인식용 120Hz 주행소음 제거 WAV를 동시에 준비
-      const [base64Audio, sttAudio] = await Promise.all([
+      // 1단계: 원본 압축 오디오를 base64 변환과 동시에 Groq whisper-large-v3로 직송 (WAV 변환 생략으로 속도·용량 최적화)
+      const [base64Audio, groqRes] = await Promise.all([
         blobToBase64(audioBlob),
-        preprocessVoiceBlobForStt(audioBlob, cleanMime)
+        transcribeWithGroq(audioBlob, cleanMime, slCode, {
+          prompt: buildGlossaryWhisperHint(slCode)
+        })
       ]);
-
-      // 1단계: 전용 음성인식 Groq whisper-large-v3 (고유명사 단어장 힌트만 최소 전달)
-      const groqRes = await transcribeWithGroq(sttAudio.blob, sttAudio.mime, slCode, {
-        prompt: buildGlossaryWhisperHint(slCode)
-      });
       const whisperDraft = (groqRes && groqRes.ok && groqRes.text) ? groqRes.text : "";
 
       let orig = "";
@@ -23688,16 +23635,15 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
       let replyEmojis = [];
       let isUntranslated = false;
 
-      // 2단계: Whisper 확신도 기반 자동 분기 (또렷하면 빠른 3.5-flash-lite, 애매하면 3.8-flash(low) 교차 검증)
+      // 2단계: Whisper 확신도 기반 자동 분기 (평소에는 빠른 3.5-flash-lite 직행, 뭉개진 발음·실패 시만 3.8-flash(low) 교차 검증)
       const useCrossCheck38 = shouldEscalateVoiceTo38(groqRes, durationSec);
 
       if (useCrossCheck38) {
         setProcessingStage("translating");
         try {
-          const sttBase64 = sttAudio.preprocessed ? await blobToBase64(sttAudio.blob) : base64Audio;
           const crossRes = await runGeminiAudioCrossCheck(
-            sttBase64,
-            sttAudio.mime,
+            base64Audio,
+            cleanMime,
             myRole,
             contextText,
             whisperDraft,
@@ -23775,7 +23721,7 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
         skipPatchRoom: true,
         throwOnFail: true
       });
-      await finishTurnLock({ lastMsgTs: syncTs });
+      finishTurnLock({ lastMsgTs: syncTs }, { nonBlocking: true });
       sendPushToPartner("msg");
       if (!isContextBoardSkipMessage(newMsg)) {
         scheduleContextStateBoardUpdate(CONTEXT_BOARD_SENDER_DEBOUNCE_MS, msgTs, true);
@@ -23868,8 +23814,8 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
               responseSchema: TRANSLATE_ONLY_SCHEMA
             }
           }, {
-            baseTimeoutMs: 6000,
-            fallbackTimeoutMs: 8000,
+            baseTimeoutMs: 4500,
+            fallbackTimeoutMs: 6500,
             onRetry: () => setProcessingStage("retrying")
           });
 
