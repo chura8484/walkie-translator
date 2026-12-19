@@ -984,6 +984,27 @@
     }
     #unmuteAudioBadge:active { transform: translateX(-50%) scale(0.95); }
     .ko-honorific-box { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
+    .context-board-view {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 11px;
+      line-height: 1.45;
+      color: var(--text-sub);
+      white-space: pre-line;
+      word-break: break-word;
+    }
+    .context-board-reset-btn {
+      padding: 3px 7px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--btn-bg);
+      color: var(--btn-text);
+      font-size: 11px;
+      font-weight: bold;
+      cursor: pointer;
+    }
 
     #videoSubtitleOverlay {
       position: absolute;
@@ -2810,7 +2831,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v175</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v176</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -2856,6 +2877,13 @@
       <input id="customGlossaryInput" type="text" placeholder="대화에서 자동 수집 (쉼표로 수정)" />
       <button id="customGlossarySaveBtn" onclick="saveCustomGlossaryFromUI()">저장</button>
     </div>
+  </div>
+  <div id="contextBoardBox" class="ko-honorific-box">
+    <div class="setting-row">
+      <span id="settingContextBoardLabel">🧠 실시간 상황판 (자동)</span>
+      <button id="contextBoardResetBtn" class="context-board-reset-btn" onclick="clearContextBoardFromUI()">초기화</button>
+    </div>
+    <div id="contextBoardView" class="context-board-view">대화에서 자동 파악</div>
   </div>
   <div id="settingLangRow" class="setting-row">
     <span id="settingLangLabel">언어</span>
@@ -2975,7 +3003,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 175;
+  const APP_VERSION = 176;
   const VIDEO_PRELOAD_MAX_BYTES = 80 * 1024 * 1024;
   const VIDEO_IDB_CACHE_MAX_BYTES = 150 * 1024 * 1024;
   const VIDEO_DL_STALL_TIMEOUT_MS = 30000;
@@ -3030,7 +3058,16 @@
   const GLOSSARY_STORAGE_KEY = "wt_custom_glossary_v1";
   const GLOSSARY_META_KEY = "wt_glossary_meta_v1";
   const GLOSSARY_MAX_ITEMS = 20;
-  const MAX_CONTEXT_MSGS = 4;
+  const MAX_CONTEXT_MSGS = 8;
+  const CONTEXT_BOARD_STORAGE_KEY = "wt_context_board_v1";
+  const CONTEXT_BOARD_STATUS_TTL_MS = {
+    working: 13 * 60 * 60 * 1000,
+    commuting: 2 * 60 * 60 * 1000,
+    sleeping: 10 * 60 * 60 * 1000,
+    out: 4 * 60 * 60 * 1000,
+    home: 8 * 60 * 60 * 1000
+  };
+  const CONTEXT_BOARD_VALID_STATUSES = new Set(["working", "commuting", "home", "out", "sleeping", "unknown"]);
   const MAX_AUDIO_MSGS = 2000;
   const MAX_PHOTO_MSGS = 3000;
   const MAX_STORED_MSGS = 2000;
@@ -3304,7 +3341,11 @@
       videoRetryDlBtn: "🔄 다시 받기",
       videoTapToPlayBtn: "▶ 터치해서 재생",
       videoDlFailed: "⚠️ 동영상 다운로드에 실패했습니다.",
-      videoDlStalled: "⚠️ 네트워크 응답이 없어 다운로드가 중단되었습니다."
+      videoDlStalled: "⚠️ 네트워크 응답이 없어 다운로드가 중단되었습니다.",
+      contextBoardLabel: "🧠 실시간 상황판 (자동)",
+      contextBoardReset: "초기화",
+      contextBoardEmpty: "감지된 상황 없음 (대화 시 자동 갱신)",
+      contextBoardClearedToast: "🧠 상황판이 초기화되었습니다"
     },
     vi: {
       lockTitle: "🔒 Nhập mật khẩu phòng",
@@ -3503,7 +3544,11 @@
       videoRetryDlBtn: "🔄 Tải lại",
       videoTapToPlayBtn: "▶ Chạm để phát",
       videoDlFailed: "⚠️ Không thể tải video xuống.",
-      videoDlStalled: "⚠️ Mạng chậm, quá trình tải video bị gián đoạn."
+      videoDlStalled: "⚠️ Mạng chậm, quá trình tải video bị gián đoạn.",
+      contextBoardLabel: "🧠 Ngữ cảnh hội thoại (Tự động)",
+      contextBoardReset: "Đặt lại",
+      contextBoardEmpty: "Chưa có ngữ cảnh (tự cập nhật khi trò chuyện)",
+      contextBoardClearedToast: "🧠 Đã đặt lại ngữ cảnh"
     }
   };
 
@@ -6229,6 +6274,10 @@
   let koPartnerHonorific = (localStorage.getItem("wt_ko_partner_name") || "em bé").trim() || "em bé";
   let customGlossary = loadSavedGlossary();
   let isLearningGlossary = false;
+  let contextBoardTimer = null;
+  let contextBoardPendingTargetTs = 0;
+  let isUpdatingContextBoard = false;
+  let contextBoardRescanNeeded = false;
   let loadedMsgSyncTs = -1;
   let loadedAlbumTs = -1;
   let loadedVideoAlbumTs = -1;
@@ -6364,7 +6413,8 @@
     photoAlbum: [],
     videoAlbum: [],
     mediaKeep: {},
-    customGlossary: customGlossary.slice()
+    customGlossary: customGlossary.slice(),
+    contextBoard: null
   };
   let lastRenderSig = "";
 
@@ -6730,6 +6780,11 @@
       }
     }
     if (glBtn) glBtn.textContent = text.glossarySave;
+    const cbLbl = document.getElementById("settingContextBoardLabel");
+    const cbBtn = document.getElementById("contextBoardResetBtn");
+    if (cbLbl) cbLbl.textContent = text.contextBoardLabel;
+    if (cbBtn) cbBtn.textContent = text.contextBoardReset;
+    if (typeof renderContextBoardSettingsUI === "function") renderContextBoardSettingsUI();
 
     if (inAppName) {
       inAppBanner.textContent = `${text.inAppWarn} (${inAppName})`;
@@ -8133,6 +8188,9 @@
     if (emojiClearTimer) { clearTimeout(emojiClearTimer); emojiClearTimer = null; }
     if (doodleClearTimer) { clearTimeout(doodleClearTimer); doodleClearTimer = null; }
     if (liveSubClearTimer) { clearTimeout(liveSubClearTimer); liveSubClearTimer = null; }
+    if (contextBoardTimer) { clearTimeout(contextBoardTimer); contextBoardTimer = null; }
+    contextBoardPendingTargetTs = 0;
+    contextBoardRescanNeeded = false;
     passInput.value = "";
     updateVideoUploadBannerUI();
     updatePartnerUploadBannerUI();
@@ -8711,6 +8769,8 @@
     mediaKeepLoaded = false;
     pendingMediaKeepCount = 0;
     roomState.mediaKeep = {};
+    roomState.contextBoard = loadSavedContextBoard();
+    renderContextBoardSettingsUI();
     didSeedVideoAlbum = false;
     didRunServerMediaCleanup = false;
     didPruneRoomUsageHistory = false;
@@ -9310,7 +9370,7 @@
     return wrap;
   }
 
-  async function translateTextForLang(text, msgLang) {
+  async function translateTextForLang(text, msgLang, ctxOpts = {}) {
     const urlInfo = splitTextAndUrls(text);
     if (urlInfo.isUrlOnly) {
       return { text: String(text || "").trim(), emojis: [] };
@@ -9331,10 +9391,11 @@
 [규칙]
 ${getHonorificRule(msgLang)}
 - 반드시 입력된 ${sourceLang} 문장만 원문과 같은 문장 수·비슷한 길이의 간결한 구어체 ${targetLang}로 번역해. (원문에 없는 말 추가·원문 반복·설명 금지)
-${buildReplyEmojiOutputInstruction(targetLang)}`;
+${buildPureTranslateOutputInstruction(targetLang)}`;
 
-    const contextText = buildContextReference();
-    const userPrompt = `${contextText}[${sourceLang} → ${targetLang} 번역]\n${srcForAi}${emojiSplit.toneHint}`;
+    const contextText = buildContextReference(ctxOpts);
+    const glossaryNote = buildGlossaryPromptNote();
+    const userPrompt = `${contextText}${glossaryNote}[${sourceLang} → ${targetLang} 번역]\n${srcForAi}${emojiSplit.toneHint}`;
     const contents = [
       {
         role: "user",
@@ -9350,9 +9411,9 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
         contents,
         generationConfig: {
           temperature: 0.1,
-          maxOutputTokens: 380,
+          maxOutputTokens: 280,
           responseMimeType: "application/json",
-          responseSchema: TRANSLATE_WITH_EMOJIS_SCHEMA
+          responseSchema: TRANSLATE_ONLY_SCHEMA
         }
       }, {
         baseTimeoutMs: 6000,
@@ -9365,7 +9426,7 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
         if (p.text && p.text.trim()) {
           const parsed = parseTranslationWithEmojis(p.text.trim(), srcForAi, tlCode);
           if (parsed.text) {
-            return { text: reattachUrlsToTranslation(reattachOriginalEmojis(parsed.text, emojiSplit), urlInfo), emojis: parsed.emojis };
+            return { text: reattachUrlsToTranslation(reattachOriginalEmojis(parsed.text, emojiSplit), urlInfo), emojis: [] };
           }
         }
       }
@@ -9376,7 +9437,7 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
       if (groqOut) {
         const parsed = parseTranslationWithEmojis(groqOut, srcForAi, tlCode);
         if (parsed.text) {
-          return { text: reattachUrlsToTranslation(reattachOriginalEmojis(parsed.text, emojiSplit), urlInfo), emojis: parsed.emojis };
+          return { text: reattachUrlsToTranslation(reattachOriginalEmojis(parsed.text, emojiSplit), urlInfo), emojis: [] };
         }
       }
     } catch {}
@@ -9399,15 +9460,20 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
     renderMessages(true);
 
     try {
-      const trRes = await translateTextForLang(target.original, target.lang || "vi");
+      const isFreshIncoming = (Date.now() - Number(target.ts || 0)) < 30 * 60 * 1000;
+      const trRes = await translateTextForLang(target.original, target.lang || "vi", {
+        beforeTs: target.ts,
+        refTs: target.ts,
+        includeBoard: isFreshIncoming,
+        replyTo: target.replyTo || null
+      });
       const translated = trRes && trRes.text ? trRes.text : "";
-      const replyEmojis = (trRes && Array.isArray(trRes.emojis) && trRes.emojis.length > 0) ? trRes.emojis : null;
       if (!translated) throw new Error("empty translation");
 
       const curIdx = (roomState.messages || []).findIndex(m => m.ts === msgTs);
       if (curIdx !== -1) {
         const updated = roomState.messages.map((m, i) =>
-          i === curIdx ? { ...m, translated, untranslated: false, ...(replyEmojis ? { replyEmojis } : {}) } : m
+          i === curIdx ? { ...m, translated, untranslated: false } : m
         );
         roomState.messages = updated;
         translatingIncomingSet.delete(msgTs);
@@ -9423,6 +9489,7 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
         const syncTs = Date.now();
         loadedMsgSyncTs = syncTs;
         await saveMessagesToDb(updated, syncTs, { upsertMsg: updated[curIdx] });
+        scheduleContextStateBoardUpdate(1000, msgTs, true);
       }
     } catch {
       translatingIncomingSet.delete(msgTs);
@@ -9670,13 +9737,13 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
     return null;
   }
 
-  function buildContextBeforeTs(msgTs) {
-    const prevMsgs = (roomState.messages || [])
-      .filter(m => m.ts < msgTs && !m.hasPhoto && m.type !== "call_log" && m.original)
-      .slice(-MAX_CONTEXT_MSGS);
-    if (prevMsgs.length === 0) return "";
-    const lines = prevMsgs.map(m => `- (${m.lang === "ko" ? "한→베" : "베→한"}) ${m.original} / ${m.translated}`);
-    return `[이전 대화 문맥 참고]\n${lines.join("\n")}\n\n`;
+  function buildContextBeforeTs(msgTs, replyToObj = null) {
+    return buildContextReference({
+      beforeTs: msgTs,
+      refTs: msgTs,
+      includeBoard: false,
+      replyTo: replyToObj
+    });
   }
 
   function openRetranslateModal(msgTs, btnEl) {
@@ -9759,15 +9826,16 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
         const targetLang = msgLang === "ko" ? "베트남어" : "한국어";
         const slCode = msgLang === "ko" ? "ko" : "vi";
         const tlCode = msgLang === "ko" ? "vi" : "ko";
-        const contextText = buildContextBeforeTs(msgTs);
+        const contextText = buildContextBeforeTs(msgTs, target.replyTo || null);
+        const glossaryNote = buildGlossaryPromptNote();
         const srcForAi = emojiSplit.cleanText || emojiSplit.original;
 
         const systemInstruction = `너는 한국어와 베트남어 실시간 전문 통역사야.
 [규칙]
 ${getHonorificRule(msgLang)}
 - 원문의 뜻을 바꾸거나 없는 말을 덧붙이지 말고, 원문과 비슷한 길이의 간결하고 자연스러운 구어체 ${targetLang}로 번역해. (설명 금지)
-${buildReplyEmojiOutputInstruction(targetLang)}`;
-        const userPrompt = `${contextText}[${sourceLang} → ${targetLang} 번역]
+${buildPureTranslateOutputInstruction(targetLang)}`;
+        const userPrompt = `${contextText}${glossaryNote}[${sourceLang} → ${targetLang} 번역]
 ${srcForAi}${emojiSplit.toneHint}`;
 
         try {
@@ -9776,9 +9844,9 @@ ${srcForAi}${emojiSplit.toneHint}`;
             contents: [{ role: "user", parts: [{ text: userPrompt }] }],
             generationConfig: {
               temperature: 0.1,
-              maxOutputTokens: 380,
+              maxOutputTokens: 280,
               responseMimeType: "application/json",
-              responseSchema: TRANSLATE_WITH_EMOJIS_SCHEMA
+              responseSchema: TRANSLATE_ONLY_SCHEMA
             }
           }, { baseTimeoutMs: 6000, fallbackTimeoutMs: 8000 });
           const parts = data.candidates?.[0]?.content?.parts || [];
@@ -9831,6 +9899,9 @@ ${srcForAi}${emojiSplit.toneHint}`;
           await saveMessagesToDb(updated, syncTs, { upsertMsg: updated[curIdx] });
           // 수정된 문장에서 새로 교정된 고유명사를 단어장에 백그라운드 자동 학습
           learnGlossaryFromCorrection(prevOrig, editedOrig);
+          if (msgTs >= getLatestTextMessageTs()) {
+            scheduleContextStateBoardUpdate(1200, msgTs, true);
+          }
         }
       }
     } catch {
@@ -9860,7 +9931,14 @@ ${srcForAi}${emojiSplit.toneHint}`;
       const msgLang = target.lang || myRole;
       const sourceLang = msgLang === "ko" ? "한국어" : "베트남어";
       const targetLang = msgLang === "ko" ? "베트남어" : "한국어";
-      const contextText = buildContextBeforeTs(msgTs);
+      const isRecentMsg = (Date.now() - Number(msgTs || 0)) < 30 * 60 * 1000;
+      const contextText = buildContextReference({
+        beforeTs: msgTs,
+        refTs: msgTs,
+        includeBoard: isRecentMsg,
+        replyTo: target.replyTo || null
+      });
+      const glossaryNote = buildGlossaryPromptNote();
 
       let newOrig = target.original;
       let newTrans = "";
@@ -9887,9 +9965,6 @@ ${srcForAi}${emojiSplit.toneHint}`;
         );
         if (crossRes.orig) newOrig = crossRes.orig;
         if (crossRes.trans) newTrans = crossRes.trans;
-        if (Array.isArray(crossRes.replyEmojis) && crossRes.replyEmojis.length > 0) {
-          newReplyEmojis = crossRes.replyEmojis;
-        }
       } else {
         // 텍스트 메시지인 경우: URL·이모티콘 분리 후 원문 의미를 벗어나지 않고 문맥에 맞게 재번역
         const urlInfo = splitTextAndUrls(target.original);
@@ -9904,19 +9979,19 @@ ${srcForAi}${emojiSplit.toneHint}`;
 [규칙]
 ${getHonorificRule(msgLang)}
 - 원문의 뜻을 바꾸거나 없는 말을 덧붙이지 말고, 원문과 비슷한 길이의 간결하고 자연스러운 구어체 ${targetLang}로 번역해. (설명 금지)
-${buildReplyEmojiOutputInstruction(targetLang)}`;
+${buildPureTranslateOutputInstruction(targetLang)}`;
 
           const data = await callGeminiWithFallback({
             system_instruction: { parts: [{ text: systemInstruction }] },
             contents: [{
               role: "user",
-              parts: [{ text: `${contextText}[${sourceLang} → ${targetLang} 재번역]\n${srcForAi}${emojiSplit.toneHint}` }]
+              parts: [{ text: `${contextText}${glossaryNote}[${sourceLang} → ${targetLang} 재번역]\n${srcForAi}${emojiSplit.toneHint}` }]
             }],
             generationConfig: {
               temperature: 0.15,
-              maxOutputTokens: 380,
+              maxOutputTokens: 280,
               responseMimeType: "application/json",
-              responseSchema: TRANSLATE_WITH_EMOJIS_SCHEMA
+              responseSchema: TRANSLATE_ONLY_SCHEMA
             }
           }, { baseTimeoutMs: 5500, fallbackTimeoutMs: 7500 });
 
@@ -15931,23 +16006,35 @@ ${getHonorificRule(myRole)}
     return parts.join(" ").trim();
   }
 
-  const TRANSLATE_WITH_EMOJIS_SCHEMA = {
+  const TRANSLATE_ONLY_SCHEMA = {
     type: "OBJECT",
     properties: {
-      translated: { type: "STRING" },
-      emojis: {
+      translated: { type: "STRING" }
+    },
+    required: ["translated"]
+  };
+
+  const CONTEXT_BOARD_SCHEMA = {
+    type: "OBJECT",
+    properties: {
+      ko_status: { type: "STRING" },
+      ko_note: { type: "STRING" },
+      ko_changed: { type: "BOOLEAN" },
+      vi_status: { type: "STRING" },
+      vi_note: { type: "STRING" },
+      vi_changed: { type: "BOOLEAN" },
+      reply_emojis: {
         type: "ARRAY",
         items: { type: "STRING" }
       }
     },
-    required: ["translated", "emojis"]
+    required: ["ko_status", "ko_note", "ko_changed", "vi_status", "vi_note", "vi_changed", "reply_emojis"]
   };
 
-  function buildReplyEmojiOutputInstruction(targetLang) {
+  function buildPureTranslateOutputInstruction(targetLang) {
     return `- 반드시 아래 JSON 형식으로만 응답해. (설명·코드블록 금지)
-{"translated": "간결하고 자연스러운 구어체 ${targetLang} 번역문", "emojis": ["표정1", "표정2", "표정3", "표정4", "표정5", "표정6"]}
-- "translated"에는 어떤 이모티콘이나 답장·위로 문구(힘내요, 힘들었겠다 등)도 절대 넣지 말고 오직 순수 텍스트 번역문만 넣어. (원문 이모티콘은 시스템이 자동 부착함)
-- "emojis"에는 이 메시지를 받은 상대방이 답장·반응할 때 바로 누를 표정·감정 이모티콘 6개만 1개씩 넣어 (글자·단어·사물·음식·장소·기호 금지, ❤️ 제외).`;
+{"translated": "간결하고 자연스러운 구어체 ${targetLang} 번역문"}
+- "translated"에는 어떤 이모티콘이나 답장·위로 문구(힘내요, 힘들었겠다 등)도 절대 넣지 말고 오직 순수 텍스트 번역문만 넣어. (원문 이모티콘은 시스템이 자동 부착함)`;
   }
 
   function extractSanitizedReplyEmojis(rawInput, maxCount = 6) {
@@ -16093,6 +16180,7 @@ ${getHonorificRule(myRole)}
     if (msgs.length === 0) return [];
     const otherRole = getOtherRole();
     const now = Date.now();
+    const board = roomState.contextBoard;
 
     for (let i = msgs.length - 1; i >= 0; i--) {
       const m = msgs[i];
@@ -16103,6 +16191,17 @@ ${getHonorificRule(myRole)}
 
       if (m.lang === otherRole) {
         if (m.ts && (now - m.ts > EMOJI_AI_FRESH_MS)) return [];
+        // 1순위: 비동기 AI 상태판이 계산한 최신 상대방 메시지용 답장 이모티콘
+        if (
+          board &&
+          board.replyEmojisFor === myRole &&
+          Number(board.replyEmojisMsgTs || 0) === Number(m.ts || 0) &&
+          Array.isArray(board.replyEmojis) &&
+          board.replyEmojis.length > 0
+        ) {
+          return board.replyEmojis;
+        }
+        // 2순위: 기존 메시지 내장 추천 이모티콘 하위 호환
         if (Array.isArray(m.replyEmojis) && m.replyEmojis.length > 0) {
           return m.replyEmojis;
         }
@@ -18265,6 +18364,11 @@ ${getHonorificRule(myRole)}
       if (myRole === "ko") {
         translatePendingIncomingMessages();
       }
+      const latestTextTs = getLatestTextMessageTs();
+      const boardTs = Number(roomState.contextBoard?.sourceMsgTs || 0);
+      if (latestTextTs > 0 && latestTextTs > boardTs) {
+        scheduleContextStateBoardUpdate(3800, latestTextTs, false);
+      }
     } catch {
     } finally {
       isFetchingMsgs = false;
@@ -18334,6 +18438,9 @@ ${getHonorificRule(myRole)}
           }
           if (Array.isArray(data.customGlossary)) {
             syncIncomingCustomGlossary(data.customGlossary);
+          }
+          if (data.contextBoard && typeof data.contextBoard === "object") {
+            syncIncomingContextBoard(data.contextBoard);
           }
 
           handleIncomingEmojiBurst(data.emojiBurst);
@@ -21786,12 +21893,13 @@ ${lines.join("\n")}`;
   }
 
   function getHonorificRule(lang = myRole) {
-    const contextFlowRule = "- 직전 대화 흐름은 생략된 주어·상황을 이해할 때만 참고하고, 원문에 없는 수식어·감탄사·앞 대화 표현을 덧붙이지 말고 원문과 비슷한 길이와 문장 수로 간결하고 자연스러운 구어체로 번역해.";
+    const relationRule = "- 두 사람은 한국인 남자(한국 거주)와 베트남인 여자(베트남 거주) 연인 사이의 친근한 반말 대화야. 여자는 주간/야간 교대근무이며 주중에도 바뀔 수 있으니 고정 시간대로 단정하지 말고 [현재 확인된 상황]·현지 시각·최근 대화 단서를 기준으로 판단해.";
+    const contextFlowRule = "- [현재 확인된 상황]과 이전 대화·답장 대상은 생략된 주어와 상황(출퇴근·귀가·일상)을 정확히 이해할 때만 참고하고, 원문에 없는 수식어·감탄사·앞 대화 표현을 덧붙이지 말고 원문과 비슷한 길이와 문장 수로 간결하고 자연스러운 구어체로 번역해.";
     if (lang === "ko") {
       const targetCallout = (koPartnerHonorific || "em bé").trim() || "em bé";
-      return `- 화자(남자)가 특정 이름이나 별명을 말했을 때는 그대로 살리되, 기본 호칭을 쓰거나 주어가 생략·애매할 때는 화자 자신을 'anh', 상대방(여자)을 '${targetCallout}' 기준으로 자연스러운 베트남어 구어체로 번역해. (원문에 없는 호칭·수식어를 억지로 늘리지 말고, '${targetCallout}'이 성조 없는 알파벳이나 애칭이면 자연스러운 베트남어 표기로 보정해.)\n${contextFlowRule}`;
+      return `${relationRule}\n- 화자(남자)가 특정 이름이나 별명을 말했을 때는 그대로 살리되, 기본 호칭을 쓰거나 주어가 생략·애매할 때는 화자 자신을 'anh', 상대방(여자)을 '${targetCallout}' 기준으로 자연스러운 베트남어 구어체로 번역해. (원문에 없는 호칭·수식어를 억지로 늘리지 말고, '${targetCallout}'이 성조 없는 알파벳이나 애칭이면 자연스러운 베트남어 표기로 보정해.)\n${contextFlowRule}`;
     }
-    return `- 화자(여자)가 실제로 말한 베트남어 호칭과 뉘앙스를 그대로 살려서 간결하고 자연스러운 한국어 구어체로 번역해.\n${contextFlowRule}\n- 특히 걱정이나 염려하는 말 뒤에 오는 'không sao cả', 'không làm sao cả' 같은 표현은 '아무 일도 없어요'로 직역하지 말고 문맥에 맞춰 '괜찮아요', '아무 문제 없어요'처럼 자연스럽게 번역해.`;
+    return `${relationRule}\n- 화자(여자)가 실제로 말한 베트남어 호칭과 애정 어린 뉘앙스를 살려서 자연스러운 한국어 연인 반말 구어체로 번역해. (예: 'bạn yêu ngốc'은 '자기 바보야 / 바보 자기야'처럼 뉘앙스 살리기)\n${contextFlowRule}\n- 'về / được về / sắp được về / sắp về' 표현은 [현재 확인된 상황]이나 최근 대화에서 근무·출근 중(아직 퇴근 전)이면 반드시 '퇴근하다 / 곧 퇴근할 수 있어 / 곧 퇴근해'로 번역하고, 근무 단서가 없거나 휴무·외출 중이면 '집에 가다 / 곧 집에 갈 수 있어'로 번역해. 모호한 '들어가다 / 들어갈 수 있어'로 직역하지 마.\n- 근무 용어는 구어체로 자연스럽게 번역해 ('tăng ca'→잔업/특근, 'tan làm/tan ca'→퇴근, 'đi làm'→출근/일하러 가다, 'nghỉ làm'→쉬다/휴무).\n- 걱정이나 염려하는 말 뒤에 오는 'không sao cả', 'không làm sao cả'는 '아무 일도 없어'로 직역하지 말고 문맥에 맞춰 '괜찮아', '아무 문제 없어'처럼 자연스럽게 번역해.`;
   }
 
   function sleepMs(ms) {
@@ -22515,13 +22623,486 @@ ${lines.join("\n")}`;
     return normalizeAndTrimMessages([...(roomState.messages || []), newMsg]);
   }
 
-  function buildContextReference() {
+  /* ================= 양쪽 현지 시각 + 비동기 AI 실시간 상황판 & 답장 이모티콘 ================= */
+
+  function getFixedTzParts(ts, offsetHours) {
+    const d = new Date(Number(ts || Date.now()) + offsetHours * 3600000);
+    return {
+      y: d.getUTCFullYear(),
+      m: d.getUTCMonth() + 1,
+      day: d.getUTCDate(),
+      hh: String(d.getUTCHours()).padStart(2, "0"),
+      mm: String(d.getUTCMinutes()).padStart(2, "0")
+    };
+  }
+
+  function formatDualNowClockLine(refTs = Date.now()) {
+    const koNow = getFixedTzParts(refTs, 9);
+    const viNow = getFixedTzParts(refTs, 7);
+    return `[현재 시각] 한국 ${koNow.hh}:${koNow.mm} / 베트남 ${viNow.hh}:${viNow.mm}`;
+  }
+
+  function formatSpeakerClockTag(msg, refTs = Date.now()) {
+    const isKo = (msg && msg.lang === "ko");
+    const offset = isKo ? 9 : 7;
+    const p = getFixedTzParts(msg && msg.ts ? msg.ts : refTs, offset);
+    const cur = getFixedTzParts(refTs, offset);
+    const sameDay = (p.y === cur.y && p.m === cur.m && p.day === cur.day);
+    const timePart = sameDay ? `${p.hh}:${p.mm}` : `${p.m}/${p.day} ${p.hh}:${p.mm}`;
+    return isKo ? `남자(한 ${timePart})` : `여자(베 ${timePart})`;
+  }
+
+  function formatReplySnippetForContext(replyObj) {
+    if (!replyObj || typeof replyObj !== "object") return "";
+    if (replyObj.isVideo) return "동영상";
+    if (replyObj.isPhoto) return "사진";
+    const koTxt = String(replyObj.ko || "").trim();
+    const viTxt = String(replyObj.vi || "").trim();
+    if (koTxt && viTxt && koTxt !== viTxt) return `${koTxt} / ${viTxt}`;
+    return koTxt || viTxt || String(replyObj.text || "").trim();
+  }
+
+  function createEmptyContextBoard() {
+    return {
+      ko: { status: "unknown", note: "", updatedAt: 0, expiresAt: 0 },
+      vi: { status: "unknown", note: "", updatedAt: 0, expiresAt: 0 },
+      replyEmojisFor: "",
+      replyEmojis: [],
+      replyEmojisMsgTs: 0,
+      sourceMsgTs: 0,
+      updatedAt: 0
+    };
+  }
+
+  function sanitizeContextBoardRole(entry, now = Date.now()) {
+    if (!entry || typeof entry !== "object") {
+      return { status: "unknown", note: "", updatedAt: 0, expiresAt: 0 };
+    }
+    const status = String(entry.status || "unknown").trim().toLowerCase();
+    if (!CONTEXT_BOARD_VALID_STATUSES.has(status) || status === "unknown") {
+      return { status: "unknown", note: "", updatedAt: 0, expiresAt: 0 };
+    }
+    const updatedAt = Number(entry.updatedAt || 0);
+    const ttl = CONTEXT_BOARD_STATUS_TTL_MS[status] || (8 * 60 * 60 * 1000);
+    const expiresAt = Number(entry.expiresAt || (updatedAt > 0 ? updatedAt + ttl : 0));
+    if (expiresAt > 0 && now > expiresAt) {
+      return { status: "unknown", note: "", updatedAt: 0, expiresAt: 0 };
+    }
+    return {
+      status,
+      note: String(entry.note || "").replace(/[\r\n]+/g, " ").trim().slice(0, 40),
+      updatedAt,
+      expiresAt
+    };
+  }
+
+  function sanitizeContextBoard(raw, now = Date.now()) {
+    if (!raw || typeof raw !== "object") return createEmptyContextBoard();
+    const emojis = extractSanitizedReplyEmojis(raw.replyEmojis || [], 6);
+    const rFor = (raw.replyEmojisFor === "ko" || raw.replyEmojisFor === "vi") ? raw.replyEmojisFor : "";
+    return {
+      ko: sanitizeContextBoardRole(raw.ko, now),
+      vi: sanitizeContextBoardRole(raw.vi, now),
+      replyEmojisFor: rFor,
+      replyEmojis: emojis,
+      replyEmojisMsgTs: Number(raw.replyEmojisMsgTs || 0),
+      sourceMsgTs: Number(raw.sourceMsgTs || 0),
+      updatedAt: Number(raw.updatedAt || 0)
+    };
+  }
+
+  function loadSavedContextBoard() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(CONTEXT_BOARD_STORAGE_KEY) || "null");
+      return sanitizeContextBoard(raw, Date.now());
+    } catch {
+      return createEmptyContextBoard();
+    }
+  }
+
+  function persistLocalContextBoard(board) {
+    try {
+      localStorage.setItem(CONTEXT_BOARD_STORAGE_KEY, JSON.stringify(board));
+    } catch {}
+  }
+
+  function getContextBoardSig(board) {
+    if (!board) return "";
+    const ko = board.ko || {};
+    const vi = board.vi || {};
+    return `${board.sourceMsgTs || 0}|${board.updatedAt || 0}|${ko.status || ""}:${ko.note || ""}:${ko.expiresAt || 0}|${vi.status || ""}:${vi.note || ""}:${vi.expiresAt || 0}|${board.replyEmojisFor || ""}:${board.replyEmojisMsgTs || 0}:${(board.replyEmojis || []).join("")}`;
+  }
+
+  function getStatusLabelKo(status) {
+    const map = {
+      working: "근무 중",
+      commuting: "출퇴근 이동 중",
+      home: "집/휴식",
+      out: "외출 중",
+      sleeping: "수면 중"
+    };
+    return map[status] || "";
+  }
+
+  function getStatusLabelVi(status) {
+    const map = {
+      working: "Đang làm việc",
+      commuting: "Đang đi làm/về",
+      home: "Ở nhà",
+      out: "Đang ra ngoài",
+      sleeping: "Đang ngủ"
+    };
+    return map[status] || "";
+  }
+
+  function formatContextElapsedKo(updatedAt, now = Date.now()) {
+    if (!updatedAt || now <= updatedAt) return "방금 확인";
+    const mins = Math.floor((now - updatedAt) / 60000);
+    if (mins < 5) return "방금 확인";
+    if (mins < 60) return `약 ${mins}분 전 확인`;
+    const hrs = Math.floor(mins / 60);
+    return `약 ${hrs}시간 전 확인`;
+  }
+
+  function renderContextBoardSettingsUI() {
+    const viewEl = document.getElementById("contextBoardView");
+    if (!viewEl) return;
+    const now = Date.now();
+    const board = sanitizeContextBoard(roomState.contextBoard, now);
+    const lines = [];
+    if (myRole === "ko") {
+      if (board.ko.status !== "unknown") {
+        const lbl = getStatusLabelKo(board.ko.status);
+        const detail = board.ko.note ? ` · ${board.ko.note}` : "";
+        lines.push(`👨 나: ${lbl}${detail} (${formatContextElapsedKo(board.ko.updatedAt, now)})`);
+      }
+      if (board.vi.status !== "unknown") {
+        const lbl = getStatusLabelKo(board.vi.status);
+        const detail = board.vi.note ? ` · ${board.vi.note}` : "";
+        lines.push(`👩 상대방: ${lbl}${detail} (${formatContextElapsedKo(board.vi.updatedAt, now)})`);
+      }
+    } else {
+      if (board.vi.status !== "unknown") {
+        const lbl = getStatusLabelVi(board.vi.status);
+        const detail = board.vi.note ? ` · ${board.vi.note}` : "";
+        lines.push(`👩 Tôi: ${lbl}${detail}`);
+      }
+      if (board.ko.status !== "unknown") {
+        const lbl = getStatusLabelVi(board.ko.status);
+        const detail = board.ko.note ? ` · ${board.ko.note}` : "";
+        lines.push(`👨 Anh: ${lbl}${detail}`);
+      }
+    }
+    viewEl.textContent = lines.length > 0 ? lines.join("\n") : t().contextBoardEmpty;
+  }
+
+  function getLatestTextMessageTs() {
+    const msgs = roomState.messages || [];
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      const m = msgs[i];
+      if (m && !m.hasPhoto && !m.hasVideo && m.type !== "call_log" && m.original && m.ts) {
+        return Number(m.ts);
+      }
+    }
+    return 0;
+  }
+
+  async function clearContextBoardFromUI() {
+    if (contextBoardTimer) {
+      clearTimeout(contextBoardTimer);
+      contextBoardTimer = null;
+    }
+    contextBoardPendingTargetTs = 0;
+    contextBoardRescanNeeded = false;
+    const now = Date.now();
+    const emptyBoard = {
+      ...createEmptyContextBoard(),
+      sourceMsgTs: getLatestTextMessageTs(),
+      updatedAt: now
+    };
+    roomState.contextBoard = emptyBoard;
+    persistLocalContextBoard(emptyBoard);
+    renderContextBoardSettingsUI();
+    updateDynamicEmojiBar();
+    showMediaKeepToast(t().contextBoardClearedToast);
+    if (roomPass) {
+      try {
+        await patchRoom({ contextBoard: emptyBoard });
+      } catch {}
+    }
+  }
+
+  function syncIncomingContextBoard(serverBoard) {
+    const now = Date.now();
+    const cleaned = sanitizeContextBoard(serverBoard, now);
+    const cur = roomState.contextBoard ? sanitizeContextBoard(roomState.contextBoard, now) : createEmptyContextBoard();
+
+    // 더 오래된 서버 데이터가 최신 로컬 갱신을 덮어쓰지 않도록 보호
+    if (cur.updatedAt > 0 && cleaned.updatedAt < cur.updatedAt && cleaned.sourceMsgTs <= cur.sourceMsgTs) {
+      return;
+    }
+
+    const prevSig = getContextBoardSig(cur);
+    const nextSig = getContextBoardSig(cleaned);
+    if (prevSig === nextSig) return;
+
+    roomState.contextBoard = cleaned;
+    persistLocalContextBoard(cleaned);
+
+    if (contextBoardTimer && cleaned.sourceMsgTs >= contextBoardPendingTargetTs) {
+      clearTimeout(contextBoardTimer);
+      contextBoardTimer = null;
+      contextBoardPendingTargetTs = 0;
+    }
+
+    renderContextBoardSettingsUI();
+    updateDynamicEmojiBar();
+  }
+
+  function buildContextBoardPromptSection(now = Date.now()) {
+    const board = sanitizeContextBoard(roomState.contextBoard, now);
+    const lines = [];
+    if (board.ko.status !== "unknown") {
+      const lbl = getStatusLabelKo(board.ko.status);
+      const notePart = board.ko.note ? `${board.ko.note}, ` : "";
+      lines.push(`- 남자(한국): ${lbl} (${notePart}${formatContextElapsedKo(board.ko.updatedAt, now)})`);
+    }
+    if (board.vi.status !== "unknown") {
+      const lbl = getStatusLabelKo(board.vi.status);
+      const notePart = board.vi.note ? `${board.vi.note}, ` : "";
+      lines.push(`- 여자(베트남): ${lbl} (${notePart}${formatContextElapsedKo(board.vi.updatedAt, now)})`);
+    }
+    if (lines.length === 0) return "";
+    return `[현재 확인된 상황]\n${lines.join("\n")}\n`;
+  }
+
+  function buildContextReference(opts = {}) {
+    const beforeTs = Number(opts.beforeTs || 0);
+    const refTs = Number(opts.refTs || (beforeTs > 0 ? beforeTs : Date.now()));
+    const includeBoard = (opts.includeBoard !== undefined) ? Boolean(opts.includeBoard) : (beforeTs === 0);
+    const activeReply = (opts.replyTo !== undefined)
+      ? opts.replyTo
+      : (beforeTs === 0 ? replyTarget : null);
+
     const recentMsgs = (roomState.messages || [])
-      .filter(m => !m.hasPhoto && m.type !== "call_log" && m.original)
+      .filter(m => m && !m.hasPhoto && !m.hasVideo && m.type !== "call_log" && m.original && (!beforeTs || m.ts < beforeTs))
       .slice(-MAX_CONTEXT_MSGS);
-    if (recentMsgs.length === 0) return "";
-    const lines = recentMsgs.map(m => `- (${m.lang === "ko" ? "한→베" : "베→한"}) ${m.original} / ${m.translated}`);
-    return `[이전 대화 문맥 참고]\n${lines.join("\n")}\n\n`;
+
+    const sections = [];
+    sections.push(formatDualNowClockLine(refTs));
+
+    if (includeBoard) {
+      const boardSec = buildContextBoardPromptSection(refTs);
+      if (boardSec) sections.push(boardSec.trimEnd());
+    }
+
+    if (recentMsgs.length > 0) {
+      const lines = recentMsgs.map(m => {
+        const tag = formatSpeakerClockTag(m, refTs);
+        const rSnippet = m.replyTo ? formatReplySnippetForContext(m.replyTo) : "";
+        const rPart = rSnippet ? ` [↩ "${rSnippet.slice(0, 32)}"]` : "";
+        const body = (!m.untranslated && m.translated && m.translated !== m.original)
+          ? `${m.original} => ${m.translated}`
+          : m.original;
+        return `- [${tag}]${rPart} ${body}`;
+      });
+      sections.push(`[이전 대화 문맥 참고]\n${lines.join("\n")}`);
+    }
+
+    const replySnippet = formatReplySnippetForContext(activeReply);
+    if (replySnippet) {
+      sections.push(`[현재 답장 대상 메시지]\n"${replySnippet}"`);
+    }
+
+    return sections.length > 0 ? `${sections.join("\n\n")}\n\n` : "";
+  }
+
+  function scheduleContextStateBoardUpdate(delayMs = 1200, targetMsgTs = 0, isSender = true) {
+    if (!apiKey || !roomPass || callState !== "idle") return;
+    const latestTs = targetMsgTs || getLatestTextMessageTs();
+    if (!latestTs) return;
+
+    const existingTs = Number(roomState.contextBoard?.sourceMsgTs || 0);
+    if (!isSender && existingTs >= latestTs) return;
+
+    if (isUpdatingContextBoard) {
+      contextBoardRescanNeeded = true;
+      return;
+    }
+
+    // 발신자 빠른 타이머가 이미 잡혀 있는데 수신자 느린 타이머가 덮어쓰지 않도록 보호
+    if (contextBoardTimer && !isSender && contextBoardPendingTargetTs >= latestTs) return;
+
+    if (contextBoardTimer) clearTimeout(contextBoardTimer);
+    contextBoardPendingTargetTs = latestTs;
+    contextBoardTimer = setTimeout(() => {
+      contextBoardTimer = null;
+      runContextStateBoardUpdate(isSender);
+    }, Math.max(400, Number(delayMs || 1200)));
+  }
+
+  async function runContextStateBoardUpdate(forceIfSameTs = false) {
+    if (!apiKey || !roomPass || callState !== "idle" || document.hidden) return;
+    if (isUpdatingContextBoard) {
+      contextBoardRescanNeeded = true;
+      return;
+    }
+
+    const textMsgs = (roomState.messages || [])
+      .filter(m => m && !m.hasPhoto && !m.hasVideo && m.type !== "call_log" && m.original && m.ts);
+    if (textMsgs.length === 0) return;
+
+    const latestMsg = textMsgs[textMsgs.length - 1];
+    // 상대방이 보낸 미번역 메시지가 아직 내 기기에서 번역 전이면 번역 완료 후 갱신
+    if (latestMsg.untranslated && latestMsg.lang !== myRole) return;
+
+    const curBoard = sanitizeContextBoard(roomState.contextBoard, Date.now());
+    if (!forceIfSameTs && curBoard.sourceMsgTs >= latestMsg.ts) return;
+
+    isUpdatingContextBoard = true;
+    contextBoardRescanNeeded = false;
+    try {
+      const now = Date.now();
+      const recentSlice = textMsgs.slice(-14);
+      const chatLines = recentSlice.map(m => {
+        const tag = formatSpeakerClockTag(m, now);
+        const rSnippet = m.replyTo ? formatReplySnippetForContext(m.replyTo) : "";
+        const rPart = rSnippet ? ` [↩ "${rSnippet.slice(0, 30)}"]` : "";
+        const body = (!m.untranslated && m.translated && m.translated !== m.original)
+          ? `${m.original} / ${m.translated}`
+          : m.original;
+        return `- [${tag}]${rPart} ${body}`;
+      });
+
+      const prevKoDesc = curBoard.ko.status !== "unknown"
+        ? `${curBoard.ko.status} (${curBoard.ko.note || "근거 없음"}, ${formatContextElapsedKo(curBoard.ko.updatedAt, now)})`
+        : "unknown";
+      const prevViDesc = curBoard.vi.status !== "unknown"
+        ? `${curBoard.vi.status} (${curBoard.vi.note || "근거 없음"}, ${formatContextElapsedKo(curBoard.vi.updatedAt, now)})`
+        : "unknown";
+
+      const lastSpeakerLabel = latestMsg.lang === "ko" ? "남자(한국)" : "여자(베트남)";
+      const responderLabel = latestMsg.lang === "ko" ? "여자(베트남)" : "남자(한국)";
+      const lastBody = latestMsg.translated && latestMsg.translated !== latestMsg.original
+        ? `${latestMsg.original} / ${latestMsg.translated}`
+        : latestMsg.original;
+
+      const systemInstruction = `너는 한국인 남자(한국 거주)와 베트남인 여자(베트남 거주) 연인의 실시간 대화 상황판 관리자야.
+[규칙]
+1. 여자는 주간/야간 교대근무이며 주중에도 바뀔 수 있으므로, 고정 출퇴근 시간을 절대 추측하지 말고 오직 대화에 실제로 나온 내용만 근거로 판단해.
+2. 상태값(ko_status, vi_status)은 반드시 아래 6개 중 하나만 사용해:
+   - "working": 출근함·회사/직장에서 일하는 중·아직 퇴근 전 (예: 야간근무 중, 주간근무 중, 잔업 중)
+   - "commuting": 출근하러 가는 중 또는 퇴근해서 집에 가는 중
+   - "home": 집에 있음·퇴근 완료·오늘 휴무/쉬는 날
+   - "out": 외출·식당·카페·쇼핑·이동 중 (출퇴근 제외)
+   - "sleeping": 자는 중·자러 감 (단, 이후에 깨어 대화하면 즉시 sleeping 해제!)
+   - "unknown": 대화에서 확실한 근거가 없거나 판단 불가
+3. 상태 변경·교대 변동·종료 처리:
+   - '퇴근했어 / 집에 왔어 / 오늘 쉬어 / 오늘 주간(야간)으로 바뀌었어 / 일어났어'처럼 상태가 바뀌면 이전 상태를 즉시 새 상태로 덮어쓰고 해당 *_changed를 true로 설정해.
+   - 직전 대화에서 해당 사람의 상태가 새로 언급·확인되었을 때만 *_changed를 true로 하고, 언급 없는 잡담으로 기존 상태를 유지할 때는 반드시 *_changed를 false로 유지해.
+   - 억지 추측 금지: 확실하지 않으면 무조건 "unknown"과 빈 문자열("")을 넣어.
+4. ko_note / vi_note는 짧은 한국어 근거(20자 이내, unknown이면 "")만 적어 (예: "야간근무 중·퇴근 전", "오늘 휴무·집").
+5. reply_emojis: 가장 마지막 메시지(화자: ${lastSpeakerLabel})를 받은 상대방(${responderLabel})이 답장·반응할 때 바로 누를 표정·감정 이모티콘 6개만 배열로 넣어 (글자·단어·사물·음식·장소·기호 금지, ❤️ 제외).
+6. 반드시 JSON으로만 응답해.`;
+
+      const userPrompt = `${formatDualNowClockLine(now)}
+[기존 상황판]
+- 남자(ko): ${prevKoDesc}
+- 여자(vi): ${prevViDesc}
+
+[최근 대화]
+${chatLines.join("\n")}
+
+[가장 마지막 메시지 (답장 이모티콘 기준)]
+- ${lastSpeakerLabel}: ${lastBody}`;
+
+      const data = await callGeminiWithFallback({
+        system_instruction: { parts: [{ text: systemInstruction }] },
+        contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+        generationConfig: {
+          temperature: 0.1,
+          maxOutputTokens: 260,
+          responseMimeType: "application/json",
+          responseSchema: CONTEXT_BOARD_SCHEMA
+        }
+      }, {
+        baseTimeoutMs: 6500,
+        fallbackTimeoutMs: 7500
+      });
+
+      const parts = data.candidates?.[0]?.content?.parts || [];
+      let rawJson = "{}";
+      for (const p of parts) {
+        if (p.thought) continue;
+        if (p.text && p.text.trim()) {
+          rawJson = p.text.trim();
+          break;
+        }
+      }
+      rawJson = rawJson.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+      const parsed = JSON.parse(rawJson);
+      if (!parsed || typeof parsed !== "object") return;
+
+      // 호출 중 서버에서 더 최신 상황판이 도착했으면 덮어쓰지 않음
+      const latestNow = Date.now();
+      const freshCur = sanitizeContextBoard(roomState.contextBoard, latestNow);
+      if (freshCur.sourceMsgTs > latestMsg.ts) return;
+
+      const buildNextRole = (prevEntry, rawStatus, rawNote, changedFlag) => {
+        const st = String(rawStatus || "unknown").trim().toLowerCase();
+        if (!CONTEXT_BOARD_VALID_STATUSES.has(st) || st === "unknown") {
+          return { status: "unknown", note: "", updatedAt: 0, expiresAt: 0 };
+        }
+        const note = String(rawNote || "").replace(/[\r\n]+/g, " ").trim().slice(0, 40);
+        const ttl = CONTEXT_BOARD_STATUS_TTL_MS[st] || (8 * 60 * 60 * 1000);
+        const isSameValid = (
+          prevEntry &&
+          prevEntry.status === st &&
+          prevEntry.expiresAt > latestNow
+        );
+        if (isSameValid && !changedFlag && prevEntry.note === note) {
+          // 상태 변화 없는 잡담에서는 기존 만료 시각을 연장하지 않음 (영구 잔류 방지)
+          return {
+            status: st,
+            note,
+            updatedAt: prevEntry.updatedAt,
+            expiresAt: prevEntry.expiresAt
+          };
+        }
+        return {
+          status: st,
+          note,
+          updatedAt: latestNow,
+          expiresAt: latestNow + ttl
+        };
+      };
+
+      const nextBoard = {
+        ko: buildNextRole(freshCur.ko, parsed.ko_status, parsed.ko_note, Boolean(parsed.ko_changed)),
+        vi: buildNextRole(freshCur.vi, parsed.vi_status, parsed.vi_note, Boolean(parsed.vi_changed)),
+        replyEmojisFor: latestMsg.lang === "ko" ? "vi" : "ko",
+        replyEmojis: extractSanitizedReplyEmojis(parsed.reply_emojis || [], 6),
+        replyEmojisMsgTs: latestMsg.ts,
+        sourceMsgTs: latestMsg.ts,
+        updatedAt: latestNow
+      };
+
+      roomState.contextBoard = nextBoard;
+      persistLocalContextBoard(nextBoard);
+      renderContextBoardSettingsUI();
+      updateDynamicEmojiBar();
+
+      if (roomPass) {
+        patchRoom({ contextBoard: nextBoard }).catch(() => {});
+      }
+    } catch {
+    } finally {
+      isUpdatingContextBoard = false;
+      if (contextBoardRescanNeeded && roomPass && callState === "idle") {
+        contextBoardRescanNeeded = false;
+        scheduleContextStateBoardUpdate(1200, getLatestTextMessageTs(), true);
+      }
+    }
   }
 
   function base64ToBlob(b64, mimeType) {
@@ -22623,10 +23204,9 @@ ${getHonorificRule(msgLang)}
 - 오디오에서 실제로 들리는 화자의 ${sourceLang} 목소리만 정확하게 받아써서 자연스러운 구어체 ${targetLang}로 번역해.
 - 1차 음성인식 초안이 제공되면 반드시 오디오를 직접 듣고 대조해, 잘못 들린 자음·받침·베트남어 성조·고유명사만 정확히 바로잡아.
 - 배경 음악·노래 가사·TV 소리·차량 주행 소음은 철저히 무시하고, 들리지 않는 말을 이전 문맥으로 억지 생성하거나 화제를 바꿔치기하지 마.
-- 화자의 말 없이 잡음·노래뿐이면 {"original": "", "translated": "", "emojis": []} 반환.
+- 화자의 말 없이 잡음·노래뿐이면 {"original": "", "translated": ""} 반환.
 - 원문에 없는 수식어·감탄사·앞 대화 표현을 덧붙이지 말고, 원문과 같은 문장 수·비슷한 길이로 간결하게 번역해. (불필요한 설명 금지)
-- "emojis": 이 메시지를 받은 상대방이 답장·반응할 때 바로 누를 표정·감정 이모티콘 6개 배열 (사물·음식·장소·기호 금지, ❤️ 제외. 빈 발화면 [])
-- 반드시 JSON으로만 응답: {"original": "${sourceLang} 원문", "translated": "간결하고 자연스러운 구어체 ${targetLang} 번역문", "emojis": ["표정1", "표정2", "표정3", "표정4", "표정5", "표정6"]}`;
+- 반드시 JSON으로만 응답: {"original": "${sourceLang} 원문", "translated": "간결하고 자연스러운 구어체 ${targetLang} 번역문"}`;
 
     const data = await callGeminiWithFallback({
       system_instruction: { parts: [{ text: systemInstruction }] },
@@ -22645,13 +23225,9 @@ ${getHonorificRule(msgLang)}
           type: "OBJECT",
           properties: {
             original: { type: "STRING" },
-            translated: { type: "STRING" },
-            emojis: {
-              type: "ARRAY",
-              items: { type: "STRING" }
-            }
+            translated: { type: "STRING" }
           },
-          required: ["original", "translated", "emojis"]
+          required: ["original", "translated"]
         }
       }
     }, {
@@ -22701,7 +23277,7 @@ ${getHonorificRule(msgLang)}
 ${getHonorificRule(myRole)}
 - 음성 인식으로 받아쓴 ${sourceLang} 구어체 문장이므로, 의미 없는 말더듬·추임새('어, 음, 그니까' 등)만 자연스럽게 정리하고 원문에 없는 말을 덧붙이거나 뜻을 바꾸지 마.
 - 원문과 같은 문장 수·비슷한 길이의 간결한 구어체 ${targetLang}로 번역해. (원문 반복·부연 설명 금지)
-${buildReplyEmojiOutputInstruction(targetLang)}`;
+${buildPureTranslateOutputInstruction(targetLang)}`;
 
         const userPrompt = `${contextText}${glossaryNote}[${sourceLang} → ${targetLang} 번역]\n${recognizedOrig}`;
         const contents = [
@@ -22719,9 +23295,9 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
             contents,
             generationConfig: {
               temperature: 0.1,
-              maxOutputTokens: 380,
+              maxOutputTokens: 280,
               responseMimeType: "application/json",
-              responseSchema: TRANSLATE_WITH_EMOJIS_SCHEMA
+              responseSchema: TRANSLATE_ONLY_SCHEMA
             }
           }, {
             baseTimeoutMs: 6000,
@@ -22869,6 +23445,7 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
       });
       await finishTurnLock({ lastMsgTs: syncTs });
       sendPushToPartner("msg");
+      scheduleContextStateBoardUpdate(1200, msgTs, true);
       maybeLearnGlossaryFromRecentChats(false);
 
       if (callState === "idle") {
@@ -22931,10 +23508,11 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
 [규칙]
 ${getHonorificRule(myRole)}
 - 반드시 입력된 ${sourceLang} 문장만 원문과 같은 문장 수·비슷한 길이의 간결한 구어체 ${targetLang}로 번역해. (원문에 없는 말 추가·원문 반복·설명 금지)
-${buildReplyEmojiOutputInstruction(targetLang)}`;
+${buildPureTranslateOutputInstruction(targetLang)}`;
 
         const contextText = buildContextReference();
-        const userPrompt = `${contextText}[${sourceLang} → ${targetLang} 번역]\n${srcForAi}${emojiSplit.toneHint}`;
+        const glossaryNote = buildGlossaryPromptNote();
+        const userPrompt = `${contextText}${glossaryNote}[${sourceLang} → ${targetLang} 번역]\n${srcForAi}${emojiSplit.toneHint}`;
         const contents = [
           {
             role: "user",
@@ -22951,9 +23529,9 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
             contents,
             generationConfig: {
               temperature: 0.1,
-              maxOutputTokens: 380,
+              maxOutputTokens: 280,
               responseMimeType: "application/json",
-              responseSchema: TRANSLATE_WITH_EMOJIS_SCHEMA
+              responseSchema: TRANSLATE_ONLY_SCHEMA
             }
           }, {
             baseTimeoutMs: 6000,
@@ -23030,6 +23608,7 @@ ${buildReplyEmojiOutputInstruction(targetLang)}`;
       try {
         await saveMessagesToDb(updatedMessages, syncTs, { upsertMsg: newMsg, throwOnFail: true });
         sendPushToPartner("msg");
+        scheduleContextStateBoardUpdate(1200, msgTs, true);
         maybeLearnGlossaryFromRecentChats(false);
       } catch (saveErr) {
         roomState.messages = (roomState.messages || []).filter(m => m.ts !== msgTs);
