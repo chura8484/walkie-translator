@@ -2831,7 +2831,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v176</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v177</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -3003,7 +3003,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 176;
+  const APP_VERSION = 177;
   const VIDEO_PRELOAD_MAX_BYTES = 80 * 1024 * 1024;
   const VIDEO_IDB_CACHE_MAX_BYTES = 150 * 1024 * 1024;
   const VIDEO_DL_STALL_TIMEOUT_MS = 30000;
@@ -3048,12 +3048,19 @@
   const GROQ_STT_MODEL = "whisper-large-v3";
   const GROQ_STT_MODEL_VI = "whisper-large-v3";
   const GROQ_TRANSLATE_MODEL = "openai/gpt-oss-20b";
+  const GROQ_BOARD_MODEL = "openai/gpt-oss-20b";
   const GROQ_TRANSLATE_TIMEOUT_MS = 4000;
+  const GROQ_BOARD_TIMEOUT_MS = 6500;
   const GROQ_COOLDOWN_MS = 10 * 60 * 1000;
   const GROQ_MASK = "anhem_stt_v47_mask";
   const GROQ_ENC_BYTES = [6,29,3,58,93,106,3,25,64,25,38,80,109,16,56,42,69,26,13,91,90,93,93,13,36,51,16,38,20,7,113,6,88,86,71,46,87,59,50,36,0,53,23,68,53,109,71,85,126,28,3,25,43,63,83,39];
   const MODEL_35_LITE = "gemini-3.5-flash-lite";
   const MODEL_31_LITE = "gemini-3.1-flash-lite";
+  const MODEL_25_LITE = "gemini-2.5-flash-lite";
+  const CONTEXT_BOARD_GEMINI_FALLBACK_MODELS = [MODEL_25_LITE, MODEL_31_LITE];
+  const CONTEXT_BOARD_SENDER_DEBOUNCE_MS = 3000;
+  const CONTEXT_BOARD_RECEIVER_BACKUP_MS = 6500;
+  const CONTEXT_BOARD_MAX_CHAT_LINES = 10;
   const VOICE_TAIL_BUFFER_MS = 240;
   const GLOSSARY_STORAGE_KEY = "wt_custom_glossary_v1";
   const GLOSSARY_META_KEY = "wt_glossary_meta_v1";
@@ -6278,6 +6285,9 @@
   let contextBoardPendingTargetTs = 0;
   let isUpdatingContextBoard = false;
   let contextBoardRescanNeeded = false;
+  let groqBoardCooldownUntil = 0;
+  let groqBoardStreakFail = 0;
+  let lastContextBoardProvider = "";
   let loadedMsgSyncTs = -1;
   let loadedAlbumTs = -1;
   let loadedVideoAlbumTs = -1;
@@ -8191,6 +8201,7 @@
     if (contextBoardTimer) { clearTimeout(contextBoardTimer); contextBoardTimer = null; }
     contextBoardPendingTargetTs = 0;
     contextBoardRescanNeeded = false;
+    lastContextBoardProvider = "";
     passInput.value = "";
     updateVideoUploadBannerUI();
     updatePartnerUploadBannerUI();
@@ -9489,7 +9500,9 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
         const syncTs = Date.now();
         loadedMsgSyncTs = syncTs;
         await saveMessagesToDb(updated, syncTs, { upsertMsg: updated[curIdx] });
-        scheduleContextStateBoardUpdate(1000, msgTs, true);
+        if (!isContextBoardSkipMessage(updated[curIdx])) {
+          scheduleContextStateBoardUpdate(CONTEXT_BOARD_SENDER_DEBOUNCE_MS, msgTs, true);
+        }
       }
     } catch {
       translatingIncomingSet.delete(msgTs);
@@ -9899,8 +9912,8 @@ ${srcForAi}${emojiSplit.toneHint}`;
           await saveMessagesToDb(updated, syncTs, { upsertMsg: updated[curIdx] });
           // 수정된 문장에서 새로 교정된 고유명사를 단어장에 백그라운드 자동 학습
           learnGlossaryFromCorrection(prevOrig, editedOrig);
-          if (msgTs >= getLatestTextMessageTs()) {
-            scheduleContextStateBoardUpdate(1200, msgTs, true);
+          if (!isContextBoardSkipMessage(updated[curIdx]) && msgTs >= getLatestTextMessageTs()) {
+            scheduleContextStateBoardUpdate(CONTEXT_BOARD_SENDER_DEBOUNCE_MS, msgTs, true);
           }
         }
       }
@@ -18367,7 +18380,7 @@ ${getHonorificRule(myRole)}
       const latestTextTs = getLatestTextMessageTs();
       const boardTs = Number(roomState.contextBoard?.sourceMsgTs || 0);
       if (latestTextTs > 0 && latestTextTs > boardTs) {
-        scheduleContextStateBoardUpdate(3800, latestTextTs, false);
+        scheduleContextStateBoardUpdate(CONTEXT_BOARD_RECEIVER_BACKUP_MS, latestTextTs, false);
       }
     } catch {
     } finally {
@@ -20817,6 +20830,7 @@ ${getHonorificRule(myRole)}
       <div class="app-info-row"><span>오늘 Gemini (양쪽 합산)</span><strong>${apiCalls.gemTotal}회 (나 ${apiCalls.gemMe} · 상대 ${apiCalls.gemOther})</strong></div>
       <div class="app-info-row"><span>오늘 Groq (양쪽 합산)</span><strong>${apiCalls.groqTotal}회 (나 ${apiCalls.groqMe} · 상대 ${apiCalls.groqOther})</strong></div>
       <div class="app-info-row"><span>음성메세지 엔진</span><strong>Whisper + 3.8(low) 확신도 자동 분기</strong></div>
+      <div class="app-info-row"><span>실시간 상황판 엔진</span><strong>${lastContextBoardProvider ? `${lastContextBoardProvider} (Groq 무료 1순위)` : "Groq 무료 1순위 → 2.5-lite 폴백"}</strong></div>
       <div class="app-info-row"><span>음성 재생 평준화</span><strong>${rnnoiseEngineStatus === "rnnoise_wasm" ? "RNNoise WASM (AI)" : (rnnoiseEngineStatus === "spectral_builtin" ? "내장 스펙트럼 (오프라인)" : "RNNoise WASM 준비 중")}</strong></div>
       <div class="app-info-row"><span>자동 고유명사 단어장</span><strong>${(customGlossary || []).length}개 등록됨</strong></div>
       <div class="usage-sub-note">※ 일반 사진(500MB)·R2 동영상(9GB)은 180일 보관되며 용량 초과 시 남은 기한이 짧은 항목부터 정리됩니다. ⭐ 보관 항목은 자동·수동 삭제에서 제외되며, 보관 해제 시 해제일부터 180일 연장됩니다.</div>
@@ -21926,7 +21940,9 @@ ${lines.join("\n")}`;
 
     modelStats.totalCalls = (modelStats.totalCalls || 0) + 1;
     const ranked = getRankedModels(true);
-    const combinedModels = Array.from(new Set([...extraModels, ...ranked]));
+    const combinedModels = (opts.onlyPreferredModels && extraModels.length > 0)
+      ? Array.from(new Set(extraModels))
+      : Array.from(new Set([...extraModels, ...ranked]));
 
     const fullPlan = combinedModels.map((model, idx) => ({
       model,
@@ -22768,39 +22784,53 @@ ${lines.join("\n")}`;
     const viewEl = document.getElementById("contextBoardView");
     if (!viewEl) return;
     const now = Date.now();
-    const board = sanitizeContextBoard(roomState.contextBoard, now);
+    const rawBoard = (roomState.contextBoard && typeof roomState.contextBoard === "object") ? roomState.contextBoard : null;
+    const koEntry = sanitizeContextBoardRole(rawBoard && rawBoard.ko, now);
+    const viEntry = sanitizeContextBoardRole(rawBoard && rawBoard.vi, now);
     const lines = [];
     if (myRole === "ko") {
-      if (board.ko.status !== "unknown") {
-        const lbl = getStatusLabelKo(board.ko.status);
-        const detail = board.ko.note ? ` · ${board.ko.note}` : "";
-        lines.push(`👨 나: ${lbl}${detail} (${formatContextElapsedKo(board.ko.updatedAt, now)})`);
+      if (koEntry.status !== "unknown") {
+        const lbl = getStatusLabelKo(koEntry.status);
+        const detail = koEntry.note ? ` · ${koEntry.note}` : "";
+        lines.push(`👨 나: ${lbl}${detail} (${formatContextElapsedKo(koEntry.updatedAt, now)})`);
       }
-      if (board.vi.status !== "unknown") {
-        const lbl = getStatusLabelKo(board.vi.status);
-        const detail = board.vi.note ? ` · ${board.vi.note}` : "";
-        lines.push(`👩 상대방: ${lbl}${detail} (${formatContextElapsedKo(board.vi.updatedAt, now)})`);
+      if (viEntry.status !== "unknown") {
+        const lbl = getStatusLabelKo(viEntry.status);
+        const detail = viEntry.note ? ` · ${viEntry.note}` : "";
+        lines.push(`👩 상대방: ${lbl}${detail} (${formatContextElapsedKo(viEntry.updatedAt, now)})`);
       }
     } else {
-      if (board.vi.status !== "unknown") {
-        const lbl = getStatusLabelVi(board.vi.status);
-        const detail = board.vi.note ? ` · ${board.vi.note}` : "";
+      if (viEntry.status !== "unknown") {
+        const lbl = getStatusLabelVi(viEntry.status);
+        const detail = viEntry.note ? ` · ${viEntry.note}` : "";
         lines.push(`👩 Tôi: ${lbl}${detail}`);
       }
-      if (board.ko.status !== "unknown") {
-        const lbl = getStatusLabelVi(board.ko.status);
-        const detail = board.ko.note ? ` · ${board.ko.note}` : "";
+      if (koEntry.status !== "unknown") {
+        const lbl = getStatusLabelVi(koEntry.status);
+        const detail = koEntry.note ? ` · ${koEntry.note}` : "";
         lines.push(`👨 Anh: ${lbl}${detail}`);
       }
     }
     viewEl.textContent = lines.length > 0 ? lines.join("\n") : t().contextBoardEmpty;
   }
 
+  // 이모티콘 단독·URL 단독 메시지만 상황판 갱신에서 제외 ("응", "Ừ", "아니" 같은 짧은 답변은 반드시 포함)
+  function isContextBoardSkipMessage(msg) {
+    if (!msg || !msg.original || !msg.ts || msg.hasPhoto || msg.hasVideo || msg.type === "call_log") return true;
+    const raw = String(msg.original || "").trim();
+    if (!raw) return true;
+    const urlInfo = splitTextAndUrls(raw);
+    if (urlInfo.isUrlOnly) return true;
+    const emojiSplit = splitSourceTextAndEmojis(urlInfo.hasUrls ? urlInfo.cleanText : raw);
+    if (emojiSplit.isEmojiOnly) return true;
+    return false;
+  }
+
   function getLatestTextMessageTs() {
     const msgs = roomState.messages || [];
     for (let i = msgs.length - 1; i >= 0; i--) {
       const m = msgs[i];
-      if (m && !m.hasPhoto && !m.hasVideo && m.type !== "call_log" && m.original && m.ts) {
+      if (!isContextBoardSkipMessage(m)) {
         return Number(m.ts);
       }
     }
@@ -22917,7 +22947,7 @@ ${lines.join("\n")}`;
     return sections.length > 0 ? `${sections.join("\n\n")}\n\n` : "";
   }
 
-  function scheduleContextStateBoardUpdate(delayMs = 1200, targetMsgTs = 0, isSender = true) {
+  function scheduleContextStateBoardUpdate(delayMs = CONTEXT_BOARD_SENDER_DEBOUNCE_MS, targetMsgTs = 0, isSender = true) {
     if (!apiKey || !roomPass || callState !== "idle") return;
     const latestTs = targetMsgTs || getLatestTextMessageTs();
     if (!latestTs) return;
@@ -22930,7 +22960,7 @@ ${lines.join("\n")}`;
       return;
     }
 
-    // 발신자 빠른 타이머가 이미 잡혀 있는데 수신자 느린 타이머가 덮어쓰지 않도록 보호
+    // 발신자 타이머가 이미 잡혀 있는데 수신자 백업 타이머가 덮어쓰지 않도록 보호
     if (contextBoardTimer && !isSender && contextBoardPendingTargetTs >= latestTs) return;
 
     if (contextBoardTimer) clearTimeout(contextBoardTimer);
@@ -22938,7 +22968,88 @@ ${lines.join("\n")}`;
     contextBoardTimer = setTimeout(() => {
       contextBoardTimer = null;
       runContextStateBoardUpdate(isSender);
-    }, Math.max(400, Number(delayMs || 1200)));
+    }, Math.max(500, Number(delayMs || CONTEXT_BOARD_SENDER_DEBOUNCE_MS)));
+  }
+
+  function parseContextBoardJsonString(rawText) {
+    let cleaned = String(rawText || "").trim();
+    if (!cleaned) return null;
+    cleaned = cleaned.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+    cleaned = cleaned.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+    const s = cleaned.indexOf("{");
+    const e = cleaned.lastIndexOf("}");
+    if (s === -1 || e <= s) return null;
+    try {
+      const obj = JSON.parse(cleaned.slice(s, e + 1));
+      if (!obj || typeof obj !== "object") return null;
+      if (typeof obj.ko_status !== "string" && typeof obj.vi_status !== "string") return null;
+      return obj;
+    } catch {
+      return null;
+    }
+  }
+
+  async function callGroqForContextBoard(systemInstruction, userPrompt) {
+    const groqKey = getGroqKey();
+    if (!groqKey || Date.now() < groqBoardCooldownUntil) return null;
+
+    const sendReq = async (useJsonFormat) => {
+      const bodyObj = {
+        model: GROQ_BOARD_MODEL,
+        temperature: 0.1,
+        max_tokens: 520,
+        messages: [
+          { role: "system", content: systemInstruction },
+          { role: "user", content: userPrompt }
+        ]
+      };
+      if (useJsonFormat) {
+        bodyObj.response_format = { type: "json_object" };
+      }
+      trackDailyApiCall("groq");
+      return fetchWithTimeout("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${groqKey}`
+        },
+        body: JSON.stringify(bodyObj)
+      }, GROQ_BOARD_TIMEOUT_MS);
+    };
+
+    try {
+      let res = await sendReq(true);
+      if (res.status === 400) {
+        res = await sendReq(false);
+      }
+      if (res.ok) {
+        const json = await res.json();
+        const raw = (json.choices?.[0]?.message?.content || "").trim();
+        const parsed = parseContextBoardJsonString(raw);
+        if (parsed) {
+          groqBoardStreakFail = 0;
+          groqBoardCooldownUntil = 0;
+          lastContextBoardProvider = "Groq";
+          return parsed;
+        }
+        groqBoardStreakFail++;
+        if (groqBoardStreakFail >= 3) groqBoardCooldownUntil = Date.now() + GROQ_COOLDOWN_MS;
+        return null;
+      }
+
+      const isHardErr = (res.status === 429 || res.status === 401 || res.status === 403 || res.status === 404);
+      groqBoardStreakFail++;
+      if (isHardErr || groqBoardStreakFail >= 3) {
+        groqBoardCooldownUntil = Date.now() + GROQ_COOLDOWN_MS;
+      }
+      return null;
+    } catch {
+      groqBoardStreakFail++;
+      if (groqBoardStreakFail >= 3) {
+        groqBoardCooldownUntil = Date.now() + GROQ_COOLDOWN_MS;
+      }
+      return null;
+    }
   }
 
   async function runContextStateBoardUpdate(forceIfSameTs = false) {
@@ -22948,8 +23059,7 @@ ${lines.join("\n")}`;
       return;
     }
 
-    const textMsgs = (roomState.messages || [])
-      .filter(m => m && !m.hasPhoto && !m.hasVideo && m.type !== "call_log" && m.original && m.ts);
+    const textMsgs = (roomState.messages || []).filter(m => !isContextBoardSkipMessage(m));
     if (textMsgs.length === 0) return;
 
     const latestMsg = textMsgs[textMsgs.length - 1];
@@ -22963,7 +23073,7 @@ ${lines.join("\n")}`;
     contextBoardRescanNeeded = false;
     try {
       const now = Date.now();
-      const recentSlice = textMsgs.slice(-14);
+      const recentSlice = textMsgs.slice(-CONTEXT_BOARD_MAX_CHAT_LINES);
       const chatLines = recentSlice.map(m => {
         const tag = formatSpeakerClockTag(m, now);
         const rSnippet = m.replyTo ? formatReplySnippetForContext(m.replyTo) : "";
@@ -23003,7 +23113,8 @@ ${lines.join("\n")}`;
    - 억지 추측 금지: 확실하지 않으면 무조건 "unknown"과 빈 문자열("")을 넣어.
 4. ko_note / vi_note는 짧은 한국어 근거(20자 이내, unknown이면 "")만 적어 (예: "야간근무 중·퇴근 전", "오늘 휴무·집").
 5. reply_emojis: 가장 마지막 메시지(화자: ${lastSpeakerLabel})를 받은 상대방(${responderLabel})이 답장·반응할 때 바로 누를 표정·감정 이모티콘 6개만 배열로 넣어 (글자·단어·사물·음식·장소·기호 금지, ❤️ 제외).
-6. 반드시 JSON으로만 응답해.`;
+6. 반드시 아래 정확한 키 이름의 JSON 객체로만 응답해 (설명·마크다운 금지):
+{"ko_status":"unknown","ko_note":"","ko_changed":false,"vi_status":"unknown","vi_note":"","vi_changed":false,"reply_emojis":["😊","🥰","👍","😂","🥺","😍"]}`;
 
       const userPrompt = `${formatDualNowClockLine(now)}
 [기존 상황판]
@@ -23016,31 +23127,41 @@ ${chatLines.join("\n")}
 [가장 마지막 메시지 (답장 이모티콘 기준)]
 - ${lastSpeakerLabel}: ${lastBody}`;
 
-      const data = await callGeminiWithFallback({
-        system_instruction: { parts: [{ text: systemInstruction }] },
-        contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-        generationConfig: {
-          temperature: 0.1,
-          maxOutputTokens: 260,
-          responseMimeType: "application/json",
-          responseSchema: CONTEXT_BOARD_SCHEMA
-        }
-      }, {
-        baseTimeoutMs: 6500,
-        fallbackTimeoutMs: 7500
-      });
+      // 1순위: 무료 Groq API (Gemini $10 크레딧 소모 0원)
+      let parsed = await callGroqForContextBoard(systemInstruction, userPrompt);
 
-      const parts = data.candidates?.[0]?.content?.parts || [];
-      let rawJson = "{}";
-      for (const p of parts) {
-        if (p.thought) continue;
-        if (p.text && p.text.trim()) {
-          rawJson = p.text.trim();
-          break;
+      // 2순위 폴백: Groq 한도 초과/장애 시에만 저비용 gemini-2.5-flash-lite -> 3.1-flash-lite 사용
+      if (!parsed) {
+        const data = await callGeminiWithFallback({
+          system_instruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+          generationConfig: {
+            temperature: 0.1,
+            maxOutputTokens: 260,
+            responseMimeType: "application/json",
+            responseSchema: CONTEXT_BOARD_SCHEMA
+          }
+        }, {
+          preferredModels: CONTEXT_BOARD_GEMINI_FALLBACK_MODELS,
+          onlyPreferredModels: true,
+          baseTimeoutMs: 6500,
+          fallbackTimeoutMs: 7500
+        });
+
+        const parts = data.candidates?.[0]?.content?.parts || [];
+        let rawJson = "";
+        for (const p of parts) {
+          if (p.thought) continue;
+          if (p.text && p.text.trim()) {
+            rawJson = p.text.trim();
+            break;
+          }
+        }
+        parsed = parseContextBoardJsonString(rawJson);
+        if (parsed) {
+          lastContextBoardProvider = "Gemini 2.5-lite";
         }
       }
-      rawJson = rawJson.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
-      const parsed = JSON.parse(rawJson);
       if (!parsed || typeof parsed !== "object") return;
 
       // 호출 중 서버에서 더 최신 상황판이 도착했으면 덮어쓰지 않음
@@ -23100,7 +23221,7 @@ ${chatLines.join("\n")}
       isUpdatingContextBoard = false;
       if (contextBoardRescanNeeded && roomPass && callState === "idle") {
         contextBoardRescanNeeded = false;
-        scheduleContextStateBoardUpdate(1200, getLatestTextMessageTs(), true);
+        scheduleContextStateBoardUpdate(CONTEXT_BOARD_SENDER_DEBOUNCE_MS, getLatestTextMessageTs(), true);
       }
     }
   }
@@ -23445,7 +23566,9 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
       });
       await finishTurnLock({ lastMsgTs: syncTs });
       sendPushToPartner("msg");
-      scheduleContextStateBoardUpdate(1200, msgTs, true);
+      if (!isContextBoardSkipMessage(newMsg)) {
+        scheduleContextStateBoardUpdate(CONTEXT_BOARD_SENDER_DEBOUNCE_MS, msgTs, true);
+      }
       maybeLearnGlossaryFromRecentChats(false);
 
       if (callState === "idle") {
@@ -23608,7 +23731,9 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
       try {
         await saveMessagesToDb(updatedMessages, syncTs, { upsertMsg: newMsg, throwOnFail: true });
         sendPushToPartner("msg");
-        scheduleContextStateBoardUpdate(1200, msgTs, true);
+        if (!isContextBoardSkipMessage(newMsg)) {
+          scheduleContextStateBoardUpdate(CONTEXT_BOARD_SENDER_DEBOUNCE_MS, msgTs, true);
+        }
         maybeLearnGlossaryFromRecentChats(false);
       } catch (saveErr) {
         roomState.messages = (roomState.messages || []).filter(m => m.ts !== msgTs);
