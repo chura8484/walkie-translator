@@ -704,7 +704,7 @@
 
 <script>
   /* ================= 상수 & 내부 난독화 키 ================= */
-  const APP_VERSION = 5;
+  const APP_VERSION = 6;
   const DEFAULT_SYNC_DB_URL = "https://my-translator-402a8-default-rtdb.asia-southeast1.firebasedatabase.app";
 
   const GEMINI_MASK = "ft_v2_gemini_internal_mask_2026";
@@ -722,17 +722,21 @@
   const ENC_V1_HEADER = "AITRANS_ENC_V1:";
   const ENC_V2_HEADER = "AITRANS_ENC_V2:";
   const MAX_TURN_MESSAGES = 10; // 직전 10개 메시지 (5왕복) 유지
-  const VOICE_TAIL_BUFFER_MS = 240;
-  const STT_WAV_SAMPLE_RATE = 16000;
+  const VOICE_TAIL_BUFFER_MS = 150;
   const GLOSSARY_STORAGE_KEY = "ft_custom_glossary_v1";
   const GLOSSARY_MAX_ITEMS = 30;
+  const EXTERNAL_MIC_REGEX = /bluetooth|\bbt\b|hands[\s-]?free|\bhfp\b|headset|earbud|airpod|buds|car|auto|usb|\bsco\b|wired|aux/i;
+  const BUILTIN_MIC_REGEX = /built[\s-]?in|internal|bottom|top|phone|speakerphone|microphone array|내장|하단|본체|마이크\s*어레이/i;
 
   const GEMINI_MODELS = [
     { id: "gemini-3.5-flash-lite", short: "3.5-Lite" },
     { id: "gemini-3.1-flash-lite", short: "3.1-Lite" }
   ];
-  const GEMINI_PRIMARY_TIMEOUT_MS = 6000;
-  const GEMINI_FALLBACK_TIMEOUT_MS = 8000;
+  const AUDIO_CROSSCHECK_MODELS = [
+    { id: "gemini-3.8-flash", short: "3.8-Flash" }
+  ];
+  const GEMINI_PRIMARY_TIMEOUT_MS = 4500;
+  const GEMINI_FALLBACK_TIMEOUT_MS = 6500;
   const GROQ_STT_MODEL = "whisper-large-v3";
   const GROQ_TRANSLATE_MODEL = "openai/gpt-oss-20b";
   const GROQ_TRANSLATE_TIMEOUT_MS = 4000;
@@ -1233,159 +1237,6 @@
     }
   }
 
-  /* ================= 오디오 전처리 (120Hz 저주파 소음 컷 + 16kHz 모노 WAV 인코딩) ================= */
-  function encodePcmToWavBlob(chunks, inputRate, targetRate = STT_WAV_SAMPLE_RATE) {
-    let totalLen = 0;
-    for (let i = 0; i < chunks.length; i++) totalLen += chunks[i].length;
-    const merged = new Float32Array(totalLen);
-    let offset = 0;
-    for (let i = 0; i < chunks.length; i++) {
-      merged.set(chunks[i], offset);
-      offset += chunks[i].length;
-    }
-
-    let samples = merged;
-    let outRate = inputRate;
-    if (inputRate > targetRate) {
-      const ratio = inputRate / targetRate;
-      const newLen = Math.max(1, Math.floor(merged.length / ratio));
-      samples = new Float32Array(newLen);
-      for (let i = 0; i < newLen; i++) {
-        const startIdx = Math.floor(i * ratio);
-        const endIdx = Math.min(merged.length, Math.max(startIdx + 1, Math.floor((i + 1) * ratio)));
-        let sum = 0;
-        for (let j = startIdx; j < endIdx; j++) sum += merged[j];
-        samples[i] = sum / (endIdx - startIdx);
-      }
-      outRate = targetRate;
-    }
-
-    // 앞뒤 과도한 무음만 정리 (250ms 여유 유지로 첫 음절·어미 잘림 방지)
-    let peak = 0;
-    for (let i = 0; i < samples.length; i++) {
-      const a = Math.abs(samples[i]);
-      if (a > peak) peak = a;
-    }
-    const trimThr = Math.max(0.008, peak * 0.06);
-    const padSamples = Math.round(outRate * 0.25);
-    let firstIdx = 0;
-    while (firstIdx < samples.length && Math.abs(samples[firstIdx]) < trimThr) firstIdx++;
-    let lastIdx = samples.length - 1;
-    while (lastIdx > firstIdx && Math.abs(samples[lastIdx]) < trimThr) lastIdx--;
-    if (firstIdx < lastIdx) {
-      const s0 = Math.max(0, firstIdx - padSamples);
-      const s1 = Math.min(samples.length, lastIdx + 1 + padSamples);
-      if (s1 - s0 >= Math.round(outRate * 0.35)) {
-        samples = samples.subarray(s0, s1);
-      }
-    }
-
-    // 부드러운 피크 정규화 (최대 3.2배로 제한해 주변 소음 과증폭 방지)
-    let maxAbs = 0;
-    for (let i = 0; i < samples.length; i++) {
-      const a = Math.abs(samples[i]);
-      if (a > maxAbs) maxAbs = a;
-    }
-    const normSamples = new Float32Array(samples.length);
-    const gain = (maxAbs > 0.010 && maxAbs < 0.72) ? Math.min(3.2, 0.72 / maxAbs) : 1;
-    for (let i = 0; i < samples.length; i++) {
-      const v = samples[i] * gain;
-      normSamples[i] = v > 1 ? 1 : (v < -1 ? -1 : v);
-    }
-
-    const dataBytes = normSamples.length * 2;
-    const buffer = new ArrayBuffer(44 + dataBytes);
-    const view = new DataView(buffer);
-    const writeStr = (pos, str) => {
-      for (let i = 0; i < str.length; i++) view.setUint8(pos + i, str.charCodeAt(i));
-    };
-
-    writeStr(0, "RIFF");
-    view.setUint32(4, 36 + dataBytes, true);
-    writeStr(8, "WAVE");
-    writeStr(12, "fmt ");
-    view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true);
-    view.setUint16(22, 1, true);
-    view.setUint32(24, outRate, true);
-    view.setUint32(28, outRate * 2, true);
-    view.setUint16(32, 2, true);
-    view.setUint16(34, 16, true);
-    writeStr(36, "data");
-    view.setUint32(40, dataBytes, true);
-
-    let p = 44;
-    for (let i = 0; i < normSamples.length; i++) {
-      const s = Math.max(-1, Math.min(1, normSamples[i]));
-      view.setInt16(p, s < 0 ? s * 0x8000 : s * 0x7fff, true);
-      p += 2;
-    }
-    return new Blob([buffer], { type: "audio/wav" });
-  }
-
-  async function preprocessVoiceBlobForStt(audioBlob, cleanMime) {
-    const fallback = { blob: audioBlob, mime: cleanMime || "audio/webm", preprocessed: false };
-    try {
-      if (!audioBlob || audioBlob.size < 1024) return fallback;
-      const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!OfflineCtx) return fallback;
-
-      const arrBuf = await audioBlob.arrayBuffer();
-      if (!arrBuf || arrBuf.byteLength < 512) return fallback;
-
-      let decoded = null;
-      try {
-        const decCtx = new OfflineCtx(1, 16000, 16000);
-        decoded = await decCtx.decodeAudioData(arrBuf.slice(0));
-      } catch {
-        if (AudioCtx) {
-          const tmpCtx = new AudioCtx();
-          try {
-            decoded = await tmpCtx.decodeAudioData(arrBuf.slice(0));
-          } finally {
-            tmpCtx.close().catch(() => {});
-          }
-        }
-      }
-      if (!decoded || !decoded.length || decoded.duration <= 0.15 || decoded.duration > 120) {
-        return fallback;
-      }
-
-      const targetRate = STT_WAV_SAMPLE_RATE;
-      const targetLen = Math.max(1600, Math.ceil(decoded.duration * targetRate));
-      const offCtx = new OfflineCtx(1, targetLen, targetRate);
-      const src = offCtx.createBufferSource();
-      src.buffer = decoded;
-
-      // 카페·식당·차량 저주파(120Hz 이하) 소음 컷 + 7.4kHz 안티앨리어싱
-      const hp = offCtx.createBiquadFilter();
-      hp.type = "highpass";
-      hp.frequency.value = 120;
-      hp.Q.value = 0.707;
-
-      const lp = offCtx.createBiquadFilter();
-      lp.type = "lowpass";
-      lp.frequency.value = 7400;
-      lp.Q.value = 0.707;
-
-      src.connect(hp);
-      hp.connect(lp);
-      lp.connect(offCtx.destination);
-      src.start(0);
-
-      const rendered = await offCtx.startRendering();
-      const pcm = rendered.getChannelData(0);
-      if (!pcm || pcm.length < 1600) return fallback;
-
-      const wavBlob = encodePcmToWavBlob([pcm], targetRate, targetRate);
-      if (!wavBlob || wavBlob.size < 1024) return fallback;
-      return { blob: wavBlob, mime: "audio/wav", preprocessed: true };
-    } catch {
-      return fallback;
-    }
-  }
-
   /* ================= 테마 · 글자 크기 · 자동 TTS · 중앙 구분선 자리배치 순환 ================= */
   function applyThemeAndFont() {
     document.body.classList.toggle("light-theme", isLightTheme);
@@ -1835,33 +1686,40 @@
     return `- ${levelRules[richLevel] || levelRules[3]}\n- ${lengthRule}`;
   }
 
-  function buildSystemInstruction(richLevel, isPartnerTurn, inputLength = 20, audioMode = "") {
+  function buildSystemInstruction(richLevel, isPartnerTurn, inputLength = 20, audioMode = "", fromVoiceText = false) {
     const targetLang = currentSession.TargetLanguage || "베트남어";
     const rel = currentSession.Relationship || "일상 대화";
     const glossaryNote = buildGlossaryPromptNote();
+    const spokenCleanupLine = fromVoiceText
+      ? `- 음성 인식으로 받아쓴 구어체 문장이므로, 의미 없는 말더듬·추임새('어, 음, 그니까' 등)만 자연스럽게 정리하고 원문에 없는 말을 덧붙이거나 뜻을 바꾸지 마.\n`
+      : "";
 
     let turnRule = "";
     if (audioMode === "partner") {
       turnRule =
-        `[상대방 음성 직접 청취 -> 한국어 번역 규칙]\n` +
-        `- 배경 소음·음악·옆 테이블 말소리는 철저히 무시하고 마이크 가까이에서 말하는 상대방의 ${targetLang} 목소리만 정확히 받아써.\n` +
-        `- 이전 대화 흐름과 관계([${rel}])를 반영해 발음이 약간 뭉개져도 문맥에 맞게 정확히 이해하고 자연스러운 한국어로 번역해.\n` +
+        `[상대방 음성 직접 청취 교정 -> 한국어 번역 규칙]\n` +
+        `- 오디오에서 실제로 들리는 상대방의 ${targetLang} 목소리만 정확하게 받아써서 자연스러운 구어체 한국어로 번역해.\n` +
+        `- 1차 음성인식 초안이 제공되면 반드시 오디오를 직접 듣고 대조해, 잘못 들린 자음·성조·고유명사만 정확히 바로잡아.\n` +
+        `- 배경 소음·음악·TV 소리·옆 테이블 말소리는 철저히 무시하고, 들리지 않는 말을 이전 문맥으로 억지 생성하거나 화제를 바꿔치기하지 마.\n` +
         `- 화자의 말 없이 잡음뿐이면 {"original": "", "translated": ""}를 반환해.\n` +
         `- 반드시 아래 JSON 객체로만 응답해 (설명·코드블록 금지):\n` +
-        `{"original": "${targetLang} 원문", "translated": "자연스러운 한국어 번역문"}`;
+        `{"original": "${targetLang} 원문", "translated": "간결하고 자연스러운 구어체 한국어 번역문"}`;
     } else if (audioMode === "my") {
       if (richLevel === 0) {
         turnRule =
-          `[내 한국어 음성 직접 청취 -> ${targetLang} 번역 규칙]\n` +
-          `- 배경 소음·음악·주변 말소리는 철저히 무시하고 화자의 한국어 목소리만 정확히 받아써.\n` +
-          `- 원문에 없는 내용을 덧붙이지 말고 관계([${rel}])와 문맥에 맞는 자연스러운 ${targetLang} 구어체로 번역해.\n` +
+          `[내 한국어 음성 직접 청취 교정 -> ${targetLang} 번역 규칙]\n` +
+          `- 오디오에서 실제로 들리는 화자의 한국어 목소리만 정확하게 받아써서 관계([${rel}])와 문맥에 맞는 자연스러운 구어체 ${targetLang}로 번역해.\n` +
+          `- 1차 음성인식 초안이 제공되면 반드시 오디오를 직접 듣고 대조해, 잘못 들린 자음·받침·고유명사만 정확히 바로잡아.\n` +
+          `- 배경 소음·음악·TV 소리·주변 말소리는 철저히 무시하고, 들리지 않는 말을 이전 문맥으로 억지 생성하거나 화제를 바꿔치기하지 마.\n` +
+          `- 원문에 없는 내용을 덧붙이지 말고 원문과 같은 문장 수·비슷한 길이로 간결하게 번역해.\n` +
           `- 화자의 말 없이 잡음뿐이면 {"original": "", "translated": ""}를 반환해.\n` +
           `- 반드시 아래 JSON 객체로만 응답해 (설명·코드블록 금지):\n` +
-          `{"original": "한국어 원문", "translated": "자연스러운 ${targetLang} 번역문"}`;
+          `{"original": "한국어 원문", "translated": "간결하고 자연스러운 구어체 ${targetLang} 번역문"}`;
       } else {
         turnRule =
-          `[내 한국어 음성 직접 청취 -> ${targetLang} 풍부한 번역 ${richLevel}단계 규칙]\n` +
-          `- 배경 소음·음악·주변 말소리는 철저히 무시하고 화자의 한국어 목소리만 정확히 받아써.\n` +
+          `[내 한국어 음성 직접 청취 교정 -> ${targetLang} 풍부한 번역 ${richLevel}단계 규칙]\n` +
+          `- 오디오에서 실제로 들리는 화자의 한국어 목소리만 정확하게 받아써. 1차 음성인식 초안이 있으면 오디오와 대조해 틀린 받침·자음·고유명사만 바로잡아.\n` +
+          `- 배경 소음·음악·주변 말소리는 철저히 무시하고 들리지 않는 말을 지어내지 마.\n` +
           `${getRichLevelRuleText(richLevel, inputLength)}\n` +
           `- 화자의 말 없이 잡음뿐이면 {"original": "", "translated": "", "korean_meaning": ""}를 반환해.\n` +
           `- 반드시 아래 JSON 객체로만 응답해 (설명·코드블록 금지):\n` +
@@ -1870,19 +1728,22 @@
     } else if (isPartnerTurn) {
       turnRule =
         `[상대방 메시지 -> 한국어 번역 규칙]\n` +
-        `- 입력된 ${targetLang}(또는 성조 없는 알파벳/영문) 문장을 대화 맥락과 두 사람의 친밀도(반말/존댓말)에 맞게 있는 그대로 자연스러운 한국어로만 번역해.\n` +
+        spokenCleanupLine +
+        `- 입력된 ${targetLang}(또는 성조 없는 알파벳/영문) 문장을 대화 맥락과 두 사람의 친밀도(반말/존댓말)에 맞게 원문과 비슷한 길이의 간결하고 자연스러운 구어체 한국어로만 번역해.\n` +
         `- 원문 반복이나 머리말·설명 금지. 반드시 아래 JSON 객체로만 응답해:\n` +
-        `{"translated": "자연스러운 한국어 번역문"}`;
+        `{"translated": "간결하고 자연스러운 구어체 한국어 번역문"}`;
     } else if (richLevel === 0) {
       turnRule =
         `[내 한국어 -> ${targetLang} 일반 번역 규칙]\n` +
-        `- 원문에 없는 내용을 덧붙이지 말고, 파악된 친밀도와 대화 맥락에 맞는 자연스러운 ${targetLang} 번역문만 작성해.\n` +
+        spokenCleanupLine +
+        `- 원문에 없는 내용을 덧붙이지 말고, 파악된 친밀도와 대화 맥락에 맞는 원문과 비슷한 길이의 간결하고 자연스러운 구어체 ${targetLang} 번역문만 작성해.\n` +
         `- translated에는 한국어(한글)나 괄호 설명을 절대 넣지 말고 오직 ${targetLang}만 넣어.\n` +
         `- 반드시 아래 JSON 객체로만 응답해:\n` +
-        `{"translated": "자연스러운 ${targetLang} 번역문"}`;
+        `{"translated": "간결하고 자연스러운 구어체 ${targetLang} 번역문"}`;
     } else {
       turnRule =
         `[내 한국어 -> ${targetLang} 풍부한 번역 ${richLevel}단계 규칙]\n` +
+        spokenCleanupLine +
         `${getRichLevelRuleText(richLevel, inputLength)}\n` +
         `- translated에는 오직 ${targetLang}만 넣고, korean_meaning에는 그 번역문의 자연스러운 한국어 직역을 넣어.\n` +
         `- 반드시 아래 JSON 객체로만 응답해:\n` +
@@ -1979,11 +1840,20 @@
 
   async function callTranslationWithAutoFallback(systemPrompt, latestUserParts, opts = {}) {
     modelStats.totalCalls = (modelStats.totalCalls || 0) + 1;
-    const ordered = getOrderedGeminiModels();
+    const baseOrdered = getOrderedGeminiModels();
+    const extraModels = Array.isArray(opts.preferredModels) ? opts.preferredModels : [];
+    const seenIds = new Set();
+    const ordered = [];
+    [...extraModels, ...baseOrdered].forEach(m => {
+      if (m && m.id && !seenIds.has(m.id)) {
+        seenIds.add(m.id);
+        ordered.push(m);
+      }
+    });
     const tTotalStart = performance.now();
 
     const baseGenCfg = {
-      temperature: opts.temperature ?? 0.2,
+      temperature: opts.temperature ?? 0.1,
       maxOutputTokens: opts.maxOutputTokens ?? 380
     };
     const schemaGenCfg = { ...baseGenCfg };
@@ -1994,16 +1864,7 @@
     }
 
     const contents = buildGeminiMultiTurnContents(latestUserParts);
-    const primaryPayload = JSON.stringify({
-      system_instruction: { parts: [{ text: systemPrompt }] },
-      contents,
-      generationConfig: schemaGenCfg
-    });
-    const safePayload = JSON.stringify({
-      system_instruction: { parts: [{ text: systemPrompt }] },
-      contents,
-      generationConfig: baseGenCfg
-    });
+    const sysObj = { parts: [{ text: systemPrompt }] };
 
     let lastErr = null;
     for (let i = 0; i < ordered.length; i++) {
@@ -2012,6 +1873,29 @@
         ? (opts.primaryTimeoutMs ?? GEMINI_PRIMARY_TIMEOUT_MS)
         : (opts.fallbackTimeoutMs ?? GEMINI_FALLBACK_TIMEOUT_MS);
       updateServerStatusBadge(i === 0 ? `🟡 ${m.short}...` : `🟠 ${m.short} 우회`, "warn");
+
+      const is38Model = m.id.includes("3.8");
+      const reqGenCfg = { ...schemaGenCfg };
+      let injectedThinking = false;
+      if (is38Model) {
+        reqGenCfg.thinkingConfig = { thinkingLevel: opts.thinkingLevel || "low" };
+        injectedThinking = true;
+        // thinking 토큰이 maxOutputTokens에 포함되므로 JSON이 잘리지 않도록 최소 1024 보장
+        if (reqGenCfg.maxOutputTokens && Number(reqGenCfg.maxOutputTokens) < 1024) {
+          reqGenCfg.maxOutputTokens = 1024;
+        }
+      }
+
+      const primaryPayload = JSON.stringify({
+        system_instruction: sysObj,
+        contents,
+        generationConfig: reqGenCfg
+      });
+      const safePayload = JSON.stringify({
+        system_instruction: sysObj,
+        contents,
+        generationConfig: baseGenCfg
+      });
 
       const t0 = performance.now();
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${m.id}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -2022,13 +1906,25 @@
           body: primaryPayload
         }, timeoutMs);
 
-        // 혹시 responseSchema/JSON 파라미터가 400으로 거절되면 일반 payload로 1회 안전 재시도
-        if (res.status === 400 && hasSchemaOrJson) {
+        // thinkingConfig 또는 responseSchema 파라미터가 400으로 거절되면 안전망으로 일반 payload로 1회 즉시 재시도
+        if (res.status === 400 && (injectedThinking || hasSchemaOrJson)) {
+          const fallbackCfg = injectedThinking ? schemaGenCfg : baseGenCfg;
           res = await fetchWithTimeout(url, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: safePayload
+            body: JSON.stringify({
+              system_instruction: sysObj,
+              contents,
+              generationConfig: fallbackCfg
+            })
           }, timeoutMs);
+          if (res.status === 400 && injectedThinking && hasSchemaOrJson) {
+            res = await fetchWithTimeout(url, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: safePayload
+            }, timeoutMs);
+          }
         }
 
         if (res.ok) {
@@ -2085,11 +1981,12 @@
 
   async function transcribeAudioWithGroq(audioBlob, cleanMime, whisperLang) {
     if (!groqApiKey || Number(modelStats.groqStt?.cooldownUntil || 0) > Date.now()) {
-      return { ok: false, text: "" };
+      return { ok: false, skipped: true, text: "" };
     }
     if (!audioBlob || audioBlob.size < 1024) {
-      return { ok: true, text: "" };
+      return { ok: true, skipped: true, text: "" };
     }
+    const sttTimeoutMs = whisperLang === "ko" ? 8500 : 9500;
     const filename = pickGroqFilename(cleanMime);
     const hintPrompt = buildGlossaryWhisperHint();
     const postWhisper = async (fmt) => {
@@ -2104,31 +2001,74 @@
         method: "POST",
         headers: { "Authorization": `Bearer ${groqApiKey}` },
         body: fd
-      }, 7500);
+      }, sttTimeoutMs);
     };
 
     const t0 = performance.now();
     try {
+      let usedJsonFallback = false;
       let res = await postWhisper("verbose_json");
-      if (res.status === 400) res = await postWhisper("json");
+      if (res.status === 400) {
+        usedJsonFallback = true;
+        res = await postWhisper("json");
+      }
       if (res.ok) {
         const json = await res.json();
         let rawText = json.text || "";
+        let maxNsp = 0;
+        let minLogp = 0;
+        let sumLogp = 0;
+        let cntLogp = 0;
+        let maxCompRatio = 0;
         if (Array.isArray(json.segments) && json.segments.length > 0) {
-          const validSegs = json.segments.filter(seg => (typeof seg.no_speech_prob === "number" ? seg.no_speech_prob : 0) < 0.80);
+          const validSegs = json.segments.filter(seg => (typeof seg.no_speech_prob === "number" ? seg.no_speech_prob : 0) < 0.85);
+          validSegs.forEach(seg => {
+            const nsp = typeof seg.no_speech_prob === "number" ? seg.no_speech_prob : 0;
+            const logp = typeof seg.avg_logprob === "number" ? seg.avg_logprob : 0;
+            const comp = typeof seg.compression_ratio === "number" ? seg.compression_ratio : 0;
+            if (nsp > maxNsp) maxNsp = nsp;
+            if (logp < minLogp) minLogp = logp;
+            if (comp > maxCompRatio) maxCompRatio = comp;
+            sumLogp += logp;
+            cntLogp++;
+          });
           rawText = validSegs.map(s => (s.text || "").trim()).filter(Boolean).join(" ");
         }
+        const avgLogp = cntLogp > 0 ? (sumLogp / cntLogp) : 0;
         const cleaned = cleanWhisperText(rawText);
         recordGroqBucket("groqStt", true, performance.now() - t0);
-        return { ok: true, text: cleaned };
+        return {
+          ok: true,
+          skipped: false,
+          text: cleaned,
+          avgLogProb: avgLogp,
+          minLogProb: minLogp,
+          maxNoSpeechProb: maxNsp,
+          maxCompressionRatio: maxCompRatio,
+          usedJsonFallback,
+          segmentsCount: cntLogp
+        };
       }
       const isHard = (res.status === 429 || res.status === 401 || res.status === 403);
       recordGroqBucket("groqStt", false, performance.now() - t0, isHard);
-      return { ok: false, text: "" };
+      return { ok: false, skipped: false, text: "" };
     } catch {
       recordGroqBucket("groqStt", false, performance.now() - t0, false);
-      return { ok: false, text: "" };
+      return { ok: false, skipped: false, text: "" };
     }
+  }
+
+  function shouldEscalateVoiceTo38(groqRes, durationSec = 0) {
+    if (groqRes && groqRes.ok && groqRes.skipped) return false;
+    // 평소 또렷한 발화는 빠른 3.5-Lite 텍스트 번역으로 직행하고,
+    // Whisper 실패·빈 결과 또는 뭉개진 발음만 3.8-Flash(low) 오디오 교차 검증으로 자동 승격
+    if (!groqRes || !groqRes.ok || !groqRes.text) return true;
+    if (typeof groqRes.minLogProb === "number" && groqRes.minLogProb < -0.80) return true;
+    if (typeof groqRes.avgLogProb === "number" && groqRes.avgLogProb < -0.65) return true;
+    if (typeof groqRes.maxNoSpeechProb === "number" && groqRes.maxNoSpeechProb > 0.55) return true;
+    if (typeof groqRes.maxCompressionRatio === "number" && groqRes.maxCompressionRatio > 2.6) return true;
+    if (durationSec >= 6 && groqRes.text.length < 6) return true;
+    return false;
   }
 
   /* ================= 출력 정제 ================= */
@@ -2188,7 +2128,7 @@
       currentSession.History = (currentSession.History || []).filter(h => !h.startsWith(`[나(한국어)] ${clean}`));
       removeTurnsByRawKoreanInput(clean);
 
-      const sysPrompt = buildSystemInstruction(richTranslationLevel, false, clean.length, "");
+      const sysPrompt = buildSystemInstruction(richTranslationLevel, false, clean.length, "", Boolean(opts.fromAudioPipeline));
       const userText = richTranslationLevel === 0
         ? `[나(한국어)] ${clean}`
         : `[나(한국어)] [${richTranslationLevel}단계] ${clean}`;
@@ -2278,7 +2218,7 @@
     myTextEl.className = "pane-text translating";
 
     try {
-      const sysPrompt = buildSystemInstruction(0, true, clean.length, "");
+      const sysPrompt = buildSystemInstruction(0, true, clean.length, "", Boolean(opts.fromAudioPipeline));
       const userText = `[상대(${targetLang})] ${clean}`;
       const rawResult = await callTranslationWithAutoFallback(
         sysPrompt,
@@ -2316,15 +2256,15 @@
     }
   }
 
-  async function runGeminiAudioDirect(side, audioBlob, mimeType, replaceLast = false) {
+  async function runGeminiAudioDirect(side, audioBlob, mimeType, replaceLast = false, whisperDraft = "", precomputedBase64 = "") {
     const isMy = (side === "my");
     const targetLang = currentSession.TargetLanguage || "베트남어";
     const meta = getLangMeta();
 
     if (isMy) {
       myTextEl.textContent = replaceLast
-        ? "🔄 Gemini가 원본 음성을 다시 듣고 번역 중..."
-        : "🎙️ Gemini가 내 음성을 직접 듣고 번역 중...";
+        ? "🔄 Gemini 3.8이 원본 음성을 정밀 재청취 중..."
+        : "🎙️ Gemini 3.8이 내 음성을 정밀 교정·번역 중...";
       myTextEl.className = "pane-text translating";
       partnerTextEl.textContent = meta.translating;
       partnerTextEl.className = "pane-text translating";
@@ -2332,17 +2272,21 @@
       partnerTextEl.textContent = meta.translating;
       partnerTextEl.className = "pane-text translating";
       myTextEl.textContent = replaceLast
-        ? "🔄 Gemini가 원본 음성을 다시 듣고 번역 중..."
-        : "🎙️ Gemini가 상대방 음성을 직접 듣고 번역 중...";
+        ? "🔄 Gemini 3.8이 원본 음성을 정밀 재청취 중..."
+        : "🎙️ Gemini 3.8이 상대방 음성을 정밀 교정·번역 중...";
       myTextEl.className = "pane-text translating";
     }
 
-    const base64Audio = await blobToBase64(audioBlob);
+    const base64Audio = precomputedBase64 || await blobToBase64(audioBlob);
     const useRich = isMy && richTranslationLevel > 0;
-    const sysPrompt = buildSystemInstruction(useRich ? richTranslationLevel : 0, !isMy, 20, side);
+    const draftLen = whisperDraft ? whisperDraft.length : 20;
+    const sysPrompt = buildSystemInstruction(useRich ? richTranslationLevel : 0, !isMy, draftLen, side, false);
+    const draftLine = whisperDraft
+      ? `[1차 음성인식 초안 (오디오와 대조해 틀린 자음·받침·성조·고유명사만 교정하세요)]: ${whisperDraft}\n`
+      : "";
     const promptHeader = isMy
-      ? `[나(한국어) 음성 입력: 직전 대화 문맥을 반영해 정확히 받아쓰고 자연스러운 ${targetLang}로 번역하세요]`
-      : `[상대(${targetLang}) 음성 입력: 직전 대화 문맥을 반영해 정확히 받아쓰고 자연스러운 한국어로 번역하세요]`;
+      ? `${draftLine}[나(한국어) 음성 직접 청취 교정 및 ${targetLang} 번역]`
+      : `${draftLine}[상대(${targetLang}) 음성 직접 청취 교정 및 한국어 번역]`;
     const parts = [
       { text: promptHeader },
       { inline_data: { mime_type: normalizeGeminiAudioMime(mimeType), data: base64Audio } }
@@ -2351,9 +2295,13 @@
     const rawJson = await callTranslationWithAutoFallback(sysPrompt, parts, {
       isAudio: true,
       jsonMode: true,
+      preferredModels: AUDIO_CROSSCHECK_MODELS,
+      thinkingLevel: "low",
+      temperature: 0.1,
+      maxOutputTokens: 1024,
       responseSchema: useRich ? AUDIO_RICH_SCHEMA : AUDIO_DIRECT_SCHEMA,
-      primaryTimeoutMs: 7500,
-      fallbackTimeoutMs: 9500
+      primaryTimeoutMs: 10000,
+      fallbackTimeoutMs: 11500
     });
 
     const parsed = extractJsonObject(rawJson);
@@ -2364,9 +2312,7 @@
     const koMeaning = String(parsed.korean_meaning || "").trim();
 
     if (!orig && !trans) {
-      showToast("목소리가 들리지 않아 취소되었습니다.");
-      applySessionToUI();
-      return false;
+      return { ok: false, empty: true, orig: "" };
     }
 
     // 실제 성공 결과가 확보된 뒤에만 직전 기록 교체 (오류 시 이전 정상 대화 보존!)
@@ -2393,6 +2339,7 @@
       if (autoTtsEnabled && finalForeign) {
         speakText(finalForeign, meta.ttsCode, "partner");
       }
+      return { ok: true, empty: false, orig: finalOrig };
     } else {
       const finalOrig = orig || "(음성)";
       const finalKorean = extractPureKoreanText(trans || orig, targetLang) || (trans || orig);
@@ -2408,18 +2355,25 @@
       appendChatTurn(finalOrig, finalKorean, "");
       addHistoryRecord(`[상대(${targetLang})] ${finalOrig} -> [번역(한국어)] ${finalKorean}`);
       saveSessionsToDisk();
+      return { ok: true, empty: false, orig: finalOrig };
     }
-    return true;
   }
 
-  async function handleRecordedAudioPipeline(side, rawBlob, rawMime, maxPeak) {
+  async function handleRecordedAudioPipeline(side, rawBlob, rawMime, maxPeak, durationSec = 1) {
     if (!rawBlob || isBusy) return;
     isBusy = true;
     const isMy = (side === "my");
     const targetLang = currentSession.TargetLanguage || "베트남어";
     const meta = getLangMeta();
 
-    const audioRecord = { blob: rawBlob, mime: rawMime, targetLang, recordedInHistory: false };
+    const audioRecord = {
+      blob: rawBlob,
+      mime: rawMime,
+      base64: "",
+      targetLang,
+      draftText: "",
+      recordedInHistory: false
+    };
     if (isMy) {
       lastMyAudio = audioRecord;
       lastPartnerAudio = null;
@@ -2439,24 +2393,41 @@
     updateReRecButtonVisibility();
 
     try {
-      // 120Hz 저주파 소음 컷 + 16kHz WAV 전처리
-      const sttAudio = await preprocessVoiceBlobForStt(rawBlob, rawMime);
-      audioRecord.blob = sttAudio.blob;
-      audioRecord.mime = sttAudio.mime;
-
       const whisperLang = isMy ? "ko" : meta.whisperCode;
-      const groqStt = await transcribeAudioWithGroq(sttAudio.blob, sttAudio.mime, whisperLang);
+      // 1단계: 원본 압축 오디오를 base64 변환과 동시에 Groq whisper-large-v3로 직송 (WAV 변환 없이 원음 유지)
+      const [base64Audio, groqStt] = await Promise.all([
+        blobToBase64(rawBlob),
+        transcribeAudioWithGroq(rawBlob, rawMime, whisperLang)
+      ]);
+      audioRecord.base64 = base64Audio;
+      const whisperDraft = (groqStt && groqStt.ok && groqStt.text) ? groqStt.text : "";
+      audioRecord.draftText = whisperDraft;
 
-      if (groqStt.ok && groqStt.text) {
+      // 2단계: Whisper 확신도 기반 자동 분기 (또렷하면 빠른 3.5-Lite 직행, 뭉개진 발음·실패 시만 3.8-Flash(low) 교차 검증)
+      const useCrossCheck38 = shouldEscalateVoiceTo38(groqStt, durationSec);
+
+      if (useCrossCheck38 && (!groqStt.ok || whisperDraft || maxPeak > 0.015 || durationSec >= 1)) {
+        try {
+          const crossRes = await runGeminiAudioDirect(side, rawBlob, rawMime, false, whisperDraft, base64Audio);
+          if (crossRes && crossRes.ok) {
+            audioRecord.draftText = crossRes.orig || whisperDraft;
+            audioRecord.recordedInHistory = true;
+            return;
+          }
+        } catch {}
+
+        // 3.8 교차 검증이 실패하거나 비었더라도 Whisper 초안이 있으면 안전하게 텍스트 번역으로 구제
+        if (whisperDraft) {
+          const ok = isMy
+            ? await translateMyKoreanInput(whisperDraft, { fromAudioPipeline: true, keepMyAudio: true })
+            : await translatePartnerTextInput(whisperDraft, { fromAudioPipeline: true, keepPartnerAudio: true });
+          audioRecord.recordedInHistory = Boolean(ok);
+          return;
+        }
+      } else if (whisperDraft) {
         const ok = isMy
-          ? await translateMyKoreanInput(groqStt.text, { fromAudioPipeline: true, keepMyAudio: true })
-          : await translatePartnerTextInput(groqStt.text, { fromAudioPipeline: true, keepPartnerAudio: true });
-        audioRecord.recordedInHistory = Boolean(ok);
-        return;
-      }
-
-      if (!groqStt.ok || maxPeak > 0.02) {
-        const ok = await runGeminiAudioDirect(side, sttAudio.blob, sttAudio.mime, false);
+          ? await translateMyKoreanInput(whisperDraft, { fromAudioPipeline: true, keepMyAudio: true })
+          : await translatePartnerTextInput(whisperDraft, { fromAudioPipeline: true, keepPartnerAudio: true });
         audioRecord.recordedInHistory = Boolean(ok);
         return;
       }
@@ -2484,10 +2455,14 @@
     try {
       // 1차 인식이 실제 대화에 기록된 경우에만 직전 대화 1쌍을 교체 (실패 후 재인식 시 이전 정상 대화 보존)
       const shouldReplace = Boolean(rec.recordedInHistory);
-      const ok = await runGeminiAudioDirect(side, rec.blob, rec.mime, shouldReplace);
-      if (ok) {
+      const res = await runGeminiAudioDirect(side, rec.blob, rec.mime, shouldReplace, rec.draftText || "", rec.base64 || "");
+      if (res && res.ok) {
+        rec.draftText = res.orig || rec.draftText;
         rec.recordedInHistory = true;
-        showToast("✅ 원본 음성을 Gemini로 다시 인식했습니다.");
+        showToast("✅ 원본 음성을 Gemini 3.8로 다시 인식했습니다.");
+      } else {
+        showToast("목소리가 들리지 않아 취소되었습니다.");
+        applySessionToUI();
       }
     } catch {
       showToast("재인식에 실패했습니다. 잠시 후 다시 시도해 주세요.");
@@ -2588,15 +2563,63 @@
     }
   }
 
-  /* ================= 통합 녹음 엔진 (나·상대방 공용 · 240ms 꼬리 버퍼 · 경과 타이머 · 중복 탭 방지) ================= */
+  /* ================= 통합 녹음 엔진 (원격번역기 v182 동일: 내장마이크 우선 · 원음 48kHz · 150ms 꼬리 버퍼) ================= */
   function pickAudioMimeType() {
     if (typeof MediaRecorder === "undefined") return "";
-    for (const c of ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/mp4;codecs=mp4a.40.2"]) {
+    for (const c of ["audio/mp4", "audio/mp4;codecs=mp4a.40.2", "audio/webm;codecs=opus", "audio/webm"]) {
       try {
         if (MediaRecorder.isTypeSupported(c)) return c;
       } catch {}
     }
     return "";
+  }
+
+  async function pickPreferredBuiltInMicDeviceId() {
+    try {
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.enumerateDevices !== "function") return "";
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const inputs = (devices || []).filter(d => d && d.kind === "audioinput" && d.deviceId);
+      if (inputs.length <= 1) return "";
+
+      const concrete = inputs.filter(d => d.deviceId !== "default" && d.deviceId !== "communications");
+      const pool = concrete.length > 0 ? concrete : inputs;
+
+      const explicitInternal = pool.find(d => d.label && BUILTIN_MIC_REGEX.test(d.label) && !EXTERNAL_MIC_REGEX.test(d.label));
+      if (explicitInternal) return explicitInternal.deviceId;
+
+      const nonExternal = pool.find(d => d.label && !EXTERNAL_MIC_REGEX.test(d.label));
+      if (nonExternal) return nonExternal.deviceId;
+
+      return "";
+    } catch {
+      return "";
+    }
+  }
+
+  async function acquireVoiceStream() {
+    const preferredMicId = await pickPreferredBuiltInMicDeviceId();
+    // 통화 모드(블루투스 HFP 저음질) 진입을 막기 위해 echoCancellation·autoGainControl 해제, noiseSuppression만 유지
+    const idealAudio = {
+      echoCancellation: false,
+      noiseSuppression: true,
+      autoGainControl: false,
+      channelCount: { ideal: 1 },
+      sampleRate: { ideal: 48000 }
+    };
+    if (preferredMicId) {
+      idealAudio.deviceId = { ideal: preferredMicId };
+    }
+    try {
+      return await navigator.mediaDevices.getUserMedia({ audio: idealAudio });
+    } catch {
+      try {
+        return await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: false }
+        });
+      } catch {
+        return await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
+    }
   }
 
   function setSideMicUI(side, state) {
@@ -2655,7 +2678,9 @@
       if (!AC) return;
       const volWrap = side === "my" ? myVolWrap : partnerVolWrap;
       const volBar = side === "my" ? myVolBar : partnerVolBar;
-      activeAudioCtx = new AC();
+      if (!activeAudioCtx || activeAudioCtx.state === "closed") {
+        activeAudioCtx = new AC();
+      }
       if (activeAudioCtx.state === "suspended") activeAudioCtx.resume().catch(() => {});
       const src = activeAudioCtx.createMediaStreamSource(stream);
       activeAnalyser = activeAudioCtx.createAnalyser();
@@ -2714,7 +2739,7 @@
     if (isBusy || isStartingRec || isFinishingRec) return;
     if (activeRecSide && activeRecSide !== side) return;
 
-    // 1) 이미 녹음 중이면 240ms 꼬리 버퍼 후 종료 및 번역
+    // 1) 이미 녹음 중이면 150ms 꼬리 버퍼 후 종료 및 번역
     if (activeRecSide === side) {
       recCancelRequested = false;
       isFinishingRec = true;
@@ -2749,6 +2774,20 @@
     recCancelRequested = false;
     activeMaxPeak = 0;
 
+    // 사용자 제스처 직후 AudioContext를 미리 깨워 모바일 볼륨 미터 멈춤 방지
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        if (activeAudioCtx && activeAudioCtx.state !== "closed") {
+          activeAudioCtx.close().catch(() => {});
+        }
+        activeAudioCtx = new AC();
+        if (activeAudioCtx.state === "suspended") activeAudioCtx.resume().catch(() => {});
+      }
+    } catch {
+      activeAudioCtx = null;
+    }
+
     const isMy = (side === "my");
     const meta = getLangMeta();
     const targetTextEl = isMy ? myTextEl : partnerTextEl;
@@ -2759,9 +2798,7 @@
     updateReRecButtonVisibility();
 
     try {
-      activeStream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-      });
+      activeStream = await acquireVoiceStream();
       const mimeType = pickAudioMimeType();
       const opts = { audioBitsPerSecond: 64000 };
       if (mimeType) opts.mimeType = mimeType;
@@ -2771,7 +2808,7 @@
       try { activeRecorder = new MediaRecorder(activeStream, opts); }
       catch { activeRecorder = new MediaRecorder(activeStream); }
 
-      const actualMime = (activeRecorder.mimeType || mimeType || "audio/webm").split(";")[0];
+      const actualMime = (activeRecorder.mimeType || mimeType || "audio/mp4").split(";")[0];
       activeRecorder.ondataavailable = (e) => {
         if (e.data && e.data.size > 0) activeChunks.push(e.data);
       };
@@ -2794,13 +2831,14 @@
           return;
         }
 
-        if (dur < 350 || chunksCopy.length === 0) {
+        if (dur < 400 || chunksCopy.length === 0) {
           showToast("녹음이 너무 짧아 취소되었습니다.");
           applySessionToUI();
           return;
         }
+        const durationSec = Math.max(1, Math.round(dur / 1000));
         const blob = new Blob(chunksCopy, { type: actualMime });
-        await handleRecordedAudioPipeline(side, blob, actualMime, peakCopy);
+        await handleRecordedAudioPipeline(side, blob, actualMime, peakCopy, durationSec);
       };
 
       activeRecSide = side;
@@ -3356,7 +3394,7 @@
   async function openModelModal() {
     openModal(`
       <h3>⚡ AI 모델 속도 측정 중...</h3>
-      <div class="modal-sub">Gemini 모델 응답 시간 측정 중 (자동 순위: 1순위 6초 / 2순위 8초 + Groq 백업 4초)</div>
+      <div class="modal-sub">Gemini 모델 응답 시간 측정 중 (자동 순위: 1순위 4.5초 / 2순위 6.5초 + Groq 백업 4초)</div>
       <div class="modal-actions"><button onclick="closeModal()">닫기</button></div>
     `);
 
@@ -3404,12 +3442,12 @@
       <div class="modal-list">
         ${rows}
         <button class="modal-item-btn ${autoActive ? "active" : ""}" onclick="selectPreferredModel(-1, true, '')">
-          <span>🔄 자동 순위 (6초 → 8초 → Groq 4초)</span>
+          <span>🔄 자동 순위 (4.5초 → 6.5초 → Groq 4초)</span>
           <span>${autoActive ? "✔" : ""}</span>
         </button>
       </div>
       <div class="modal-sub">
-        • 양쪽 음성 STT: <b>${GROQ_STT_MODEL}</b> + 120Hz 필터 (성공 ${gst.ok || 0} / 실패 ${gst.fail || 0})<br>
+        • 양쪽 음성 STT: <b>${GROQ_STT_MODEL}</b> + <b>3.8-Flash</b> 자동 교정 (성공 ${gst.ok || 0} / 실패 ${gst.fail || 0})<br>
         • 번역 백업: <b>${GROQ_TRANSLATE_MODEL}</b> (성공 ${gtr.ok || 0} / 실패 ${gtr.fail || 0})<br>
         • 문맥 유지: 직전 <b>${MAX_TURN_MESSAGES}개 메시지(5왕복)</b> · 고유명사 ${customGlossary.length}개
       </div>
