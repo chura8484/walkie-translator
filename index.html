@@ -441,6 +441,22 @@
       white-space: nowrap;
     }
     .console-link-btn:active { transform: scale(0.96); }
+    .solo-test-launch-btn {
+      width: 100%;
+      margin-top: 7px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #4caf50;
+      background: linear-gradient(135deg, #1b5e20, #2e7d32);
+      color: #fff;
+      font-size: 13px;
+      font-weight: bold;
+      cursor: pointer;
+      text-align: center;
+      box-shadow: 0 2px 8px rgba(46, 125, 50, 0.35);
+    }
+    .solo-test-launch-btn:active { transform: scale(0.97); }
+    .solo-test-launch-btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .stats-actions { display: flex; gap: 8px; margin-top: 2px; }
     .stats-actions button {
       flex: 1;
@@ -1124,15 +1140,23 @@
     }
     .partner-sub-item.test-preview { border-color: rgba(38, 198, 218, 0.82); }
     .partner-sub-item.test-preview::before { border-right-color: rgba(38, 198, 218, 0.82); }
+    .partner-sub-item.is-draft { border-style: dashed; opacity: 0.94; }
+    .partner-sub-item.is-streaming { border-color: #64b5f6; }
     .partner-sub-trans {
       font-size: 18.5px;
       font-weight: bold;
       line-height: 1.38;
       text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
     }
+    .partner-sub-trans.translating-hint {
+      font-size: 14px;
+      font-weight: 600;
+      color: #ffe082;
+      opacity: 0.92;
+    }
     .partner-sub-orig {
       font-size: 12px;
-      color: rgba(255,255,255,0.76);
+      color: rgba(255,255,255,0.78);
       margin-top: 3px;
       line-height: 1.32;
     }
@@ -2571,6 +2595,7 @@
         <button class="console-link-btn" onclick="openServiceConsole('aistudio')">✨ AI Studio</button>
         <button class="console-link-btn" onclick="openServiceConsole('groq')">⚡ Groq</button>
       </div>
+      <button id="koSoloVideoTestBtn" class="solo-test-launch-btn" onclick="launchSoloVideoTestFromSettings()">🧪 1인 영상통화 테스트 (실시간 자막 점검)</button>
       <div class="error-log-header">
         <span class="stats-section-title">⚠️ 최근 오류 로그 (나 + 상대방)</span>
         <button id="koErrorClearBtn" class="error-clear-btn" onclick="clearAllErrorLogs()">🗑️ 비우기</button>
@@ -2831,7 +2856,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v183</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v184</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -3003,7 +3028,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 183;
+  const APP_VERSION = 184;
   const VIDEO_PRELOAD_MAX_BYTES = 80 * 1024 * 1024;
   const VIDEO_IDB_CACHE_MAX_BYTES = 150 * 1024 * 1024;
   const VIDEO_DL_STALL_TIMEOUT_MS = 30000;
@@ -3031,19 +3056,24 @@
   const VIDEO_GALLERY_MAX_BYTES = 300 * 1024 * 1024;
   const VIDEO_RECORD_BPS = 2500000;
   const LIVE_MAX_CHUNK_MS = 12000;
-  const LIVE_SOFT_CUT_MS = 7000;
-  const LIVE_SOFT_SILENCE_MS = 480;
+  const LIVE_SOFT_CUT_MS = 3800;
+  const LIVE_SOFT_SILENCE_MS = 380;
   const LIVE_SHORT_UTTERANCE_MS = 2000;
-  const LIVE_SHORT_SILENCE_MS = 850;
-  const LIVE_MIN_SPEECH_MS = 380;
-  const LIVE_ONSET_MS = 110;
-  const LIVE_MIN_VOICED_MS = 160;
-  const LIVE_SILENCE_MS = 1150;
+  const LIVE_SHORT_SILENCE_MS = 520;
+  const LIVE_MIN_SPEECH_MS = 340;
+  const LIVE_ONSET_MS = 95;
+  const LIVE_MIN_VOICED_MS = 150;
+  const LIVE_SILENCE_MS = 600;
   const LIVE_PREROLL_MS = 600;
   const LIVE_WAV_SAMPLE_RATE = 16000;
   const LIVE_SUBTITLE_TTL_MS = 9000;
   const LIVE_SUBTITLE_MAX_LINES = 2;
   const LIVE_CONTEXT_MAX_ITEMS = 6;
+  const LIVE_STT_WS_MODEL = "gemini-transcribe-live-1";
+  const LIVE_STT_WS_IDLE_CLOSE_MS = 85 * 1000;
+  const LIVE_STT_WS_MAX_AGE_MS = 510 * 1000;
+  const LIVE_STT_WS_FINAL_WAIT_MS = 1350;
+  const LIVE_TRANSLATE_PRIMARY_MODEL = "gemini-4-hydrogen";
   const FIREBASE_DB_URL = "https://my-translator-402a8-default-rtdb.asia-southeast1.firebasedatabase.app";
   const GROQ_STT_MODEL = "whisper-large-v3";
   const GROQ_STT_MODEL_VI = "whisper-large-v3";
@@ -6390,6 +6420,26 @@
   let seenLiveSubIds = new Set();
   let liveSubInitialized = false;
   let liveSubClearTimer = null;
+  let manualSoloVideoTest = false;
+  let liveWs = null;
+  let liveWsState = "closed"; // "closed" | "connecting" | "ready"
+  let liveWsConnectedAt = 0;
+  let liveWsLastSendAt = 0;
+  let liveWsIdleTimer = null;
+  let liveWsSetupMode = 0;
+  let liveWsConsecFails = 0;
+  let liveWsDisabledForCall = false;
+  let liveWsPendingQueue = [];
+  let liveWsPcmAccum = [];
+  let liveWsPcmAccumSamples = 0;
+  let liveActiveUtteranceId = "";
+  let liveActiveUtteranceSentDraft = false;
+  let liveLastDraftBroadcastAt = 0;
+  let liveWsDraftText = "";
+  let liveWsFinalText = "";
+  let liveWsTurnWaiter = null;
+  let liveSttActiveEngine = "ready"; // "ws" | "groq" | "ready"
+  let liveTranslateActiveEngine = "ready"; // "4-hydrogen" | "3.5-lite" | "groq" | "ready"
 
   let subtitleDataChannel = null;
   let pipPosIndex = 0;
@@ -14589,8 +14639,18 @@ Quy tắc:
     }
   }
 
+  function getLiveEngineStatusSuffix() {
+    if (callState !== "test") return "";
+    const sttTag = liveSttActiveEngine === "ws" ? "Live-STT" : (liveSttActiveEngine === "groq" ? "Groq-STT" : "");
+    const trTag = liveTranslateActiveEngine === "4-hydrogen" ? "4-H" : (liveTranslateActiveEngine === "3.5-lite" ? "3.5-L" : (liveTranslateActiveEngine === "groq" ? "Groq" : ""));
+    if (sttTag && trTag) return ` [${sttTag}·${trTag}]`;
+    if (sttTag) return ` [${sttTag}]`;
+    return "";
+  }
+
   function refreshLiveCallBoxState() {
     const text = t();
+    const suffix = getLiveEngineStatusSuffix();
     liveCallBox.classList.remove("speaking", "muted");
     if (isMuted) {
       liveCallBox.classList.add("muted");
@@ -14598,23 +14658,35 @@ Quy tắc:
       liveMiniVolBar.style.width = "4%";
     } else if (liveSpeaking) {
       liveCallBox.classList.add("speaking");
-      liveCallStatus.textContent = text.liveStatusSpeaking;
+      liveCallStatus.textContent = `${text.liveStatusSpeaking}${suffix}`;
     } else if (liveInFlightCount > 0) {
-      liveCallStatus.textContent = text.liveStatusTranslating;
+      liveCallStatus.textContent = `${text.liveStatusTranslating}${suffix}`;
     } else if (Date.now() < liveNetSlowUntil) {
       liveCallBox.classList.add("muted");
       liveCallStatus.textContent = text.liveStatusNetSlow;
     } else {
-      liveCallStatus.textContent = text.liveStatusListening;
+      liveCallStatus.textContent = `${text.liveStatusListening}${suffix}`;
     }
 
     const preview = `${liveFinalBuffer} ${liveInterimText}`.trim();
     if (preview) {
       liveMyText.textContent = preview;
-      liveMyTrans.classList.add("hidden");
+      liveMyTrans.textContent = "🌐 ...";
+      liveMyTrans.classList.remove("hidden");
     } else if (!liveMyText.textContent) {
       liveMyText.textContent = text.livePlaceholderIdle;
     }
+  }
+
+  function showMyLiveDraft(orig, partialTrans = "") {
+    if (myLiveClearTimer) { clearTimeout(myLiveClearTimer); myLiveClearTimer = null; }
+    liveMyText.textContent = orig || "";
+    if (partialTrans) {
+      liveMyTrans.textContent = `→ ${partialTrans}`;
+    } else {
+      liveMyTrans.textContent = "🌐 ...";
+    }
+    liveMyTrans.classList.remove("hidden");
   }
 
   function showMyLiveResult(orig, trans) {
@@ -14795,14 +14867,14 @@ Quy tắc:
       outRate = targetRate;
     }
 
-    // 앞뒤 과도한 무음만 부드럽게 정리 (앞뒤 250ms 여유 유지로 첫 음절·어미 잘림 방지)
+    // 앞뒤 과도한 무음만 부드럽게 정리 (앞뒤 140ms 여유 유지로 첫 음절·어미 잘림 방지 및 업로드 경량화)
     let peak = 0;
     for (let i = 0; i < samples.length; i++) {
       const a = Math.abs(samples[i]);
       if (a > peak) peak = a;
     }
     const trimThr = Math.max(0.008, peak * 0.06);
-    const padSamples = Math.round(outRate * 0.25);
+    const padSamples = Math.round(outRate * 0.14);
     let firstIdx = 0;
     while (firstIdx < samples.length && Math.abs(samples[firstIdx]) < trimThr) firstIdx++;
     let lastIdx = samples.length - 1;
@@ -14858,12 +14930,395 @@ Quy tắc:
     return new Blob([buffer], { type: "audio/wav" });
   }
 
+  function bytesToBase64Fast(uint8Arr) {
+    let bin = "";
+    const step = 0x4000;
+    for (let i = 0; i < uint8Arr.length; i += step) {
+      const slice = uint8Arr.subarray(i, Math.min(uint8Arr.length, i + step));
+      bin += String.fromCharCode.apply(null, slice);
+    }
+    return btoa(bin);
+  }
+
+  function float32ChunksToPcm16Base64(chunks, inputRate, targetRate = LIVE_WAV_SAMPLE_RATE) {
+    if (!chunks || chunks.length === 0) return "";
+    let totalLen = 0;
+    for (let i = 0; i < chunks.length; i++) totalLen += chunks[i].length;
+    if (totalLen === 0) return "";
+    const merged = new Float32Array(totalLen);
+    let offset = 0;
+    for (let i = 0; i < chunks.length; i++) {
+      merged.set(chunks[i], offset);
+      offset += chunks[i].length;
+    }
+
+    let samples = merged;
+    if (inputRate > targetRate) {
+      const ratio = inputRate / targetRate;
+      const newLen = Math.max(1, Math.floor(merged.length / ratio));
+      samples = new Float32Array(newLen);
+      for (let i = 0; i < newLen; i++) {
+        const startIdx = Math.floor(i * ratio);
+        const endIdx = Math.min(merged.length, Math.max(startIdx + 1, Math.floor((i + 1) * ratio)));
+        let sum = 0;
+        for (let j = startIdx; j < endIdx; j++) sum += merged[j];
+        samples[i] = sum / (endIdx - startIdx);
+      }
+    }
+
+    const pcmBuf = new ArrayBuffer(samples.length * 2);
+    const view = new DataView(pcmBuf);
+    for (let i = 0; i < samples.length; i++) {
+      const s = Math.max(-1, Math.min(1, samples[i]));
+      view.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    }
+    return bytesToBase64Fast(new Uint8Array(pcmBuf));
+  }
+
+  function mergeLiveTranscriptPiece(prev, piece) {
+    const a = String(prev || "").trim();
+    const b = String(piece || "").trim();
+    if (!b) return a;
+    if (!a) return b;
+    const normA = a.replace(/\s+/g, " ").toLowerCase();
+    const normB = b.replace(/\s+/g, " ").toLowerCase();
+    if (normB === normA) return a;
+    if (normB.startsWith(normA)) return b;
+    if (normA.endsWith(normB)) return a;
+    // 겹치는 꼬리-머리 부분 제거 (1글자 단독 어절 경계 중복 포함) 후 자연스럽게 결합
+    const maxOverlap = Math.min(a.length, b.length, 24);
+    for (let k = maxOverlap; k >= 1; k--) {
+      if (a.slice(-k).toLowerCase() === b.slice(0, k).toLowerCase()) {
+        if (k === 1) {
+          const prevBoundary = (a.length === 1 || /\s/.test(a[a.length - 2]));
+          const nextBoundary = (b.length === 1 || /\s/.test(b[1]));
+          if (!prevBoundary || !nextBoundary) continue;
+        }
+        return (a + b.slice(k)).replace(/\s{2,}/g, " ").trim();
+      }
+    }
+    const needsSpace = /[0-9A-Za-z\u00C0-\u1EF9가-힣]$/.test(a) && /^[0-9A-Za-z\u00C0-\u1EF9가-힣]/.test(b);
+    return (needsSpace ? `${a} ${b}` : `${a}${b}`).replace(/\s{2,}/g, " ").trim();
+  }
+
+  function buildLiveWsSetupPayload(mode) {
+    const langTag = myRole === "ko" ? "한국어(ko-KR)" : "베트남어(vi-VN)";
+    const vocabList = (customGlossary || []).slice(0, 40).join(", ");
+    const setup = {
+      model: `models/${LIVE_STT_WS_MODEL}`,
+      inputAudioTranscription: {}
+    };
+    if (mode === 0) {
+      setup.realtimeInputConfig = {
+        automaticActivityDetection: { disabled: true }
+      };
+      const hintParts = [
+        `화자의 언어는 ${langTag}입니다. 들리는 목소리만 원문 그대로 정확하게 받아쓰세요.`,
+        vocabList ? `고유명사 참고: ${vocabList}` : ""
+      ].filter(Boolean);
+      setup.systemInstruction = {
+        parts: [{ text: hintParts.join(" ") }]
+      };
+    } else if (mode === 1) {
+      setup.realtimeInputConfig = {
+        automaticActivityDetection: { disabled: true }
+      };
+    }
+    return { setup };
+  }
+
+  function resolveLiveWsTurnWaiter(textVal) {
+    if (!liveWsTurnWaiter) return;
+    const w = liveWsTurnWaiter;
+    liveWsTurnWaiter = null;
+    if (w.timer) clearTimeout(w.timer);
+    if (w.settleTimer) clearTimeout(w.settleTimer);
+    try { w.resolve(String(textVal || "").trim()); } catch {}
+  }
+
+  function sendOrQueueLiveWsJson(obj) {
+    if (liveWsDisabledForCall || !apiKey) return false;
+    const raw = JSON.stringify(obj);
+    if (liveWs && liveWs.readyState === WebSocket.OPEN && liveWsState === "ready") {
+      try {
+        liveWs.send(raw);
+        liveWsLastSendAt = Date.now();
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    if (liveWsState === "connecting") {
+      liveWsPendingQueue.push(raw);
+      if (liveWsPendingQueue.length > 60) {
+        liveWsPendingQueue.shift();
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function flushLiveWsPendingQueue() {
+    if (!liveWs || liveWs.readyState !== WebSocket.OPEN || liveWsState !== "ready") return;
+    while (liveWsPendingQueue.length > 0) {
+      const raw = liveWsPendingQueue.shift();
+      try {
+        liveWs.send(raw);
+        liveWsLastSendAt = Date.now();
+      } catch {
+        break;
+      }
+    }
+  }
+
+  function closeLiveSttWebSocket(resolveWaiter = true) {
+    if (liveWsIdleTimer) { clearInterval(liveWsIdleTimer); liveWsIdleTimer = null; }
+    liveWsPendingQueue = [];
+    liveWsPcmAccum = [];
+    liveWsPcmAccumSamples = 0;
+    if (liveWs) {
+      const wsRef = liveWs;
+      liveWs = null;
+      try {
+        wsRef.onopen = null;
+        wsRef.onmessage = null;
+        wsRef.onerror = null;
+        wsRef.onclose = null;
+        if (wsRef.readyState === WebSocket.OPEN || wsRef.readyState === WebSocket.CONNECTING) {
+          wsRef.close(1000, "client_close");
+        }
+      } catch {}
+    }
+    liveWsState = "closed";
+    if (resolveWaiter) {
+      resolveLiveWsTurnWaiter(liveWsFinalText || liveWsDraftText || "");
+    }
+  }
+
+  function handleLiveWsServerMessage(msg) {
+    if (!msg || typeof msg !== "object") return;
+    if (msg.setupComplete || msg.setup_complete) {
+      liveWsState = "ready";
+      liveWsConnectedAt = Date.now();
+      liveWsLastSendAt = Date.now();
+      liveWsConsecFails = 0;
+      liveSttActiveEngine = "ws";
+      flushLiveWsPendingQueue();
+      refreshLiveCallBoxState();
+      if (liveWsIdleTimer) clearInterval(liveWsIdleTimer);
+      liveWsIdleTimer = setInterval(() => {
+        if (!liveWs || liveWsState !== "ready") return;
+        if (liveSpeaking || liveWsTurnWaiter) return;
+        const now = Date.now();
+        const idleMs = now - (liveWsLastSendAt || liveWsConnectedAt || now);
+        const ageMs = now - (liveWsConnectedAt || now);
+        if (idleMs >= LIVE_STT_WS_IDLE_CLOSE_MS || ageMs >= LIVE_STT_WS_MAX_AGE_MS) {
+          closeLiveSttWebSocket(false);
+        }
+      }, 10000);
+      return;
+    }
+
+    const sc = msg.serverContent || msg.server_content;
+    if (!sc) return;
+
+    const interimObj = sc.interimInputTranscription || sc.interim_input_transcription;
+    const finalObj = sc.inputTranscription || sc.input_transcription;
+    const modelTurn = sc.modelTurn || sc.model_turn;
+
+    let gotInterim = "";
+    let gotFinal = "";
+    let isExplicitFinish = Boolean(sc.turnComplete || sc.turn_complete || sc.generationComplete || sc.generation_complete);
+
+    if (interimObj && typeof interimObj.text === "string" && interimObj.text.trim()) {
+      gotInterim = interimObj.text.trim();
+    }
+    if (finalObj && typeof finalObj.text === "string" && finalObj.text.trim()) {
+      gotFinal = finalObj.text.trim();
+      if (finalObj.finished) isExplicitFinish = true;
+    }
+    if (!gotFinal && !gotInterim && modelTurn && Array.isArray(modelTurn.parts)) {
+      const txtParts = modelTurn.parts
+        .filter(p => p && !p.thought && typeof p.text === "string" && p.text.trim())
+        .map(p => p.text.trim());
+      if (txtParts.length > 0) gotFinal = txtParts.join(" ");
+    }
+
+    if (gotFinal) {
+      liveWsFinalText = mergeLiveTranscriptPiece(liveWsFinalText, gotFinal);
+      liveWsDraftText = liveWsFinalText;
+    } else if (gotInterim) {
+      liveWsDraftText = liveWsFinalText
+        ? mergeLiveTranscriptPiece(liveWsFinalText, gotInterim)
+        : gotInterim;
+    }
+
+    const activeDraft = (liveWsFinalText || liveWsDraftText || "").trim();
+    if (activeDraft) {
+      liveInterimText = activeDraft;
+      if (liveSpeaking) {
+        liveMyText.textContent = activeDraft;
+        liveMyTrans.textContent = "🌐 ...";
+        liveMyTrans.classList.remove("hidden");
+        const now = Date.now();
+        if (liveActiveUtteranceId && (now - liveLastDraftBroadcastAt >= 180)) {
+          liveLastDraftBroadcastAt = now;
+          liveActiveUtteranceSentDraft = true;
+          broadcastLiveSubtitleDraft(liveActiveUtteranceId, activeDraft);
+        }
+      } else if (liveWsTurnWaiter) {
+        liveMyText.textContent = activeDraft;
+        if (!isExplicitFinish && liveWsTurnWaiter) {
+          if (liveWsTurnWaiter.settleTimer) clearTimeout(liveWsTurnWaiter.settleTimer);
+          liveWsTurnWaiter.settleTimer = setTimeout(() => {
+            resolveLiveWsTurnWaiter(liveWsFinalText || liveWsDraftText || "");
+          }, 220);
+        }
+      }
+    }
+
+    if (isExplicitFinish && liveWsTurnWaiter) {
+      resolveLiveWsTurnWaiter(liveWsFinalText || liveWsDraftText || "");
+    }
+  }
+
+  function openLiveSttWebSocket() {
+    if (!apiKey || liveWsDisabledForCall || !liveVadActive) return false;
+    if (callState !== "active" && callState !== "test") return false;
+    if (liveWs && (liveWs.readyState === WebSocket.OPEN || liveWs.readyState === WebSocket.CONNECTING)) {
+      return true;
+    }
+
+    closeLiveSttWebSocket(false);
+    liveWsState = "connecting";
+    const myEngineToken = liveEngineToken;
+    const myMode = liveWsSetupMode;
+    const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(apiKey)}`;
+
+    try {
+      const ws = new WebSocket(wsUrl);
+      liveWs = ws;
+
+      ws.onopen = () => {
+        if (liveWs !== ws || myEngineToken !== liveEngineToken) {
+          try { ws.close(); } catch {}
+          return;
+        }
+        try {
+          ws.send(JSON.stringify(buildLiveWsSetupPayload(myMode)));
+          liveWsLastSendAt = Date.now();
+        } catch {
+          closeLiveSttWebSocket(true);
+        }
+      };
+
+      ws.onmessage = async (event) => {
+        if (liveWs !== ws || myEngineToken !== liveEngineToken) return;
+        try {
+          let textStr = "";
+          if (typeof event.data === "string") {
+            textStr = event.data;
+          } else if (event.data instanceof Blob) {
+            textStr = await event.data.text();
+          } else if (event.data instanceof ArrayBuffer) {
+            textStr = new TextDecoder().decode(event.data);
+          }
+          if (!textStr) return;
+          const parsed = JSON.parse(textStr);
+          handleLiveWsServerMessage(parsed);
+        } catch {}
+      };
+
+      ws.onerror = () => {
+        if (liveWs !== ws) return;
+      };
+
+      ws.onclose = (ev) => {
+        if (liveWs !== ws) return;
+        const wasReady = (liveWsState === "ready");
+        const code = Number(ev && ev.code ? ev.code : 0);
+        const reason = String((ev && ev.reason) || "").slice(0, 120);
+        liveWs = null;
+        liveWsState = "closed";
+        if (liveWsIdleTimer) { clearInterval(liveWsIdleTimer); liveWsIdleTimer = null; }
+
+        if (liveWsTurnWaiter) {
+          resolveLiveWsTurnWaiter(liveWsFinalText || liveWsDraftText || "");
+        }
+
+        // 정상 종료(1000)나 엔진 중단 시에는 에러 카운트하지 않음
+        if (code === 1000 || myEngineToken !== liveEngineToken || !liveVadActive) return;
+
+        // setupComplete 전에 1007(파라미터 오류) 등으로 거절되면 더 단순한 setup 모드로 단계적 하향
+        if (!wasReady && liveWsSetupMode < 2 && (code === 1007 || code === 1003 || code === 1002)) {
+          liveWsSetupMode++;
+          openLiveSttWebSocket();
+          return;
+        }
+
+        liveWsConsecFails++;
+        if (liveWsConsecFails >= 2) {
+          liveWsDisabledForCall = true;
+          liveSttActiveEngine = "groq";
+          logAppError("live_stt_ws", `WS 폴백 전환 (code=${code}${reason ? `, ${reason}` : ""})`);
+          refreshLiveCallBoxState();
+        }
+      };
+      return true;
+    } catch {
+      liveWs = null;
+      liveWsState = "closed";
+      liveWsConsecFails++;
+      if (liveWsConsecFails >= 2) {
+        liveWsDisabledForCall = true;
+        liveSttActiveEngine = "groq";
+      }
+      return false;
+    }
+  }
+
+  function flushLiveWsPcmBuffer(force = false) {
+    if (liveWsDisabledForCall || !liveWs || liveWsPcmAccum.length === 0) return;
+    const minSamples = Math.round(liveSampleRate * 0.10);
+    if (!force && liveWsPcmAccumSamples < minSamples) return;
+    const chunks = liveWsPcmAccum.slice();
+    liveWsPcmAccum = [];
+    liveWsPcmAccumSamples = 0;
+    const b64 = float32ChunksToPcm16Base64(chunks, liveSampleRate, LIVE_WAV_SAMPLE_RATE);
+    if (!b64) return;
+    sendOrQueueLiveWsJson({
+      realtimeInput: {
+        audio: {
+          mimeType: "audio/pcm;rate=16000",
+          data: b64
+        }
+      }
+    });
+  }
+
+  function waitForLiveWsFinalTranscript(utterId, timeoutMs = LIVE_STT_WS_FINAL_WAIT_MS) {
+    return new Promise((resolve) => {
+      resolveLiveWsTurnWaiter("");
+      const timer = setTimeout(() => {
+        resolveLiveWsTurnWaiter(liveWsFinalText || liveWsDraftText || "");
+      }, timeoutMs);
+      liveWsTurnWaiter = { id: utterId, resolve, timer, settleTimer: null };
+      if ((liveWsFinalText || liveWsDraftText || "").trim()) {
+        liveWsTurnWaiter.settleTimer = setTimeout(() => {
+          resolveLiveWsTurnWaiter(liveWsFinalText || liveWsDraftText || "");
+        }, 260);
+      }
+    });
+  }
+
   function finishLivePcmCapture(discard = false) {
     const chunksCopy = liveSpeechPcmChunks.slice();
     const voicedMsCopy = liveVoicedMs;
     const peakRmsCopy = livePeakRms;
     const durMs = liveSpeechStartAt ? (Date.now() - liveSpeechStartAt) : 0;
-    const hintText = `${liveFinalBuffer} ${liveInterimText}`.trim();
+    const utterId = liveActiveUtteranceId || `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const sentDraftCopy = liveActiveUtteranceSentDraft;
+    const wsActiveCopy = !liveWsDisabledForCall && Boolean(liveWs && (liveWsState === "ready" || liveWsState === "connecting"));
 
     liveSpeaking = false;
     liveSpeechPcmChunks = [];
@@ -14872,9 +15327,27 @@ Quy tắc:
     liveSpeechStartAt = 0;
     liveFinalBuffer = "";
     liveInterimText = "";
+    liveActiveUtteranceId = "";
+    liveActiveUtteranceSentDraft = false;
+
+    if (wsActiveCopy) {
+      flushLiveWsPcmBuffer(true);
+      if (liveWsSetupMode < 2) {
+        sendOrQueueLiveWsJson({ realtimeInput: { activityEnd: {} } });
+      }
+    } else {
+      liveWsPcmAccum = [];
+      liveWsPcmAccumSamples = 0;
+    }
+
     refreshLiveCallBoxState();
 
     if (discard || durMs < LIVE_MIN_SPEECH_MS || voicedMsCopy < LIVE_MIN_VOICED_MS || chunksCopy.length === 0) {
+      liveWsDraftText = "";
+      liveWsFinalText = "";
+      if (sentDraftCopy) {
+        broadcastLiveSubtitleCancel(utterId);
+      }
       return;
     }
 
@@ -14886,7 +15359,13 @@ Quy tắc:
       lastLiveTestWavUrl = URL.createObjectURL(wavBlob);
       updateLiveTestReplayBtnUI();
     }
-    processLiveUtterance(wavBlob, "audio/wav", hintText, { peakRms: peakRmsCopy, voicedMs: voicedMsCopy, durMs });
+    processLiveUtterance(wavBlob, "audio/wav", utterId, {
+      peakRms: peakRmsCopy,
+      voicedMs: voicedMsCopy,
+      durMs,
+      wsActive: wsActiveCopy,
+      sentDraft: sentDraftCopy
+    });
   }
 
   function pollRemoteAudioLevelForEchoGate() {
@@ -14994,7 +15473,7 @@ Quy tắc:
     const rmsThreshold = Math.max(0.011, liveNoiseFloor * 1.95 + 0.0045) + echoBoost;
     const isVoiceNow = (rms > rmsThreshold);
 
-    // 바닥 소음 추적: 말하기 시작 전(무음) 구간에서만 갱신해 차분한 목소리가 기준값을 밀어 올리는 버그 차단
+    // 바닥 소음 추적: 말하기 시작 전(무음) 구간에서만 갱신
     if (!liveSpeaking && !liveOnsetAt && !isVoiceNow) {
       liveRmsWindow.push(rms);
       if (liveRmsWindow.length > 40) liveRmsWindow.shift();
@@ -15026,6 +15505,33 @@ Quy tắc:
           liveSpeechPcmChunks = livePreRollChunks.slice();
           livePreRollChunks = [];
           livePreRollSamples = 0;
+
+          liveActiveUtteranceId = `${now}_${Math.random().toString(36).slice(2, 6)}`;
+          liveActiveUtteranceSentDraft = false;
+          liveLastDraftBroadcastAt = 0;
+          liveWsDraftText = "";
+          liveWsFinalText = "";
+          liveFinalBuffer = "";
+          liveInterimText = "";
+          liveWsPcmAccum = [];
+          liveWsPcmAccumSamples = 0;
+
+          if (!liveWsDisabledForCall) {
+            if (!liveWs || (liveWs.readyState !== WebSocket.OPEN && liveWs.readyState !== WebSocket.CONNECTING)) {
+              openLiveSttWebSocket();
+            }
+            if (liveWsSetupMode < 2) {
+              sendOrQueueLiveWsJson({ realtimeInput: { activityStart: {} } });
+            }
+            const preRollB64 = float32ChunksToPcm16Base64(liveSpeechPcmChunks, liveSampleRate, LIVE_WAV_SAMPLE_RATE);
+            if (preRollB64) {
+              sendOrQueueLiveWsJson({
+                realtimeInput: {
+                  audio: { mimeType: "audio/pcm;rate=16000", data: preRollB64 }
+                }
+              });
+            }
+          }
           refreshLiveCallBoxState();
         }
       } else if (rms < rmsThreshold * 0.78) {
@@ -15033,8 +15539,14 @@ Quy tắc:
       }
     } else {
       liveSpeechPcmChunks.push(chunkCopy);
+      if (!liveWsDisabledForCall && liveWs) {
+        liveWsPcmAccum.push(chunkCopy);
+        liveWsPcmAccumSamples += chunkCopy.length;
+        flushLiveWsPcmBuffer(false);
+      }
       if (rms > livePeakRms) livePeakRms = rms;
-      if (rms > rmsThreshold * 0.62) {
+      // 유지 문턱을 0.70으로 높여 말 끝난 뒤 방 잔향·숨소리에 침묵 판정이 끌리는 현상 방지
+      if (rms > rmsThreshold * 0.70) {
         liveLastVoiceAt = now;
         liveVoicedMs += chunkMs;
       }
@@ -15063,6 +15575,11 @@ Quy tắc:
 
     const myToken = ++liveEngineToken;
     liveVadActive = true;
+    liveWsDisabledForCall = false;
+    liveWsConsecFails = 0;
+    liveWsSetupMode = 0;
+    liveSttActiveEngine = "ready";
+    liveTranslateActiveEngine = "ready";
 
     try {
       // Android Chrome 및 iOS Safari 모두에서 WebRTC 음성 송출 충돌(무음 현상)을 방지하기 위해 clone() 없이 원본 트랙 직접 공유
@@ -15208,6 +15725,8 @@ Quy tắc:
       liveMyTrans.classList.add("hidden");
       updateLiveTestReplayBtnUI();
 
+      // 통화 시작 시 WebSocket을 미리 예열해 첫 문장 지연 0ms 확보 (오디오는 말할 때만 전송)
+      openLiveSttWebSocket();
       startLiveSpeechPreview();
       refreshLiveCallBoxState();
     } catch {
@@ -15235,6 +15754,7 @@ Quy tắc:
       livePeakRms = 0;
       liveSpeechStartAt = 0;
     }
+    closeLiveSttWebSocket(true);
     if (liveWorkletNode) {
       try { liveWorkletNode.port.onmessage = null; } catch {}
       try { liveWorkletNode.disconnect(); } catch {}
@@ -15271,44 +15791,211 @@ Quy tắc:
     }
   }
 
-  async function translateLiveTextWithContext(recognizedText, msgLang, liveCtxText) {
+  async function streamGeminiLiveTranslation(model, systemInstruction, userPrompt, onPartial, timeoutMs = 6500) {
+    const isHydrogen = model.includes("4-hydrogen") || model.includes("3.8");
+    const genCfg = isHydrogen
+      ? { maxOutputTokens: 1024, thinkingConfig: { thinkingLevel: "low" } }
+      : { temperature: 0.1, maxOutputTokens: 240 };
+
+    const reqBody = {
+      system_instruction: { parts: [{ text: systemInstruction }] },
+      contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+      generationConfig: genCfg
+    };
+
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    const t0 = Date.now();
+
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(reqBody),
+        signal: ctrl.signal
+      });
+      if (!res.ok) {
+        recordModelResult(model, false, Date.now() - t0, `HTTP ${res.status}`);
+        throw new Error(`HTTP ${res.status}`);
+      }
+
+      // 스트림 리더 미지원 구형 브라우저는 텍스트 일괄 파싱
+      if (!res.body || typeof res.body.getReader !== "function") {
+        const fullRaw = await res.text();
+        let acc = "";
+        fullRaw.split(/\r?\n/).forEach(line => {
+          if (!line.startsWith("data:")) return;
+          const payload = line.slice(5).trim();
+          if (!payload || payload === "[DONE]") return;
+          try {
+            const obj = JSON.parse(payload);
+            const parts = obj.candidates?.[0]?.content?.parts || [];
+            parts.forEach(p => {
+              if (p && !p.thought && typeof p.text === "string") acc += p.text;
+            });
+          } catch {}
+        });
+        const clean = acc.trim();
+        if (!clean) throw new Error("empty_sse");
+        recordModelResult(model, true, Date.now() - t0);
+        if (onPartial) onPartial(clean);
+        return clean;
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      let acc = "";
+      let lastEmitAt = 0;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        let nlIdx;
+        while ((nlIdx = buf.indexOf("\n")) !== -1) {
+          const line = buf.slice(0, nlIdx).trim();
+          buf = buf.slice(nlIdx + 1);
+          if (!line.startsWith("data:")) continue;
+          const payload = line.slice(5).trim();
+          if (!payload || payload === "[DONE]") continue;
+          try {
+            const obj = JSON.parse(payload);
+            const parts = obj.candidates?.[0]?.content?.parts || [];
+            let added = false;
+            for (let i = 0; i < parts.length; i++) {
+              const p = parts[i];
+              if (!p || p.thought) continue;
+              if (typeof p.text === "string" && p.text) {
+                acc += p.text;
+                added = true;
+              }
+            }
+            const now = Date.now();
+            if (added && onPartial && acc.trim() && (now - lastEmitAt >= 90)) {
+              lastEmitAt = now;
+              onPartial(acc.trim());
+            }
+          } catch {}
+        }
+      }
+
+      // 잔여 버퍼 플러시
+      if (buf.trim().startsWith("data:")) {
+        const payload = buf.trim().slice(5).trim();
+        if (payload && payload !== "[DONE]") {
+          try {
+            const obj = JSON.parse(payload);
+            const parts = obj.candidates?.[0]?.content?.parts || [];
+            parts.forEach(p => {
+              if (p && !p.thought && typeof p.text === "string") acc += p.text;
+            });
+          } catch {}
+        }
+      }
+
+      const finalOut = acc.trim();
+      if (!finalOut) throw new Error("empty_sse");
+      recordModelResult(model, true, Date.now() - t0);
+      return finalOut;
+    } catch (err) {
+      if (!(err && String(err.message || "").startsWith("HTTP "))) {
+        recordModelResult(model, false, Date.now() - t0, err && err.name === "AbortError" ? "timeout" : "sse_err");
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function translateLiveTextWithContext(recognizedText, msgLang, liveCtxText, onPartial = null) {
     const sourceLang = msgLang === "ko" ? "한국어" : "베트남어";
     const targetLang = msgLang === "ko" ? "베트남어" : "한국어";
     const slCode = msgLang === "ko" ? "ko" : "vi";
     const tlCode = msgLang === "ko" ? "vi" : "ko";
+    const boardSection = buildContextBoardPromptSection(Date.now());
+    const glossaryNote = buildGlossaryPromptNote();
 
     const systemInstruction = `너는 한국어와 베트남어 실시간 영상통화 전문 통역사야.
 [규칙]
 ${getHonorificRule(msgLang)}
-- 입력된 ${sourceLang} 원문의 의미를 바꾸거나 없는 말을 덧붙이지 말고, 원문과 비슷한 길이의 간결한 구어체 ${targetLang} 번역문 1가지만 출력해.
-- 직전 대화 문맥은 생략된 주어나 호칭을 파악할 때만 참고하고, 원문 뜻과 다르게 추측해 바꾸지 마. (원문 반복·설명 금지)`;
-    const userPrompt = `${liveCtxText}[${sourceLang} → ${targetLang} 실시간 통역]
+- 음성 인식으로 받아쓴 ${sourceLang} 구어체 문장이므로, 의미 없는 말더듬·추임새('어, 음, 그니까' 등)만 자연스럽게 정리하고 원문의 뜻을 바꾸거나 없는 말을 덧붙이지 마.
+- 원문과 같은 문장 수·비슷한 길이의 간결하고 자연스러운 구어체 ${targetLang} 번역문 1가지만 바로 출력해. (원문 반복·부연 설명·따옴표 금지)
+- 직전 대화 문맥과 현재 상황은 생략된 주어나 호칭을 파악할 때만 참고해.`;
+    const userPrompt = `${boardSection}${liveCtxText}${glossaryNote}[${sourceLang} → ${targetLang} 실시간 통역]
 ${recognizedText}`;
 
+    const emitCleanPartial = (rawPartial) => {
+      if (!onPartial || !rawPartial) return;
+      const cleaned = sanitizeTranslatedText(rawPartial, recognizedText, tlCode);
+      if (cleaned) onPartial(cleaned);
+    };
+
+    // 1순위: gemini-4-hydrogen (low) SSE 스트리밍 (최상급 구어체 품질 + 첫 단어 초고속 출력)
+    try {
+      const out = await streamGeminiLiveTranslation(
+        LIVE_TRANSLATE_PRIMARY_MODEL,
+        systemInstruction,
+        userPrompt,
+        emitCleanPartial,
+        5500
+      );
+      if (out) {
+        liveTranslateActiveEngine = "4-hydrogen";
+        return sanitizeTranslatedText(out, recognizedText, tlCode);
+      }
+    } catch {}
+
+    // 2순위: gemini-3.5-flash-lite SSE 스트리밍
+    try {
+      const out = await streamGeminiLiveTranslation(
+        MODEL_35_LITE,
+        systemInstruction,
+        userPrompt,
+        emitCleanPartial,
+        4500
+      );
+      if (out) {
+        liveTranslateActiveEngine = "3.5-lite";
+        return sanitizeTranslatedText(out, recognizedText, tlCode);
+      }
+    } catch {}
+
+    // 3순위: 일반 Gemini 폴백 -> Groq -> 무료 Google
     try {
       const data = await callGeminiWithFallback({
         system_instruction: { parts: [{ text: systemInstruction }] },
         contents: [{ role: "user", parts: [{ text: userPrompt }] }],
         generationConfig: { temperature: 0.1, maxOutputTokens: 240 }
-      }, { baseTimeoutMs: 7000, fallbackTimeoutMs: 8500 });
+      }, { baseTimeoutMs: 4500, fallbackTimeoutMs: 6000 });
       const parts = data.candidates?.[0]?.content?.parts || [];
       for (const p of parts) {
         if (p.thought) continue;
-        if (p.text && p.text.trim()) return sanitizeTranslatedText(p.text.trim(), recognizedText, tlCode);
+        if (p.text && p.text.trim()) {
+          liveTranslateActiveEngine = "3.5-lite";
+          return sanitizeTranslatedText(p.text.trim(), recognizedText, tlCode);
+        }
       }
     } catch {}
 
     try {
-      const groqOut = await translateWithGroq(systemInstruction, userPrompt, 5500);
-      if (groqOut) return sanitizeTranslatedText(groqOut, recognizedText, tlCode);
+      const groqOut = await translateWithGroq(systemInstruction, userPrompt, 4500);
+      if (groqOut) {
+        liveTranslateActiveEngine = "groq";
+        return sanitizeTranslatedText(groqOut, recognizedText, tlCode);
+      }
     } catch {}
 
     return sanitizeTranslatedText(await translateWithFreeGoogle(recognizedText, slCode, tlCode), recognizedText, tlCode);
   }
 
-  async function processLiveUtterance(audioBlob, cleanMime, speechHint = "", meta = {}) {
+  async function processLiveUtterance(audioBlob, cleanMime, utterId = "", meta = {}) {
     if (!apiKey || !roomPass) return;
     if (callState !== "active" && callState !== "test") return;
+
+    const myUtterId = utterId || `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    let sentDraftToPartner = Boolean(meta.sentDraft);
 
     liveInFlightCount++;
     refreshLiveCallBoxState();
@@ -15325,21 +16012,52 @@ ${recognizedText}`;
       let geminiDirectAttempted = false;
       let geminiDirectOk = false;
 
-      // 1순위: 전용 음성인식 엔진 Groq whisper-large-v3 (한·베 모두 풀모델, 고유명사 단어장만 최소 전달)
-      const groqRes = await transcribeWithGroq(audioBlob, cleanMime, slCode, {
-        strictNoSpeech: true,
-        prompt: buildGlossaryWhisperHint(slCode)
-      });
-      groqOk = Boolean(groqRes && groqRes.ok);
-      if (groqRes && groqRes.hallucinationBlocked) {
-        return;
-      }
-      if (groqOk && groqRes.text) {
-        orig = groqRes.text;
-        trans = await translateLiveTextWithContext(orig, myRole, liveCtxText);
+      // 1단계(1순위): 실시간 WebSocket STT 결과 수집 (이미 말하는 도중 인식 완료된 텍스트 즉시 수령)
+      if (meta.wsActive) {
+        const wsRaw = await waitForLiveWsFinalTranscript(myUtterId, LIVE_STT_WS_FINAL_WAIT_MS);
+        const wsClean = cleanWhisperText(wsRaw, { strictNoSpeech: false });
+        if (wsClean) {
+          orig = wsClean;
+          liveSttActiveEngine = "ws";
+          liveWsConsecFails = 0;
+        }
       }
 
-      // 2순위 백업: Groq 장애/쿨다운이거나 충분한 발화가 있었는데 빈 값이 나온 경우 Gemini 오디오 직접 청취
+      // 1단계(2순위 무손실 구제): WS가 비었거나 비활성 상태면 로컬 보관 WAV로 Groq whisper-large-v3 즉시 실행
+      if (!orig) {
+        const groqRes = await transcribeWithGroq(audioBlob, cleanMime, slCode, {
+          strictNoSpeech: true,
+          prompt: buildGlossaryWhisperHint(slCode)
+        });
+        groqOk = Boolean(groqRes && groqRes.ok);
+        if (groqRes && groqRes.hallucinationBlocked) {
+          if (sentDraftToPartner) broadcastLiveSubtitleCancel(myUtterId);
+          return;
+        }
+        if (groqOk && groqRes.text) {
+          orig = groqRes.text;
+          liveSttActiveEngine = "groq";
+        }
+      }
+
+      // 2단계: 원문이 확보되면 번역 완료를 기다리지 않고 즉시 원문 선표시 + SSE 스트리밍 번역 시작!
+      if (orig) {
+        if (isYoutubeHallucinationText(orig)) {
+          if (sentDraftToPartner) broadcastLiveSubtitleCancel(myUtterId);
+          return;
+        }
+        showMyLiveDraft(orig, "");
+        sentDraftToPartner = true;
+        broadcastLiveSubtitleDraft(myUtterId, orig);
+
+        trans = await translateLiveTextWithContext(orig, myRole, liveCtxText, (partialTrans) => {
+          if (callState !== "active" && callState !== "test") return;
+          showMyLiveDraft(orig, partialTrans);
+          broadcastLiveSubtitleStream(myUtterId, orig, partialTrans);
+        });
+      }
+
+      // 3순위 백업: WS·Groq 모두 실패했거나 충분한 발화가 있었는데 빈 값이 나온 경우 Gemini 오디오 직접 청취
       const hasStrongSpeech = (Number(meta.peakRms || 0) >= 0.020) || (Number(meta.voicedMs || 0) >= 380);
       if (!orig && (!groqOk || hasStrongSpeech)) {
         geminiDirectAttempted = true;
@@ -15388,13 +16106,9 @@ ${getHonorificRule(myRole)}
         }
       }
 
-      if (!orig && speechHint) {
-        orig = speechHint;
-        trans = await translateLiveTextWithContext(orig, myRole, liveCtxText);
-      }
-
       if (!orig) {
-        if (!groqOk && (!geminiDirectAttempted || !geminiDirectOk)) {
+        if (sentDraftToPartner) broadcastLiveSubtitleCancel(myUtterId);
+        if (!groqOk && !meta.wsActive && (!geminiDirectAttempted || !geminiDirectOk)) {
           showLiveNetSlowNotice();
         }
         return;
@@ -15402,6 +16116,7 @@ ${getHonorificRule(myRole)}
 
       const finalTrans = sanitizeTranslatedText((trans || orig).trim(), orig, myRole === "ko" ? "vi" : "ko");
       if (isYoutubeHallucinationText(orig) || isYoutubeHallucinationText(finalTrans)) {
+        if (sentDraftToPartner) broadcastLiveSubtitleCancel(myUtterId);
         return;
       }
       liveNetSlowUntil = 0;
@@ -15409,17 +16124,18 @@ ${getHonorificRule(myRole)}
       showMyLiveResult(orig, finalTrans);
 
       if (callState === "active") {
-        broadcastLiveSubtitle(orig, finalTrans);
+        broadcastLiveSubtitle(orig, finalTrans, myUtterId);
       } else if (callState === "test") {
-        // 1인 테스트 모드에서는 상단 상대방 자막 영역에도 미리보기 표시
-        pushPartnerSubtitleItem({
-          id: `test_${Date.now()}`,
+        upsertPartnerSubtitleItem({
+          id: myUtterId,
           orig,
           trans: finalTrans,
+          status: "final",
           isTest: true
         });
       }
     } catch {
+      if (sentDraftToPartner) broadcastLiveSubtitleCancel(myUtterId);
       showLiveNetSlowNotice();
     } finally {
       liveInFlightCount = Math.max(0, liveInFlightCount - 1);
@@ -15443,17 +16159,43 @@ ${getHonorificRule(myRole)}
         if (callState !== "active") return;
         const msg = JSON.parse(event.data || "{}");
         if (!msg || !msg.id) return;
-        if (msg.type !== "live_sub") return;
+        // 이미 최종 확정된 발화 ID에 대한 지연 초안/스트림은 무시 (역전 방지)
         if (seenLiveSubIds.has(msg.id)) return;
-        seenLiveSubIds.add(msg.id);
-        pushLiveContext(getOtherRole(), msg.orig || "", msg.trans || msg.orig || "");
-        pushPartnerSubtitleItem({
-          id: msg.id,
-          orig: msg.orig || "",
-          trans: msg.trans || msg.orig || ""
-        });
-        if (seenLiveSubIds.size > 100) {
-          seenLiveSubIds = new Set(Array.from(seenLiveSubIds).slice(-50));
+
+        if (msg.type === "live_sub_cancel") {
+          removePartnerSubtitleItem(msg.id);
+          return;
+        }
+        if (msg.type === "live_sub_draft") {
+          upsertPartnerSubtitleItem({
+            id: msg.id,
+            orig: msg.orig || "",
+            trans: "",
+            status: "draft"
+          });
+          return;
+        }
+        if (msg.type === "live_sub_stream") {
+          upsertPartnerSubtitleItem({
+            id: msg.id,
+            orig: msg.orig || "",
+            trans: msg.trans || "",
+            status: "streaming"
+          });
+          return;
+        }
+        if (msg.type === "live_sub") {
+          seenLiveSubIds.add(msg.id);
+          pushLiveContext(getOtherRole(), msg.orig || "", msg.trans || msg.orig || "");
+          upsertPartnerSubtitleItem({
+            id: msg.id,
+            orig: msg.orig || "",
+            trans: msg.trans || msg.orig || "",
+            status: "final"
+          });
+          if (seenLiveSubIds.size > 100) {
+            seenLiveSubIds = new Set(Array.from(seenLiveSubIds).slice(-50));
+          }
         }
       } catch {}
     };
@@ -15476,10 +16218,52 @@ ${getHonorificRule(myRole)}
     subtitleDataChannel = null;
   }
 
-  function broadcastLiveSubtitle(orig, trans) {
+  function broadcastLiveSubtitleDraft(id, orig) {
+    if (!id || !orig) return;
+    if (callState === "test") {
+      upsertPartnerSubtitleItem({ id, orig, trans: "", status: "draft", isTest: true });
+      return;
+    }
+    if (callState !== "active") return;
+    if (subtitleDataChannel && subtitleDataChannel.readyState === "open") {
+      try {
+        subtitleDataChannel.send(JSON.stringify({ type: "live_sub_draft", id, orig, ts: Date.now() }));
+      } catch {}
+    }
+  }
+
+  function broadcastLiveSubtitleStream(id, orig, partialTrans) {
+    if (!id || !partialTrans) return;
+    if (callState === "test") {
+      upsertPartnerSubtitleItem({ id, orig, trans: partialTrans, status: "streaming", isTest: true });
+      return;
+    }
+    if (callState !== "active") return;
+    if (subtitleDataChannel && subtitleDataChannel.readyState === "open") {
+      try {
+        subtitleDataChannel.send(JSON.stringify({ type: "live_sub_stream", id, orig, trans: partialTrans, ts: Date.now() }));
+      } catch {}
+    }
+  }
+
+  function broadcastLiveSubtitleCancel(id) {
+    if (!id) return;
+    if (callState === "test") {
+      removePartnerSubtitleItem(id);
+      return;
+    }
+    if (callState !== "active") return;
+    if (subtitleDataChannel && subtitleDataChannel.readyState === "open") {
+      try {
+        subtitleDataChannel.send(JSON.stringify({ type: "live_sub_cancel", id }));
+      } catch {}
+    }
+  }
+
+  function broadcastLiveSubtitle(orig, trans, fixedId = "") {
     if (!roomPass || callState !== "active") return;
     const now = Date.now();
-    const id = `${now}_${Math.random().toString(36).slice(2, 6)}`;
+    const id = fixedId || `${now}_${Math.random().toString(36).slice(2, 6)}`;
 
     // 1순위: WebRTC DataChannel P2P 초저지연 직송 (~0.05초)
     if (subtitleDataChannel && subtitleDataChannel.readyState === "open") {
@@ -15488,7 +16272,7 @@ ${getHonorificRule(myRole)}
       } catch {}
     }
 
-    // 2순위 이중화: DataChannel이 반쯤 끊겨 자막이 증발하는 일을 막기 위해 Firebase에도 동시 백업 (수신측 seenLiveSubIds로 중복 자동 제거)
+    // 2순위 이중화: 최종 확정본만 Firebase에 백업 1회 기록 (수신측 seenLiveSubIds로 중복 자동 제거)
     myLiveSubEvents = myLiveSubEvents.filter(e => now - e.ts < 25000);
     myLiveSubEvents.push({ id, orig, trans, ts: now });
     if (myLiveSubEvents.length > 5) myLiveSubEvents = myLiveSubEvents.slice(-5);
@@ -15502,14 +16286,82 @@ ${getHonorificRule(myRole)}
     }, 26000);
   }
 
-  function pushPartnerSubtitleItem(item) {
-    const expiresAt = Date.now() + LIVE_SUBTITLE_TTL_MS;
-    partnerSubtitleQueue.push({ ...item, expiresAt });
-    if (partnerSubtitleQueue.length > LIVE_SUBTITLE_MAX_LINES) {
-      partnerSubtitleQueue = partnerSubtitleQueue.slice(-LIVE_SUBTITLE_MAX_LINES);
+  function updatePartnerSubtitleBubbleDom(div, it) {
+    div.className = "partner-sub-item"
+      + (it.isTest ? " test-preview" : "")
+      + (it.status === "draft" ? " is-draft" : "")
+      + (it.status === "streaming" ? " is-streaming" : "");
+
+    let transEl = div.querySelector(".partner-sub-trans");
+    if (!transEl) {
+      transEl = document.createElement("div");
+      transEl.className = "partner-sub-trans";
+      div.appendChild(transEl);
+    }
+    if (it.status === "draft" && !it.trans) {
+      transEl.className = "partner-sub-trans translating-hint";
+      transEl.textContent = "🌐 ...";
+    } else {
+      transEl.className = "partner-sub-trans";
+      transEl.textContent = it.trans || it.orig || "";
+    }
+
+    let origEl = div.querySelector(".partner-sub-orig");
+    const showOrig = Boolean(it.orig && (it.status !== "final" || it.orig !== it.trans));
+    if (showOrig) {
+      if (!origEl) {
+        origEl = document.createElement("div");
+        origEl.className = "partner-sub-orig";
+        div.appendChild(origEl);
+      }
+      origEl.textContent = it.orig;
+    } else if (origEl) {
+      origEl.remove();
+    }
+  }
+
+  function upsertPartnerSubtitleItem(item) {
+    if (!item || !item.id) return;
+    const ttl = item.status === "final" ? LIVE_SUBTITLE_TTL_MS : 15000;
+    const expiresAt = Date.now() + ttl;
+    const existIdx = partnerSubtitleQueue.findIndex(x => x && x.id === item.id);
+
+    if (existIdx !== -1) {
+      partnerSubtitleQueue[existIdx] = {
+        ...partnerSubtitleQueue[existIdx],
+        ...item,
+        expiresAt
+      };
+      // 기존 말풍선 DOM을 제자리에서 갱신해 깜빡임·재애니메이션 원천 차단
+      const safeId = (typeof CSS !== "undefined" && typeof CSS.escape === "function") ? CSS.escape(item.id) : item.id;
+      const existingDom = partnerSubtitleStack.querySelector(`.partner-sub-item[data-sub-id="${safeId}"]`);
+      if (existingDom) {
+        updatePartnerSubtitleBubbleDom(existingDom, partnerSubtitleQueue[existIdx]);
+        schedulePartnerSubtitlePrune();
+        return;
+      }
+    } else {
+      partnerSubtitleQueue.push({ ...item, status: item.status || "final", expiresAt });
+      if (partnerSubtitleQueue.length > LIVE_SUBTITLE_MAX_LINES) {
+        partnerSubtitleQueue = partnerSubtitleQueue.slice(-LIVE_SUBTITLE_MAX_LINES);
+      }
     }
     renderPartnerSubtitleStack();
     schedulePartnerSubtitlePrune();
+  }
+
+  function removePartnerSubtitleItem(id) {
+    if (!id) return;
+    const prevLen = partnerSubtitleQueue.length;
+    partnerSubtitleQueue = partnerSubtitleQueue.filter(it => it && it.id !== id);
+    if (partnerSubtitleQueue.length !== prevLen) {
+      renderPartnerSubtitleStack();
+      schedulePartnerSubtitlePrune();
+    }
+  }
+
+  function pushPartnerSubtitleItem(item) {
+    upsertPartnerSubtitleItem({ ...item, status: item.status || "final" });
   }
 
   function renderPartnerSubtitleStack() {
@@ -15520,18 +16372,8 @@ ${getHonorificRule(myRole)}
 
     partnerSubtitleQueue.forEach(it => {
       const div = document.createElement("div");
-      div.className = "partner-sub-item" + (it.isTest ? " test-preview" : "");
-      const transEl = document.createElement("div");
-      transEl.className = "partner-sub-trans";
-      transEl.textContent = it.trans || it.orig || "";
-      div.appendChild(transEl);
-
-      if (it.orig && it.orig !== it.trans) {
-        const origEl = document.createElement("div");
-        origEl.className = "partner-sub-orig";
-        origEl.textContent = it.orig;
-        div.appendChild(origEl);
-      }
+      div.dataset.subId = it.id || "";
+      updatePartnerSubtitleBubbleDom(div, it);
       partnerSubtitleStack.appendChild(div);
     });
   }
@@ -15575,10 +16417,11 @@ ${getHonorificRule(myRole)}
     fresh.forEach(ev => {
       seenLiveSubIds.add(ev.id);
       pushLiveContext(getOtherRole(), ev.orig || "", ev.trans || ev.orig || "");
-      pushPartnerSubtitleItem({
+      upsertPartnerSubtitleItem({
         id: ev.id,
         orig: ev.orig || "",
-        trans: ev.trans || ev.orig || ""
+        trans: ev.trans || ev.orig || "",
+        status: "final"
       });
     });
 
@@ -18686,7 +19529,12 @@ ${getHonorificRule(myRole)}
           const now = Date.now();
           const partnerOnline = isPartnerOnline();
 
-          if (callState === "test" && partnerOnline) {
+          const partnerRingingNow = Boolean(
+            roomState.callMeta &&
+            roomState.callMeta.status === "ringing" &&
+            roomState.callMeta.caller !== myRole
+          );
+          if (callState === "test" && (partnerRingingNow || (partnerOnline && !manualSoloVideoTest))) {
             cleanupVideoCall(false);
           }
 
@@ -18867,6 +19715,19 @@ ${getHonorificRule(myRole)}
     remoteVideo.classList.toggle("fit-contain", isVideoContain);
     updateVideoControlButtons();
     updateLiveCallUI();
+  }
+
+  async function launchSoloVideoTestFromSettings() {
+    if (myRole !== "ko" || !roomPass) return;
+    if (callState !== "idle" || isStartingCall) {
+      closeModelStatsModal(false);
+      return;
+    }
+    triggerSilentAudioFocus();
+    prepareLiveAudioContext();
+    closeModelStatsModal(false);
+    manualSoloVideoTest = true;
+    await startSoloVideoTest();
   }
 
   async function startSoloVideoTest() {
@@ -19783,6 +20644,7 @@ ${getHonorificRule(myRole)}
     const dCtx = doodleCanvas.getContext("2d");
     if (dCtx) dCtx.clearRect(0, 0, doodleCanvas.width, doodleCanvas.height);
 
+    manualSoloVideoTest = false;
     stopLiveTranslateEngine(true);
     liveContextHistory = [];
     clearPartnerSubtitleStack();
@@ -21048,11 +21910,17 @@ ${getHonorificRule(myRole)}
       <div class="app-info-row"><span>오늘 Gemini (양쪽 합산)</span><strong>${apiCalls.gemTotal}회 (나 ${apiCalls.gemMe} · 상대 ${apiCalls.gemOther})</strong></div>
       <div class="app-info-row"><span>오늘 Groq (양쪽 합산)</span><strong>${apiCalls.groqTotal}회 (나 ${apiCalls.groqMe} · 상대 ${apiCalls.groqOther})</strong></div>
       <div class="app-info-row"><span>음성메세지 엔진</span><strong>Whisper + 3.8(low) 확신도 자동 분기</strong></div>
+      <div class="app-info-row"><span>영상통화 실시간 자막</span><strong>Live STT + 4-Hydrogen SSE (Groq 백업)</strong></div>
       <div class="app-info-row"><span>실시간 상황판 엔진</span><strong>${lastContextBoardProvider ? `${lastContextBoardProvider} (2.5-lite 1순위)` : "Gemini 2.5-lite 1순위 → Groq 폴백"}</strong></div>
       <div class="app-info-row"><span>음성 재생 평준화</span><strong>${rnnoiseEngineStatus === "rnnoise_wasm" ? "RNNoise WASM (AI)" : (rnnoiseEngineStatus === "spectral_builtin" ? "내장 스펙트럼 (오프라인)" : "RNNoise WASM 준비 중")}</strong></div>
       <div class="app-info-row"><span>자동 고유명사 단어장</span><strong>${(customGlossary || []).length}개 등록됨</strong></div>
       <div class="usage-sub-note">※ 일반 사진(500MB)·R2 동영상(9GB)은 180일 보관되며 용량 초과 시 남은 기한이 짧은 항목부터 정리됩니다. ⭐ 보관 항목은 자동·수동 삭제에서 제외되며, 보관 해제 시 해제일부터 180일 연장됩니다.</div>
     `;
+
+    const soloBtn = document.getElementById("koSoloVideoTestBtn");
+    if (soloBtn) {
+      soloBtn.disabled = (callState !== "idle" || isStartingCall);
+    }
 
     const errBoxEl = document.getElementById("koErrorLogBox");
     if (errBoxEl) {
