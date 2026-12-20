@@ -2831,7 +2831,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v182</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v183</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -3003,7 +3003,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 182;
+  const APP_VERSION = 183;
   const VIDEO_PRELOAD_MAX_BYTES = 80 * 1024 * 1024;
   const VIDEO_IDB_CACHE_MAX_BYTES = 150 * 1024 * 1024;
   const VIDEO_DL_STALL_TIMEOUT_MS = 30000;
@@ -6204,6 +6204,7 @@
   const photoCache = {};
   let currentModalPhotoDataUrl = "";
   let currentModalPhotoTs = 0;
+  let photoModalSessionId = 0;
   let currentVideoObjectUrl = "";
   let currentModalVideoUrl = "";
   let currentModalVideoStorage = "";
@@ -8406,7 +8407,19 @@
       loadedAlbumTs = targetTs;
       const gModal = document.getElementById("mediaGalleryModal");
       if (gModal && !gModal.classList.contains("hidden")) renderMediaGallery();
+      if (!photoModal.classList.contains("hidden") && currentModalPhotoTs) {
+        updateMediaModalCounter(currentModalPhotoTs, false);
+      }
+      if (!videoModal.classList.contains("hidden") && currentModalVideoTs) {
+        updateMediaModalCounter(currentModalVideoTs, true);
+      }
     } catch {}
+  }
+
+  function ensureMediaAlbumsLoaded() {
+    if (!roomPass) return;
+    if (loadedAlbumTs === -1) fetchPhotoAlbumFromDb(0);
+    if (loadedVideoAlbumTs === -1) fetchVideoAlbumFromDb(0);
   }
 
   async function savePhotoAlbumToDb(nextAlbum) {
@@ -8558,6 +8571,12 @@
       }
       const gModal = document.getElementById("mediaGalleryModal");
       if (gModal && !gModal.classList.contains("hidden")) renderMediaGallery();
+      if (!photoModal.classList.contains("hidden") && currentModalPhotoTs) {
+        updateMediaModalCounter(currentModalPhotoTs, false);
+      }
+      if (!videoModal.classList.contains("hidden") && currentModalVideoTs) {
+        updateMediaModalCounter(currentModalVideoTs, true);
+      }
     } catch {}
   }
 
@@ -8734,7 +8753,12 @@
           videoReady: true,
           videoExpired: false,
           videoDuration: (meta && meta.videoDuration) || 0,
-          videoThumb: (meta && meta.videoThumb) || ""
+          videoThumb: (meta && meta.videoThumb) || "",
+          videoStorage: (meta && meta.videoStorage) || "",
+          videoKey: (meta && meta.videoKey) || "",
+          videoUrl: (meta && meta.videoUrl) || "",
+          videoMime: (meta && meta.videoMime) || "",
+          videoSize: Number((meta && meta.videoSize) || 0)
         });
       }
       if (entries.length > 0) {
@@ -10678,34 +10702,99 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
     }
   }
 
-  async function navigateMediaModal(delta) {
-    if (!delta) return;
+  function prefetchAdjacentModalPhotos(curTs) {
+    if (!curTs || !roomPass) return;
+    const list = getNavigableMediaList();
+    const idx = list.findIndex(m => m && m.ts === curTs);
+    if (idx === -1) return;
+    [idx - 1, idx + 1].forEach(ni => {
+      if (ni < 0 || ni >= list.length) return;
+      const item = list[ni];
+      if (!item || !item.hasPhoto || !item.ts || photoCache[item.ts]) return;
+      fetchPhotoDataUrlDetailed(item.ts).catch(() => {});
+    });
+  }
+
+  async function navigateMediaModal(delta, opts = {}) {
+    const step = delta > 0 ? 1 : (delta < 0 ? -1 : 0);
+    if (!step) return false;
     const inPhoto = !photoModal.classList.contains("hidden");
     const inVideo = !videoModal.classList.contains("hidden");
-    if (!inPhoto && !inVideo) return;
+    if (!inPhoto && !inVideo) return false;
 
-    const curTs = inPhoto ? currentModalPhotoTs : currentModalVideoTs;
-    if (!curTs) return;
-    if (inPhoto && translatingPhotoSet.has(curTs)) return;
+    const curTs = Number(opts.fromTs || (inPhoto ? currentModalPhotoTs : currentModalVideoTs) || 0);
+    if (!curTs) return false;
+    if (inPhoto && translatingPhotoSet.has(curTs)) return false;
 
     const list = getNavigableMediaList();
-    const curIdx = list.findIndex(m => m.ts === curTs);
-    if (curIdx === -1) return;
-
-    const nextIdx = curIdx + delta;
-    if (nextIdx < 0 || nextIdx >= list.length) {
+    if (!list || list.length === 0) {
       if (inPhoto) applyPhotoTransform(true);
-      return;
+      return false;
     }
 
-    const nextMsg = list[nextIdx];
+    const galleryModal = document.getElementById("mediaGalleryModal");
+    const isDesc = Boolean(galleryModal && !galleryModal.classList.contains("hidden"));
+    const excludeTs = Number(opts.excludeTs || 0);
+    const curIdx = list.findIndex(m => m && m.ts === curTs);
+    const fallbackItem = opts.fallbackItem !== undefined
+      ? opts.fallbackItem
+      : (curIdx !== -1 && curTs !== excludeTs ? list[curIdx] : null);
+
+    let nextIdx = -1;
+    if (curIdx !== -1) {
+      nextIdx = curIdx + step;
+    } else {
+      // 방금 만료·삭제된 항목이 목록에서 빠져 curIdx === -1인 경우, 타임스탬프 기준으로 진행 방향 다음 항목 탐색
+      if (step > 0) {
+        nextIdx = list.findIndex(m => m && m.ts && (isDesc ? m.ts < curTs : m.ts > curTs));
+      } else {
+        for (let i = list.length - 1; i >= 0; i--) {
+          const m = list[i];
+          if (m && m.ts && (isDesc ? m.ts > curTs : m.ts < curTs)) {
+            nextIdx = i;
+            break;
+          }
+        }
+      }
+    }
+
+    // 이미 만료로 판정되었거나 직전에 건너뛴 항목은 모달을 닫지 않고 연속 건너뛰기
+    let nextMsg = null;
+    while (nextIdx >= 0 && nextIdx < list.length) {
+      const cand = list[nextIdx];
+      const valid = Boolean(
+        cand &&
+        cand.ts &&
+        cand.ts !== excludeTs &&
+        ((cand.hasPhoto && !isPhotoExpiredMsg(cand)) || (cand.hasVideo && cand.videoReady && !isVideoExpiredMsg(cand)))
+      );
+      if (valid) {
+        nextMsg = cand;
+        break;
+      }
+      nextIdx += step;
+    }
+
+    if (!nextMsg) {
+      if (inPhoto) applyPhotoTransform(true);
+      return false;
+    }
+
+    const navOpts = {
+      navDir: step,
+      skipCount: Number(opts.skipCount || 0),
+      fallbackItem
+    };
     if (nextMsg.hasPhoto) {
       if (inVideo) closeVideoModal(true);
-      await openPhotoModal(nextMsg.ts, false);
+      await openPhotoModal(nextMsg.ts, false, navOpts);
+      return true;
     } else if (nextMsg.hasVideo) {
       if (inPhoto) closePhotoModal(true);
-      await openVideoModal(nextMsg);
+      await openVideoModal(nextMsg, navOpts);
+      return true;
     }
+    return false;
   }
 
   photoModalStage.addEventListener("touchstart", (e) => {
@@ -10861,9 +10950,11 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
     await togglePhotoOverlayTranslation(true);
   }
 
-  async function openPhotoModal(ts, autoTranslate = false) {
+  async function openPhotoModal(ts, autoTranslate = false, opts = {}) {
     if (!ts) return;
+    const myPhotoSessionId = ++photoModalSessionId;
     currentModalPhotoTs = ts;
+    currentModalPhotoDataUrl = "";
     isShowingTranslatedPhoto = false;
     resetPhotoTransform();
     stopPhotoProgress(true);
@@ -10872,24 +10963,62 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
     updateMediaModalCounter(ts, false);
     photoModal.classList.remove("hidden");
     ensureModalHistory();
+    ensureMediaAlbumsLoaded();
+
+    const isAlive = () => (myPhotoSessionId === photoModalSessionId && currentModalPhotoTs === ts && !photoModal.classList.contains("hidden"));
 
     let dataUrl = photoCache[ts] || "";
+    let confirmedMissing = false;
     if (!dataUrl) {
-      photoModalImg.src = "";
+      photoModalImg.removeAttribute("src");
       setPhotoProgressUI(35, t().photoLoading);
-      await loadPhotoPayloadForAnalysis(ts);
-      dataUrl = photoCache[ts] || "";
+      const fetched = await fetchPhotoDataUrlDetailed(ts);
+      if (!isAlive()) return;
       stopPhotoProgress(true);
+      if (fetched && fetched.ok && fetched.dataUrl) {
+        dataUrl = fetched.dataUrl;
+      } else {
+        confirmedMissing = Boolean(fetched && fetched.confirmedMissing);
+      }
     }
 
-    if (photoModal.classList.contains("hidden") || currentModalPhotoTs !== ts) return;
+    if (!isAlive()) return;
     if (!dataUrl) {
-      closePhotoModal(false);
+      if (confirmedMissing) {
+        removePhotoFromAlbum(ts);
+        if (opts && opts.navDir && Number(opts.skipCount || 0) < 15) {
+          const moved = await navigateMediaModal(opts.navDir, {
+            fromTs: ts,
+            excludeTs: ts,
+            skipCount: Number(opts.skipCount || 0) + 1,
+            fallbackItem: opts.fallbackItem || null
+          });
+          if (moved) return;
+          if (opts.fallbackItem && opts.fallbackItem.ts && opts.fallbackItem.ts !== ts) {
+            showMediaKeepToast(t().photoExpired);
+            if (opts.fallbackItem.hasVideo) {
+              closePhotoModal(true);
+              await openVideoModal(opts.fallbackItem);
+            } else {
+              await openPhotoModal(opts.fallbackItem.ts, false);
+            }
+            return;
+          }
+        }
+        // 뷰어를 강제로 닫지 않고 안내 문구 표시 (사용자가 다른 사진으로 스와이프하거나 닫기 가능)
+        setPhotoProgressUI(100, t().photoExpired);
+        showMediaKeepToast(t().photoExpired);
+      } else {
+        setPhotoProgressUI(0, t().errNetworkSend);
+        showMediaKeepToast(t().errNetworkSend);
+      }
       return;
     }
 
     currentModalPhotoDataUrl = dataUrl;
     photoModalImg.src = dataUrl;
+    updateMediaModalCounter(ts, false);
+    prefetchAdjacentModalPhotos(ts);
     if (autoTranslate) {
       togglePhotoOverlayTranslation();
     }
@@ -10897,8 +11026,9 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
 
   function closePhotoModal(fromPopState = false) {
     if (photoModal.classList.contains("hidden")) return;
+    photoModalSessionId++;
     photoModal.classList.add("hidden");
-    photoModalImg.src = "";
+    photoModalImg.removeAttribute("src");
     currentModalPhotoDataUrl = "";
     currentModalPhotoTs = 0;
     isShowingTranslatedPhoto = false;
@@ -13291,8 +13421,19 @@ Quy tắc:
 
   async function openVideoModal(rawMsg, opts = {}) {
     if (!rawMsg || !rawMsg.ts) return;
-    const msg = findMediaItemByTs(rawMsg.ts) || rawMsg;
-    if (isVideoExpiredMsg(msg)) return;
+    let msg = { ...(findMediaItemByTs(rawMsg.ts) || rawMsg) };
+    if (isVideoExpiredMsg(msg)) {
+      if (opts && opts.navDir && Number(opts.skipCount || 0) < 15) {
+        const moved = await navigateMediaModal(opts.navDir, {
+          fromTs: msg.ts,
+          excludeTs: msg.ts,
+          skipCount: Number(opts.skipCount || 0) + 1,
+          fallbackItem: opts.fallbackItem || null
+        });
+        if (moved) return;
+      }
+      return;
+    }
     stopCurrentAudio();
     abortActiveVideoDownload();
     const mySessionId = ++videoModalSessionId;
@@ -13327,6 +13468,7 @@ Quy tắc:
     videoModalPlayer.removeAttribute("src");
     videoModal.classList.remove("hidden");
     ensureModalHistory();
+    ensureMediaAlbumsLoaded();
 
     let needsThumbRecovery = !msg.videoThumb;
     let isReplacingDarkThumb = false;
@@ -13416,8 +13558,7 @@ Quy tắc:
         const headRes = await fetch(remoteUrl, { method: "HEAD", cache: "no-store" });
         if (!isAlive()) return;
         if (headRes.status === 404) {
-          closeVideoModal(false);
-          await markVideoFailedOrExpired(msg.ts);
+          await handleMissingVideo();
           return;
         }
         srvOk = headRes.ok;
@@ -13540,6 +13681,59 @@ Quy tắc:
       attemptPlayWithFallback();
     };
 
+    const handleMissingVideo = async () => {
+      if (!isAlive()) return;
+      await markVideoFailedOrExpired(msg.ts);
+      if (!isAlive()) return;
+      if (opts && opts.navDir && Number(opts.skipCount || 0) < 15) {
+        const moved = await navigateMediaModal(opts.navDir, {
+          fromTs: msg.ts,
+          excludeTs: msg.ts,
+          skipCount: Number(opts.skipCount || 0) + 1,
+          fallbackItem: opts.fallbackItem || null
+        });
+        if (moved) return;
+        if (opts.fallbackItem && opts.fallbackItem.ts && opts.fallbackItem.ts !== msg.ts) {
+          showMediaKeepToast(t().videoExpired);
+          if (opts.fallbackItem.hasPhoto) {
+            closeVideoModal(true);
+            await openPhotoModal(opts.fallbackItem.ts, false);
+          } else {
+            await openVideoModal(opts.fallbackItem);
+          }
+          return;
+        }
+      }
+      setVideoModalOverlay(t().videoExpired, { showRetryBtn: false });
+      showMediaKeepToast(t().videoExpired);
+    };
+
+    // 30개 밖의 videoAlbum 항목에 R2/Cloudinary 메타가 빠진 경우 msgs_v2에서 1건 조회해 자동 복구
+    if (!msg.videoStorage && !msg.videoKey && !msg.videoUrl && !videoCache[msg.ts]) {
+      try {
+        const mRes = await fetchWithTimeout(`${getMsgsV2BaseUrl()}/${getMsgKey(msg.ts)}.json`, { method: "GET" }, 5000);
+        if (!isAlive()) return;
+        if (mRes.ok) {
+          const mObj = await mRes.json();
+          if (mObj && (mObj.videoStorage || mObj.videoKey || mObj.videoUrl)) {
+            msg = {
+              ...msg,
+              videoStorage: mObj.videoStorage || "",
+              videoKey: mObj.videoKey || "",
+              videoUrl: mObj.videoUrl || "",
+              videoMime: mObj.videoMime || msg.videoMime || "video/mp4",
+              videoSize: Number(mObj.videoSize || msg.videoSize || 0),
+              videoDuration: mObj.videoDuration || msg.videoDuration || 0,
+              videoThumb: msg.videoThumb || mObj.videoThumb || ""
+            };
+            currentModalVideoMsg = msg;
+            addVideoToAlbum(msg);
+          }
+        }
+      } catch {}
+      if (!isAlive()) return;
+    }
+
     // 0) Cloudinary 호환 변환 동영상 / 1) Cloudflare R2 원본 동영상 (80MB 하이브리드 다운로드 & 로컬 캐시)
     const isCloudinary = (msg.videoStorage === "cloudinary" && msg.videoUrl);
     const isR2 = (msg.videoStorage === "r2" && msg.videoKey);
@@ -13584,8 +13778,7 @@ Quy tắc:
         });
         if (!isAlive() || (dl && dl.cancelled)) return;
         if (dl && dl.notFound) {
-          closeVideoModal(false);
-          await markVideoFailedOrExpired(msg.ts);
+          await handleMissingVideo();
           return;
         }
         if (dl && dl.tooLargeForPreload) {
@@ -13644,16 +13837,14 @@ Quy tắc:
         });
         if (!isAlive() || (dl && dl.cancelled)) return;
         if (!dl || !dl.blob || dl.notFound) {
-          closeVideoModal(false);
-          await markVideoFailedOrExpired(msg.ts);
+          await handleMissingVideo();
           return;
         }
         const rawText = await dl.blob.text();
         trackFirebaseTraffic(rawText.length + 220);
         try { cached = rawText ? JSON.parse(rawText) : null; } catch { cached = null; }
         if (!cached || !cached.data) {
-          closeVideoModal(false);
-          await markVideoFailedOrExpired(msg.ts);
+          await handleMissingVideo();
           return;
         }
         recordMediaSize("v", msg.ts, (cached.data || "").length + 32);
@@ -21031,27 +21222,43 @@ ${getHonorificRule(myRole)}
     analyzeMediaMessage(currentModalVideoTs, false, true, "video");
   }
 
-  async function loadPhotoPayloadForAnalysis(ts) {
-    let dataUrl = photoCache[ts] || ((Number(currentModalPhotoTs) === Number(ts) && currentModalPhotoDataUrl) ? currentModalPhotoDataUrl : "");
-    if (!dataUrl) {
-      const fromIdb = await idbGet("photos", ts);
+  async function fetchPhotoDataUrlDetailed(ts) {
+    const keyTs = Number(ts || 0);
+    if (!keyTs) return { ok: false, dataUrl: "", confirmedMissing: true };
+    if (photoCache[keyTs]) {
+      return { ok: true, dataUrl: photoCache[keyTs], confirmedMissing: false };
+    }
+    try {
+      const fromIdb = await idbGet("photos", keyTs);
       if (fromIdb && fromIdb.dataUrl) {
-        dataUrl = fromIdb.dataUrl;
-        photoCache[ts] = dataUrl;
+        photoCache[keyTs] = fromIdb.dataUrl;
+        return { ok: true, dataUrl: fromIdb.dataUrl, confirmedMissing: false };
       }
-    }
-    if (!dataUrl) {
-      const res = await fetchWithTimeout(`${getPhotoBaseUrl()}/${ts}.json`, { method: "GET" }, 10000);
-      if (res.ok) {
-        const obj = await readJsonAndTrackFirebase(res);
-        if (obj && obj.dataUrl) {
-          dataUrl = obj.dataUrl;
-          photoCache[ts] = dataUrl;
-          recordMediaSize("p", ts, dataUrl.length + 24);
-          idbPut("photos", { ts, dataUrl });
-        }
+    } catch {}
+    try {
+      const res = await fetchWithTimeout(`${getPhotoBaseUrl()}/${keyTs}.json`, { method: "GET" }, 10000);
+      if (res.status === 404) {
+        return { ok: false, dataUrl: "", confirmedMissing: true };
       }
+      if (!res.ok) {
+        return { ok: false, dataUrl: "", confirmedMissing: false };
+      }
+      const obj = await readJsonAndTrackFirebase(res);
+      if (obj && obj.dataUrl) {
+        photoCache[keyTs] = obj.dataUrl;
+        recordMediaSize("p", keyTs, obj.dataUrl.length + 24);
+        idbPut("photos", { ts: keyTs, dataUrl: obj.dataUrl });
+        return { ok: true, dataUrl: obj.dataUrl, confirmedMissing: false };
+      }
+      return { ok: false, dataUrl: "", confirmedMissing: true };
+    } catch {
+      return { ok: false, dataUrl: "", confirmedMissing: false };
     }
+  }
+
+  async function loadPhotoPayloadForAnalysis(ts) {
+    const fetched = await fetchPhotoDataUrlDetailed(ts);
+    const dataUrl = (fetched && fetched.ok && fetched.dataUrl) ? fetched.dataUrl : "";
     if (!dataUrl) return null;
     const m = /^data:([^;]+);base64,(.+)$/.exec(dataUrl);
     if (!m) return null;
