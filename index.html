@@ -2856,7 +2856,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v185</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v186</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -3028,7 +3028,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 185;
+  const APP_VERSION = 186;
   const VIDEO_PRELOAD_MAX_BYTES = 80 * 1024 * 1024;
   const VIDEO_IDB_CACHE_MAX_BYTES = 150 * 1024 * 1024;
   const VIDEO_DL_STALL_TIMEOUT_MS = 30000;
@@ -3056,14 +3056,14 @@
   const VIDEO_GALLERY_MAX_BYTES = 300 * 1024 * 1024;
   const VIDEO_RECORD_BPS = 2500000;
   const LIVE_MAX_CHUNK_MS = 12000;
-  const LIVE_SOFT_CUT_MS = 5500;
-  const LIVE_SOFT_SILENCE_MS = 450;
+  const LIVE_SOFT_CUT_MS = 4800;
+  const LIVE_SOFT_SILENCE_MS = 420;
   const LIVE_SHORT_UTTERANCE_MS = 2000;
-  const LIVE_SHORT_SILENCE_MS = 680;
+  const LIVE_SHORT_SILENCE_MS = 620;
   const LIVE_MIN_SPEECH_MS = 360;
   const LIVE_ONSET_MS = 100;
   const LIVE_MIN_VOICED_MS = 160;
-  const LIVE_SILENCE_MS = 820;
+  const LIVE_SILENCE_MS = 750;
   const LIVE_PREROLL_MS = 450;
   const LIVE_WAV_SAMPLE_RATE = 16000;
   const LIVE_SUBTITLE_TTL_MS = 9000;
@@ -3072,8 +3072,13 @@
   const LIVE_STT_WS_MODEL = "gemini-transcribe-live-1";
   const LIVE_STT_WS_IDLE_CLOSE_MS = 85 * 1000;
   const LIVE_STT_WS_MAX_AGE_MS = 510 * 1000;
-  const LIVE_STT_WS_FINAL_WAIT_MS = 2200;
-  const LIVE_TRANSLATE_PRIMARY_MODEL = "gemini-4-hydrogen";
+  const LIVE_STT_WS_FINAL_WAIT_MS = 950;
+  const LIVE_STT_WS_SETTLE_MS = 250;
+  const LIVE_SPEC_TRIGGER_MS = 350;
+  const LIVE_SPEC_STABLE_MS = 140;
+  const LIVE_TRANSLATE_PRIMARY_MODEL = "gemini-3.5-flash-lite";
+  const LIVE_TRANSLATE_FALLBACK_MODEL = "gemini-3.1-flash-lite";
+  const LIVE_TRANSLATE_COOLDOWN_MS = 3 * 60 * 1000;
   const MONTHLY_CREDIT_USD = 10.0;
   const FIREBASE_DB_URL = "https://my-translator-402a8-default-rtdb.asia-southeast1.firebasedatabase.app";
   const GROQ_STT_MODEL = "whisper-large-v3";
@@ -6441,12 +6446,18 @@
   let liveWsLatestUsageMeta = null;
   let liveWsTurnWaiter = null;
   let liveWsBusyTurn = false;
+  let liveWsBusyUnlockTimer = null;
+  let liveWsTurnStartedOnSocket = false;
+  let liveWsLastTextChangeAt = 0;
+  let liveWsLastMergedText = "";
   let liveWsNextTurnQueue = [];
   let liveWsSmoothGain = 1.0;
   let liveLastCommittedOrig = "";
   let liveLastCommittedAt = 0;
   let liveTestAudioPlaying = false;
   let liveTestAudioCooldownUntil = 0;
+  let liveSpecJob = null;
+  const liveTranslateCooldownMap = {};
 
   let subtitleDataChannel = null;
   let pipPosIndex = 0;
@@ -15059,6 +15070,116 @@ Quy tắc:
     };
   }
 
+  function clearLiveWsBusyUnlockTimer() {
+    if (liveWsBusyUnlockTimer) {
+      clearTimeout(liveWsBusyUnlockTimer);
+      liveWsBusyUnlockTimer = null;
+    }
+  }
+
+  function armLiveWsBusyUnlockTimer(ms = 1200) {
+    clearLiveWsBusyUnlockTimer();
+    liveWsBusyUnlockTimer = setTimeout(() => {
+      liveWsBusyUnlockTimer = null;
+      if (liveWsTurnWaiter) {
+        resolveLiveWsTurnWaiter(mergeLiveTranscriptPiece(liveWsFinalText, liveWsInterimText));
+      } else if (liveWsBusyTurn) {
+        liveWsBusyTurn = false;
+        liveWsFinalText = "";
+        liveWsInterimText = "";
+        liveWsLastMergedText = "";
+        liveWsLastTextChangeAt = 0;
+        flushQueuedNextLiveWsTurn();
+      }
+    }, Math.max(250, ms));
+  }
+
+  function cancelLiveSpecJob() {
+    if (!liveSpecJob) return;
+    const job = liveSpecJob;
+    liveSpecJob = null;
+    job.onAttachPartial = null;
+    if (!job.done && job.ctrl) {
+      try { job.ctrl.abort(); } catch {}
+    }
+  }
+
+  function isLiveTranslateModelInCooldown(model) {
+    return Date.now() < Number(liveTranslateCooldownMap[model] || 0);
+  }
+
+  function markLiveTranslateModelCooldown(model) {
+    if (!model) return;
+    liveTranslateCooldownMap[model] = Date.now() + LIVE_TRANSLATE_COOLDOWN_MS;
+  }
+
+  function clearLiveTranslateModelCooldown(model) {
+    if (model && liveTranslateCooldownMap[model]) {
+      delete liveTranslateCooldownMap[model];
+    }
+  }
+
+  function maybeStartLiveSpecTranslation(now) {
+    if (!apiKey || !roomPass || !liveSpeaking || !liveActiveUtteranceId) return;
+    if (liveWsDisabledForCall || liveWsBusyTurn) return;
+    const mergedRaw = mergeLiveTranscriptPiece(liveWsFinalText, liveWsInterimText);
+    const cleaned = cleanWhisperText(mergedRaw, { strictNoSpeech: false });
+    if (!cleaned || cleaned.length < 2 || isYoutubeHallucinationText(cleaned)) return;
+    if (!liveWsLastTextChangeAt || (now - liveWsLastTextChangeAt) < LIVE_SPEC_STABLE_MS) return;
+
+    const key = normalizeLiveDedupKey(cleaned);
+    if (!key) return;
+    if (key === liveLastCommittedOrig && (now - liveLastCommittedAt) < 4500) return;
+
+    if (liveSpecJob && liveSpecJob.utterId === liveActiveUtteranceId && liveSpecJob.key === key) {
+      return;
+    }
+
+    cancelLiveSpecJob();
+    const ctrl = new AbortController();
+    const utterId = liveActiveUtteranceId;
+    const liveCtxText = buildLiveContextText();
+    const job = {
+      utterId,
+      key,
+      orig: cleaned,
+      ctrl,
+      partial: "",
+      finalText: "",
+      done: false,
+      failed: false,
+      onAttachPartial: null,
+      promise: null
+    };
+    liveSpecJob = job;
+
+    job.promise = translateLiveTextWithContext(
+      cleaned,
+      myRole,
+      liveCtxText,
+      (partialTrans) => {
+        if (ctrl.signal.aborted) return;
+        job.partial = partialTrans;
+        if (typeof job.onAttachPartial === "function") {
+          job.onAttachPartial(partialTrans);
+        }
+      },
+      { signal: ctrl.signal, isSpeculative: true }
+    ).then((res) => {
+      job.done = true;
+      if (!ctrl.signal.aborted && res) {
+        job.finalText = res;
+      } else {
+        job.failed = true;
+      }
+      return job.finalText;
+    }).catch(() => {
+      job.done = true;
+      job.failed = true;
+      return "";
+    });
+  }
+
   function flushQueuedNextLiveWsTurn() {
     if (liveWsBusyTurn || liveWsNextTurnQueue.length === 0) return;
     if (liveWsDisabledForCall || !liveWs || liveWsState !== "ready") {
@@ -15069,6 +15190,8 @@ Quy tắc:
     liveWsNextTurnQueue = [];
     liveWsFinalText = "";
     liveWsInterimText = "";
+    liveWsLastMergedText = "";
+    liveWsLastTextChangeAt = 0;
     liveWsLatestUsageMeta = null;
     for (let i = 0; i < queued.length; i++) {
       sendOrQueueLiveWsJson(queued[i], true);
@@ -15076,6 +15199,7 @@ Quy tắc:
   }
 
   function resolveLiveWsTurnWaiter(textVal) {
+    clearLiveWsBusyUnlockTimer();
     if (!liveWsTurnWaiter) return;
     const w = liveWsTurnWaiter;
     liveWsTurnWaiter = null;
@@ -15089,6 +15213,8 @@ Quy tắc:
     const finalOut = String(textVal || "").trim();
     liveWsFinalText = "";
     liveWsInterimText = "";
+    liveWsLastMergedText = "";
+    liveWsLastTextChangeAt = 0;
     try { w.resolve(finalOut); } catch {}
     flushQueuedNextLiveWsTurn();
   }
@@ -15134,12 +15260,14 @@ Quy tắc:
   }
 
   function closeLiveSttWebSocket(resolveWaiter = true) {
+    clearLiveWsBusyUnlockTimer();
     if (liveWsIdleTimer) { clearInterval(liveWsIdleTimer); liveWsIdleTimer = null; }
     liveWsPendingQueue = [];
     liveWsNextTurnQueue = [];
     liveWsPcmAccum = [];
     liveWsPcmAccumSamples = 0;
     liveWsBusyTurn = false;
+    liveWsTurnStartedOnSocket = false;
     if (liveWs) {
       const wsRef = liveWs;
       liveWs = null;
@@ -15160,6 +15288,8 @@ Quy tắc:
     } else {
       liveWsFinalText = "";
       liveWsInterimText = "";
+      liveWsLastMergedText = "";
+      liveWsLastTextChangeAt = 0;
       liveWsLatestUsageMeta = null;
     }
   }
@@ -15196,7 +15326,6 @@ Quy tắc:
 
     const isExplicitFinish = Boolean(sc.generationComplete || sc.generation_complete || sc.turnComplete || sc.turn_complete);
 
-    // 현재 대기 중인 턴도 없고 말하고 있지도 않으면 잔여/지연 패킷은 무시 (중복 표시 방지)
     if (!liveSpeaking && !liveWsTurnWaiter && !liveWsBusyTurn) {
       return;
     }
@@ -15204,7 +15333,6 @@ Quy tắc:
     const interimObj = sc.interimInputTranscription || sc.interim_input_transcription;
     const finalObj = sc.inputTranscription || sc.input_transcription;
 
-    // 공식 스펙: interimInputTranscription은 현재 임시 미리보기를 '교체', inputTranscription은 확정 텍스트에 '추가'하고 임시 비움
     if (finalObj && typeof finalObj.text === "string" && finalObj.text.trim()) {
       liveWsFinalText = mergeLiveTranscriptPiece(liveWsFinalText, finalObj.text.trim());
       liveWsInterimText = "";
@@ -15214,21 +15342,31 @@ Quy tắc:
     }
 
     const activeDraft = mergeLiveTranscriptPiece(liveWsFinalText, liveWsInterimText);
+    const now = Date.now();
+    if (activeDraft && activeDraft !== liveWsLastMergedText) {
+      liveWsLastMergedText = activeDraft;
+      liveWsLastTextChangeAt = now;
+      if (liveSpeaking && liveSpecJob && liveSpecJob.utterId === liveActiveUtteranceId) {
+        if (normalizeLiveDedupKey(activeDraft) !== liveSpecJob.key) {
+          cancelLiveSpecJob();
+        }
+      }
+    }
+
     if (activeDraft) {
       if (liveWsTurnWaiter) {
         liveMyText.textContent = activeDraft;
-        if (!isExplicitFinish && liveWsFinalText && !liveWsInterimText) {
+        if (!isExplicitFinish && liveWsTurnWaiter) {
           if (liveWsTurnWaiter.settleTimer) clearTimeout(liveWsTurnWaiter.settleTimer);
           liveWsTurnWaiter.settleTimer = setTimeout(() => {
             resolveLiveWsTurnWaiter(mergeLiveTranscriptPiece(liveWsFinalText, liveWsInterimText));
-          }, 520);
+          }, LIVE_STT_WS_SETTLE_MS);
         }
       } else if (liveSpeaking && !liveWsBusyTurn) {
         liveInterimText = activeDraft;
         liveMyText.textContent = activeDraft;
         liveMyTrans.textContent = "🌐 ...";
         liveMyTrans.classList.remove("hidden");
-        const now = Date.now();
         if (liveActiveUtteranceId && (now - liveLastDraftBroadcastAt >= 180)) {
           liveLastDraftBroadcastAt = now;
           liveActiveUtteranceSentDraft = true;
@@ -15241,9 +15379,12 @@ Quy tắc:
       if (liveWsTurnWaiter) {
         resolveLiveWsTurnWaiter(mergeLiveTranscriptPiece(liveWsFinalText, liveWsInterimText));
       } else if (liveWsBusyTurn) {
+        clearLiveWsBusyUnlockTimer();
         liveWsBusyTurn = false;
         liveWsFinalText = "";
         liveWsInterimText = "";
+        liveWsLastMergedText = "";
+        liveWsLastTextChangeAt = 0;
         flushQueuedNextLiveWsTurn();
       }
     }
@@ -15308,7 +15449,9 @@ Quy tắc:
         liveWs = null;
         liveWsState = "closed";
         liveWsBusyTurn = false;
+        liveWsTurnStartedOnSocket = false;
         liveWsNextTurnQueue = [];
+        clearLiveWsBusyUnlockTimer();
         if (liveWsIdleTimer) { clearInterval(liveWsIdleTimer); liveWsIdleTimer = null; }
 
         if (liveWsTurnWaiter) {
@@ -15317,7 +15460,6 @@ Quy tắc:
 
         if (code === 1000 || myEngineToken !== liveEngineToken || !liveVadActive) return;
 
-        // customVocabulary 때문에 1007 거절 시 1회만 단어장 제외 모드로 재연결
         if (!wasReady && liveWsSetupMode < 1 && (code === 1007 || code === 1003)) {
           liveWsSetupMode = 1;
           openLiveSttWebSocket();
@@ -15371,10 +15513,13 @@ Quy tắc:
         resolveLiveWsTurnWaiter(mergeLiveTranscriptPiece(liveWsFinalText, liveWsInterimText));
       }, timeoutMs);
       liveWsTurnWaiter = { id: utterId, resolve, timer, settleTimer: null };
-      if (liveWsFinalText && !liveWsInterimText) {
+      const curMerged = mergeLiveTranscriptPiece(liveWsFinalText, liveWsInterimText);
+      if (curMerged) {
+        const unchangedMs = liveWsLastTextChangeAt ? (Date.now() - liveWsLastTextChangeAt) : 0;
+        const graceMs = Math.max(120, LIVE_STT_WS_SETTLE_MS - unchangedMs);
         liveWsTurnWaiter.settleTimer = setTimeout(() => {
           resolveLiveWsTurnWaiter(mergeLiveTranscriptPiece(liveWsFinalText, liveWsInterimText));
-        }, 520);
+        }, graceMs);
       }
     });
   }
@@ -15386,7 +15531,17 @@ Quy tắc:
     const durMs = liveSpeechStartAt ? (Date.now() - liveSpeechStartAt) : 0;
     const utterId = liveActiveUtteranceId || `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const sentDraftCopy = liveActiveUtteranceSentDraft;
-    const wsActiveCopy = !liveWsDisabledForCall && !liveWsBusyTurn && Boolean(liveWs && (liveWsState === "ready" || liveWsState === "connecting"));
+    const wsStartedCopy = liveWsTurnStartedOnSocket;
+    const isDiscarded = Boolean(discard || durMs < LIVE_MIN_SPEECH_MS || voicedMsCopy < LIVE_MIN_VOICED_MS || chunksCopy.length === 0);
+    const wsActiveCopy = !liveWsDisabledForCall && !liveWsBusyTurn && wsStartedCopy && Boolean(liveWs && (liveWsState === "ready" || liveWsState === "connecting"));
+
+    let handedSpecJob = null;
+    if (!isDiscarded && liveSpecJob && liveSpecJob.utterId === utterId) {
+      handedSpecJob = liveSpecJob;
+      liveSpecJob = null;
+    } else {
+      cancelLiveSpecJob();
+    }
 
     liveSpeaking = false;
     liveSpeechPcmChunks = [];
@@ -15397,26 +15552,38 @@ Quy tắc:
     liveInterimText = "";
     liveActiveUtteranceId = "";
     liveActiveUtteranceSentDraft = false;
+    liveWsTurnStartedOnSocket = false;
+
+    if (isDiscarded) {
+      liveWsPcmAccum = [];
+      liveWsPcmAccumSamples = 0;
+      liveWsFinalText = "";
+      liveWsInterimText = "";
+      liveWsLastMergedText = "";
+      liveWsLastTextChangeAt = 0;
+      if (wsActiveCopy) {
+        liveWsBusyTurn = true;
+        sendOrQueueLiveWsJson({ realtimeInput: { activityEnd: {} } }, true);
+        armLiveWsBusyUnlockTimer(450);
+      }
+      refreshLiveCallBoxState();
+      if (sentDraftCopy) {
+        broadcastLiveSubtitleCancel(utterId);
+      }
+      return;
+    }
 
     if (wsActiveCopy) {
       flushLiveWsPcmBuffer(true);
       liveWsBusyTurn = true;
       sendOrQueueLiveWsJson({ realtimeInput: { activityEnd: {} } }, true);
+      armLiveWsBusyUnlockTimer(LIVE_STT_WS_FINAL_WAIT_MS + 350);
     } else {
       liveWsPcmAccum = [];
       liveWsPcmAccumSamples = 0;
     }
 
     refreshLiveCallBoxState();
-
-    if (discard || durMs < LIVE_MIN_SPEECH_MS || voicedMsCopy < LIVE_MIN_VOICED_MS || chunksCopy.length === 0) {
-      liveWsFinalText = "";
-      liveWsInterimText = "";
-      if (sentDraftCopy) {
-        broadcastLiveSubtitleCancel(utterId);
-      }
-      return;
-    }
 
     const wavBlob = encodePcmToWavBlob(chunksCopy, liveSampleRate, LIVE_WAV_SAMPLE_RATE);
     if (callState === "test") {
@@ -15431,7 +15598,8 @@ Quy tắc:
       voicedMs: voicedMsCopy,
       durMs,
       wsActive: wsActiveCopy,
-      sentDraft: sentDraftCopy
+      sentDraft: sentDraftCopy,
+      specJob: handedSpecJob
     });
   }
 
@@ -15533,14 +15701,12 @@ Quy tắc:
     const chunkMs = (rawInput.length / liveSampleRate) * 1000;
     const chunkCopy = new Float32Array(rawInput);
 
-    // 스피커폰 에코 게이트
     const echoBoost = (callState === "active" && !isRemoteMuted && liveRemoteAudioLevel > 0.08)
       ? Math.min(0.032, liveRemoteAudioLevel * 0.09)
       : 0;
     const rmsThreshold = Math.max(0.011, liveNoiseFloor * 1.95 + 0.0045) + echoBoost;
     const isVoiceNow = (rms > rmsThreshold);
 
-    // 바닥 소음 추적: 말하기 시작 전(무음) 구간에서만 갱신
     if (!liveSpeaking && !liveOnsetAt && !isVoiceNow) {
       liveRmsWindow.push(rms);
       if (liveRmsWindow.length > 40) liveRmsWindow.shift();
@@ -15572,6 +15738,7 @@ Quy tắc:
           livePreRollChunks = [];
           livePreRollSamples = 0;
 
+          cancelLiveSpecJob();
           liveActiveUtteranceId = `${now}_${Math.random().toString(36).slice(2, 6)}`;
           liveActiveUtteranceSentDraft = false;
           liveLastDraftBroadcastAt = 0;
@@ -15580,17 +15747,22 @@ Quy tắc:
           liveWsPcmAccum = [];
           liveWsPcmAccumSamples = 0;
           liveWsSmoothGain = 1.0;
+          liveWsTurnStartedOnSocket = false;
 
           if (!liveWsDisabledForCall) {
             if (!liveWsBusyTurn) {
               liveWsFinalText = "";
               liveWsInterimText = "";
+              liveWsLastMergedText = "";
+              liveWsLastTextChangeAt = 0;
               liveWsLatestUsageMeta = null;
             }
             if (!liveWs || (liveWs.readyState !== WebSocket.OPEN && liveWs.readyState !== WebSocket.CONNECTING)) {
               openLiveSttWebSocket();
             }
-            sendOrQueueLiveWsJson({ realtimeInput: { activityStart: {} } });
+            if (sendOrQueueLiveWsJson({ realtimeInput: { activityStart: {} } })) {
+              liveWsTurnStartedOnSocket = true;
+            }
             const preRollB64 = float32ChunksToPcm16Base64(liveSpeechPcmChunks, liveSampleRate, LIVE_WAV_SAMPLE_RATE);
             if (preRollB64) {
               sendOrQueueLiveWsJson({
@@ -15613,7 +15785,11 @@ Quy tắc:
         flushLiveWsPcmBuffer(false);
       }
       if (rms > livePeakRms) livePeakRms = rms;
+      const prevSilenceFor = now - liveLastVoiceAt;
       if (rms > rmsThreshold * 0.65) {
+        if (prevSilenceFor >= 180 && liveSpecJob) {
+          cancelLiveSpecJob();
+        }
         liveLastVoiceAt = now;
         liveVoicedMs += chunkMs;
       }
@@ -15629,6 +15805,8 @@ Quy tắc:
 
       if (silenceFor >= targetSilenceMs || elapsed >= LIVE_MAX_CHUNK_MS) {
         finishLivePcmCapture(false);
+      } else if (silenceFor >= LIVE_SPEC_TRIGGER_MS && elapsed >= LIVE_MIN_SPEECH_MS) {
+        maybeStartLiveSpecTranslation(now);
       }
     }
   }
@@ -15646,9 +15824,14 @@ Quy tắc:
     liveWsConsecFails = 0;
     liveWsSetupMode = 0;
     liveWsBusyTurn = false;
+    liveWsTurnStartedOnSocket = false;
+    liveWsLastTextChangeAt = 0;
+    liveWsLastMergedText = "";
     liveWsNextTurnQueue = [];
     liveLastCommittedOrig = "";
     liveLastCommittedAt = 0;
+    clearLiveWsBusyUnlockTimer();
+    cancelLiveSpecJob();
 
     try {
       liveSourceStream = new MediaStream([tracks[0]]);
@@ -15803,6 +15986,8 @@ Quy tắc:
     livePreRollChunks = [];
     livePreRollSamples = 0;
     liveRemoteAudioLevel = 0;
+    cancelLiveSpecJob();
+    clearLiveWsBusyUnlockTimer();
     if (liveResumeTimer) { clearInterval(liveResumeTimer); liveResumeTimer = null; }
     if (liveRemoteAudioTimer) { clearInterval(liveRemoteAudioTimer); liveRemoteAudioTimer = null; }
     if (liveNetSlowTimer) { clearTimeout(liveNetSlowTimer); liveNetSlowTimer = null; }
@@ -15852,9 +16037,14 @@ Quy tắc:
     }
   }
 
-  async function streamGeminiLiveTranslation(model, systemInstruction, userPrompt, onPartial, timeoutMs = 6500) {
-    const isHydrogen = model.includes("4-hydrogen") || model.includes("3.8");
-    const genCfg = isHydrogen
+  async function streamGeminiLiveTranslation(model, systemInstruction, userPrompt, onPartial, timeoutMs = 3000, extSignal = null) {
+    if (extSignal && extSignal.aborted) {
+      const ab = new Error("spec_aborted");
+      ab.isSpecAbort = true;
+      throw ab;
+    }
+    const isThinkingModel = model.includes("4-hydrogen") || model.includes("3.8");
+    const genCfg = isThinkingModel
       ? { maxOutputTokens: 1024, thinkingConfig: { thinkingLevel: "low" } }
       : { temperature: 0.1, maxOutputTokens: 240 };
 
@@ -15866,7 +16056,17 @@ Quy tắc:
 
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    let timedOut = false;
+    const onExtAbort = () => {
+      try { ctrl.abort(); } catch {}
+    };
+    if (extSignal) {
+      extSignal.addEventListener("abort", onExtAbort, { once: true });
+    }
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try { ctrl.abort(); } catch {}
+    }, timeoutMs);
     const t0 = Date.now();
     let latestUsageMeta = null;
 
@@ -15879,6 +16079,7 @@ Quy tắc:
       });
       if (!res.ok) {
         recordModelResult(model, false, Date.now() - t0, `HTTP ${res.status}`);
+        markLiveTranslateModelCooldown(model);
         throw new Error(`HTTP ${res.status}`);
       }
 
@@ -15900,6 +16101,7 @@ Quy tắc:
         });
         const clean = acc.trim();
         if (!clean) throw new Error("empty_sse");
+        clearLiveTranslateModelCooldown(model);
         recordModelResult(model, true, Date.now() - t0);
         trackGeminiUsageCost(model, latestUsageMeta);
         if (onPartial) onPartial(clean);
@@ -15937,7 +16139,7 @@ Quy tắc:
               }
             }
             const now = Date.now();
-            if (added && onPartial && acc.trim() && (now - lastEmitAt >= 90)) {
+            if (added && onPartial && acc.trim() && (now - lastEmitAt >= 80)) {
               lastEmitAt = now;
               onPartial(acc.trim());
             }
@@ -15961,20 +16163,32 @@ Quy tắc:
 
       const finalOut = acc.trim();
       if (!finalOut) throw new Error("empty_sse");
+      clearLiveTranslateModelCooldown(model);
       recordModelResult(model, true, Date.now() - t0);
       trackGeminiUsageCost(model, latestUsageMeta);
       return finalOut;
     } catch (err) {
+      if (extSignal && extSignal.aborted) {
+        const ab = new Error("spec_aborted");
+        ab.isSpecAbort = true;
+        throw ab;
+      }
       if (!(err && String(err.message || "").startsWith("HTTP "))) {
-        recordModelResult(model, false, Date.now() - t0, err && err.name === "AbortError" ? "timeout" : "sse_err");
+        recordModelResult(model, false, Date.now() - t0, timedOut ? "timeout" : "sse_err");
+        markLiveTranslateModelCooldown(model);
       }
       throw err;
     } finally {
       clearTimeout(timer);
+      if (extSignal) {
+        try { extSignal.removeEventListener("abort", onExtAbort); } catch {}
+      }
     }
   }
 
-  async function translateLiveTextWithContext(recognizedText, msgLang, liveCtxText, onPartial = null) {
+  async function translateLiveTextWithContext(recognizedText, msgLang, liveCtxText, onPartial = null, opts = {}) {
+    const extSignal = opts.signal || null;
+    const isSpeculative = Boolean(opts.isSpeculative);
     const sourceLang = msgLang === "ko" ? "한국어" : "베트남어";
     const targetLang = msgLang === "ko" ? "베트남어" : "한국어";
     const slCode = msgLang === "ko" ? "ko" : "vi";
@@ -15997,38 +16211,41 @@ ${recognizedText}`;
       if (cleaned) onPartial(cleaned);
     };
 
-    try {
-      const out = await streamGeminiLiveTranslation(
-        LIVE_TRANSLATE_PRIMARY_MODEL,
-        systemInstruction,
-        userPrompt,
-        emitCleanPartial,
-        5500
-      );
-      if (out) {
-        return sanitizeTranslatedText(out, recognizedText, tlCode);
+    const sseCandidates = [
+      { model: LIVE_TRANSLATE_PRIMARY_MODEL, timeoutMs: 2800 },
+      { model: LIVE_TRANSLATE_FALLBACK_MODEL, timeoutMs: 3000 }
+    ];
+    for (let i = 0; i < sseCandidates.length; i++) {
+      const c = sseCandidates[i];
+      if (extSignal && extSignal.aborted) return "";
+      if (isLiveTranslateModelInCooldown(c.model)) continue;
+      try {
+        const out = await streamGeminiLiveTranslation(
+          c.model,
+          systemInstruction,
+          userPrompt,
+          emitCleanPartial,
+          c.timeoutMs,
+          extSignal
+        );
+        if (out) {
+          return sanitizeTranslatedText(out, recognizedText, tlCode);
+        }
+      } catch (err) {
+        if (err && err.isSpecAbort) return "";
       }
-    } catch {}
+    }
 
-    try {
-      const out = await streamGeminiLiveTranslation(
-        MODEL_35_LITE,
-        systemInstruction,
-        userPrompt,
-        emitCleanPartial,
-        4500
-      );
-      if (out) {
-        return sanitizeTranslatedText(out, recognizedText, tlCode);
-      }
-    } catch {}
+    if (isSpeculative || (extSignal && extSignal.aborted)) {
+      return "";
+    }
 
     try {
       const data = await callGeminiWithFallback({
         system_instruction: { parts: [{ text: systemInstruction }] },
         contents: [{ role: "user", parts: [{ text: userPrompt }] }],
         generationConfig: { temperature: 0.1, maxOutputTokens: 240 }
-      }, { baseTimeoutMs: 4500, fallbackTimeoutMs: 6000 });
+      }, { baseTimeoutMs: 3500, fallbackTimeoutMs: 4500 });
       const parts = data.candidates?.[0]?.content?.parts || [];
       for (const p of parts) {
         if (p.thought) continue;
@@ -16039,7 +16256,7 @@ ${recognizedText}`;
     } catch {}
 
     try {
-      const groqOut = await translateWithGroq(systemInstruction, userPrompt, 4500);
+      const groqOut = await translateWithGroq(systemInstruction, userPrompt, 3500);
       if (groqOut) {
         return sanitizeTranslatedText(groqOut, recognizedText, tlCode);
       }
@@ -16054,6 +16271,14 @@ ${recognizedText}`;
 
     const myUtterId = utterId || `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     let sentDraftToPartner = Boolean(meta.sentDraft);
+    const handedSpecJob = meta.specJob || null;
+
+    const abortHandedSpec = () => {
+      if (handedSpecJob && !handedSpecJob.done && handedSpecJob.ctrl) {
+        handedSpecJob.onAttachPartial = null;
+        try { handedSpecJob.ctrl.abort(); } catch {}
+      }
+    };
 
     liveInFlightCount++;
     refreshLiveCallBoxState();
@@ -16080,6 +16305,7 @@ ${recognizedText}`;
       }
 
       if (!orig) {
+        abortHandedSpec();
         const groqRes = await transcribeWithGroq(audioBlob, cleanMime, slCode, {
           strictNoSpeech: true,
           prompt: buildGlossaryWhisperHint(slCode)
@@ -16096,31 +16322,67 @@ ${recognizedText}`;
 
       if (orig) {
         if (isYoutubeHallucinationText(orig)) {
+          abortHandedSpec();
           if (sentDraftToPartner) broadcastLiveSubtitleCancel(myUtterId);
           return;
         }
-        // 직전 확정 문장과 4.5초 이내 완전 동일하면 중복 표시 차단
         const dedupKey = normalizeLiveDedupKey(orig);
         if (dedupKey && dedupKey === liveLastCommittedOrig && (Date.now() - liveLastCommittedAt) < 4500) {
+          abortHandedSpec();
           if (sentDraftToPartner) broadcastLiveSubtitleCancel(myUtterId);
           return;
         }
         liveLastCommittedOrig = dedupKey;
         liveLastCommittedAt = Date.now();
 
-        showMyLiveDraft(orig, "");
-        sentDraftToPartner = true;
-        broadcastLiveSubtitleDraft(myUtterId, orig);
+        const specMatches = Boolean(
+          handedSpecJob &&
+          handedSpecJob.utterId === myUtterId &&
+          handedSpecJob.key === dedupKey &&
+          !handedSpecJob.ctrl.signal.aborted
+        );
 
-        trans = await translateLiveTextWithContext(orig, myRole, liveCtxText, (partialTrans) => {
-          if (callState !== "active" && callState !== "test") return;
-          showMyLiveDraft(orig, partialTrans);
-          broadcastLiveSubtitleStream(myUtterId, orig, partialTrans);
-        });
+        if (specMatches && handedSpecJob.done && handedSpecJob.finalText) {
+          trans = handedSpecJob.finalText;
+        } else {
+          if (specMatches && !handedSpecJob.done) {
+            if (handedSpecJob.partial) {
+              showMyLiveDraft(orig, handedSpecJob.partial);
+              sentDraftToPartner = true;
+              broadcastLiveSubtitleStream(myUtterId, orig, handedSpecJob.partial);
+            } else {
+              showMyLiveDraft(orig, "");
+              sentDraftToPartner = true;
+              broadcastLiveSubtitleDraft(myUtterId, orig);
+            }
+            handedSpecJob.onAttachPartial = (partialTrans) => {
+              if (callState !== "active" && callState !== "test") return;
+              showMyLiveDraft(orig, partialTrans);
+              broadcastLiveSubtitleStream(myUtterId, orig, partialTrans);
+            };
+            trans = await handedSpecJob.promise;
+            handedSpecJob.onAttachPartial = null;
+          } else {
+            abortHandedSpec();
+          }
+
+          if (!trans) {
+            showMyLiveDraft(orig, "");
+            sentDraftToPartner = true;
+            broadcastLiveSubtitleDraft(myUtterId, orig);
+
+            trans = await translateLiveTextWithContext(orig, myRole, liveCtxText, (partialTrans) => {
+              if (callState !== "active" && callState !== "test") return;
+              showMyLiveDraft(orig, partialTrans);
+              broadcastLiveSubtitleStream(myUtterId, orig, partialTrans);
+            });
+          }
+        }
       }
 
       const hasStrongSpeech = (Number(meta.peakRms || 0) >= 0.020) || (Number(meta.voicedMs || 0) >= 380);
       if (!orig && (!groqOk || hasStrongSpeech)) {
+        abortHandedSpec();
         geminiDirectAttempted = true;
         try {
           const base64Audio = await blobToBase64(audioBlob);
@@ -16168,6 +16430,7 @@ ${getHonorificRule(myRole)}
       }
 
       if (!orig) {
+        abortHandedSpec();
         if (sentDraftToPartner) broadcastLiveSubtitleCancel(myUtterId);
         if (!groqOk && !meta.wsActive && (!geminiDirectAttempted || !geminiDirectOk)) {
           showLiveNetSlowNotice();
@@ -16196,6 +16459,7 @@ ${getHonorificRule(myRole)}
         });
       }
     } catch {
+      abortHandedSpec();
       if (sentDraftToPartner) broadcastLiveSubtitleCancel(myUtterId);
       showLiveNetSlowNotice();
     } finally {
