@@ -2965,7 +2965,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v187</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v188</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -3137,7 +3137,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 187;
+  const APP_VERSION = 188;
   const VIDEO_PRELOAD_MAX_BYTES = 80 * 1024 * 1024;
   const VIDEO_IDB_CACHE_MAX_BYTES = 150 * 1024 * 1024;
   const VIDEO_DL_STALL_TIMEOUT_MS = 30000;
@@ -4370,7 +4370,9 @@
   let videoQueuePaused = false;
   const activeVideoAbortCtrls = new Set();
   const activeVideoXhrs = new Set();
-  let estimatedUploadBps = 1.8 * 1024 * 1024; // 실측 업로드 속도(bytes/sec) 추적
+  const videoBlobBufferMap = new WeakMap();
+  let estimatedUploadBps = 500 * 1024; // 실측 전 내부 타임아웃용 보수적 기본값
+  let hasMeasuredUploadBps = false; // 실제 조각 완료 또는 실측 progress 수신 전에는 가짜 속도/ETA 미표시
   let videoUploadAbortReason = "";
   let videoUploadJobStartAt = 0;
   let videoUploadJobBaseBytes = 0;
@@ -4683,17 +4685,58 @@
     return text.videoUploadEtaMinSec.replace("{m}", String(m)).replace("{s}", String(s));
   }
 
+  function getVideoQueueRecordSize(rec) {
+    if (!rec) return 0;
+    if (Number(rec.byteSize) > 0) return Number(rec.byteSize);
+    if (rec.buffer && Number(rec.buffer.byteLength) > 0) return Number(rec.buffer.byteLength);
+    if (rec.blob && Number(rec.blob.size) > 0) return Number(rec.blob.size);
+    return 0;
+  }
+
+  function materializeVideoQueueBlob(rec) {
+    if (!rec) return null;
+    const cleanMime = String(rec.mime || (rec.blob && rec.blob.type) || "video/mp4").split(";")[0].trim() || "video/mp4";
+    if (rec.buffer && Number(rec.buffer.byteLength) > 0) {
+      const rawBuf = (rec.buffer instanceof ArrayBuffer)
+        ? rec.buffer
+        : (rec.buffer.buffer ? rec.buffer.buffer.slice(rec.buffer.byteOffset || 0, (rec.buffer.byteOffset || 0) + rec.buffer.byteLength) : null);
+      if (rawBuf && rawBuf.byteLength > 0) {
+        const b = new Blob([rawBuf], { type: cleanMime });
+        videoBlobBufferMap.set(b, rawBuf);
+        return b;
+      }
+    }
+    if (rec.blob && Number(rec.blob.size) > 0) {
+      return rec.blob;
+    }
+    return null;
+  }
+
+  async function verifyVideoBlobReadable(blob) {
+    if (!blob || Number(blob.size || 0) <= 0) return false;
+    const cached = videoBlobBufferMap.get(blob);
+    if (cached && cached.byteLength > 0) return true;
+    try {
+      const probe = await blob.slice(0, Math.min(64, blob.size)).arrayBuffer();
+      return Boolean(probe && probe.byteLength > 0);
+    } catch {
+      return false;
+    }
+  }
+
   function getActiveUploadBps(sentBytes) {
-    const baseBps = Math.max(150000, Number(estimatedUploadBps || 1800000));
     const sessionSent = Math.max(0, Number(sentBytes || 0) - Number(videoUploadJobBaseBytes || 0));
     if (videoUploadJobStartAt > 0 && sessionSent >= 256 * 1024) {
       const elapsedSec = Math.max(0.5, (Date.now() - videoUploadJobStartAt) / 1000);
       const liveBps = sessionSent / elapsedSec;
-      if (isFinite(liveBps) && liveBps > 30000) {
-        return Math.max(100000, Math.min(25 * 1024 * 1024, baseBps * 0.35 + liveBps * 0.65));
+      if (isFinite(liveBps) && liveBps > 20000) {
+        if (hasMeasuredUploadBps && estimatedUploadBps > 20000) {
+          return Math.max(30000, Math.min(25 * 1024 * 1024, estimatedUploadBps * 0.35 + liveBps * 0.65));
+        }
+        return Math.max(30000, Math.min(25 * 1024 * 1024, liveBps));
       }
     }
-    return baseBps;
+    return hasMeasuredUploadBps ? Math.max(30000, Number(estimatedUploadBps || 0)) : 0;
   }
 
   function computeUploadedBytesFromParts(totalSize, uploadedParts, partSize = R2_PART_SIZE) {
@@ -4717,18 +4760,20 @@
     if (!job) return null;
     const st = videoJobStatusMap[job.ts] || {};
     if (st.state === "paused" || st.state === "failed") return null;
-    const totalBytes = Math.max(1, Number(st.totalBytes || (job.blob ? job.blob.size : 0) || 0));
+    const totalBytes = Math.max(1, Number(st.totalBytes || getVideoQueueRecordSize(job) || 0));
     const sentBytes = Math.min(totalBytes, Math.max(0, Number(st.sentBytes || 0)));
-    const pct = Math.max(1, Math.min(99, Math.round(Number(st.progress || (sentBytes / totalBytes) * 100) || 1)));
+    const rawPct = st.progress !== undefined ? Number(st.progress) : ((sentBytes / totalBytes) * 100);
+    const pct = Math.max(0, Math.min(99, Math.round(isFinite(rawPct) ? rawPct : 0)));
     let queuedRemainBytes = 0;
     for (let i = 1; i < pendingVideoQueue.length; i++) {
       const q = pendingVideoQueue[i];
-      if (q && q.blob && q.blob.size > 0) queuedRemainBytes += q.blob.size;
+      const qSz = getVideoQueueRecordSize(q);
+      if (qSz > 0) queuedRemainBytes += qSz;
     }
     const bps = getActiveUploadBps(sentBytes);
     const curRemainBytes = Math.max(0, totalBytes - sentBytes);
-    const jobRemainSec = Math.ceil(curRemainBytes / bps);
-    const allRemainSec = Math.ceil((curRemainBytes + queuedRemainBytes) / bps);
+    const jobRemainSec = bps > 0 ? Math.ceil(curRemainBytes / bps) : -1;
+    const allRemainSec = bps > 0 ? Math.ceil((curRemainBytes + queuedRemainBytes) / bps) : -1;
     const totalParts = Number(st.totalParts || (totalBytes > R2_MULTIPART_THRESHOLD ? Math.ceil(totalBytes / R2_PART_SIZE) : 1));
     const doneParts = Math.min(totalParts, Math.max(0, Number(st.doneParts || (Array.isArray(job.uploadedParts) ? job.uploadedParts.length : 0))));
     const mode = st.mode || (totalParts > 1 ? "x1" : "single");
@@ -4759,7 +4804,7 @@
       ? `${Math.round(sentB / (1024 * 1024))}/${Math.max(1, Math.round(totalB / (1024 * 1024)))}MB`
       : formatBytesHuman(totalB);
     const chunkPart = totalP > 1 ? ` · ${doneP}/${totalP}조각` : "";
-    const spd = formatUploadSpeedText((snap && snap.bps) || estimatedUploadBps);
+    const spd = formatUploadSpeedText((snap && snap.bps) || (hasMeasuredUploadBps ? estimatedUploadBps : 0));
     const net = getCompactNetInfo();
     const dev = getCompactClientInfo().dev;
     const mime = (job && job.mime) || "?";
@@ -4796,7 +4841,7 @@
           doneParts: Math.max(0, Number(info.doneParts || 0)),
           totalParts: Math.max(1, Number(info.totalParts || 1)),
           bps: Math.max(0, Math.round(Number(info.bps || 0))),
-          etaSec: Math.max(0, Math.round(Number(info.etaSec || 0))),
+          etaSec: (info.etaSec !== undefined && info.etaSec !== null && Number(info.etaSec) >= 0) ? Math.round(Number(info.etaSec)) : -1,
           mode: String(info.mode || ""),
           reason: String(info.reason || "").slice(0, 80),
           stage: String(info.stage || "").slice(0, 40),
@@ -4827,14 +4872,14 @@
       totalBytes: job.blob ? job.blob.size : 0,
       doneParts: Array.isArray(job.uploadedParts) ? job.uploadedParts.length : 0,
       totalParts: (job.blob && job.blob.size > R2_MULTIPART_THRESHOLD) ? Math.ceil(job.blob.size / R2_PART_SIZE) : 1,
-      bps: estimatedUploadBps,
-      allRemainSec: 0,
+      bps: hasMeasuredUploadBps ? estimatedUploadBps : 0,
+      allRemainSec: -1,
       stage: ""
     };
     const nextState = (reason === "offline") ? "failed" : "bg_hidden";
     reportVideoUploadStatus(nextState, {
       ...snap,
-      etaSec: snap.allRemainSec || 0,
+      etaSec: snap.allRemainSec !== undefined ? snap.allRemainSec : -1,
       reason
     }, { force: true, keepalive: useKeepalive });
     logAppError(
@@ -4850,6 +4895,7 @@
     if (/bg_hidden|bg_interrupted/.test(r)) return "상대방이 업로드 중 다른 앱 전환 또는 화면 꺼짐";
     if (/stall_timeout/.test(r)) return "40초 이상 전송 응답 없음 (인터넷 매우 느림 또는 끊김)";
     if (/offline/.test(r)) return "상대방 휴대폰 인터넷 연결 끊김 (오프라인)";
+    if (/object can not be found|notfounderror|idb_blob_lost/.test(r)) return "iOS 로컬 임시 파일 만료 (영상을 다시 선택해 전송 필요)";
     if (/empty_video|empty_local|empty_payload|r2_verify_0b|read_fail/.test(r)) return "동영상 파일이 비어 있거나 iCloud 다운로드 미완료";
     if (/r2_verify_short|r2_verify_404/.test(r)) return "서버 저장 검증 실패 (전송 중 파일 누락)";
     if (/http_5\d\d|mp_start_5|mp_complete_5/.test(r)) return "서버 일시 오류 (" + reason + ")";
@@ -4936,18 +4982,26 @@
           ? `${t().partnerVideoUploading} ${pct}% (${mbTxt}${chunkTxt})`
           : `${t().partnerVideoUploading} ${pct}% (${mbTxt})`;
       }
-      if (etaEl && p.etaSec >= 0) {
-        etaEl.textContent = isRetryStage && isKo
-          ? `재시도 (${p.stage.replace("retry ", "")})`
-          : formatVideoUploadEta(p.etaSec, false);
-        etaEl.classList.remove("hidden");
+      if (etaEl) {
+        if (isRetryStage && isKo) {
+          etaEl.textContent = `재시도 (${p.stage.replace("retry ", "")})`;
+          etaEl.classList.remove("hidden");
+        } else if (typeof p.etaSec === "number" && p.etaSec >= 0) {
+          etaEl.textContent = formatVideoUploadEta(p.etaSec, false);
+          etaEl.classList.remove("hidden");
+        } else if (progressAgeMs >= 3000) {
+          const elSec = Math.round(progressAgeMs / 1000);
+          etaEl.textContent = isKo ? `${elSec}초 전송 중` : `${elSec}s`;
+          etaEl.classList.remove("hidden");
+        }
       }
-      if (isKo && detailEl && (spdTxt || devNetTxt || progressAgeMs >= 20000 || isRetryStage)) {
+      if (isKo && detailEl && (spdTxt || devNetTxt || progressAgeMs >= 20000 || isRetryStage || (p.stage && p.stage.includes("fetch")))) {
         const modeTag = (p.mode && p.mode.startsWith("x") && p.mode !== "x1") ? ` · 병렬${p.mode}` : "";
+        const stageTag = (p.stage && !isRetryStage && p.stage.includes("fetch")) ? "🔄 대체 전송(fetch)" : "";
         const waitTag = isRetryStage
           ? `🔄 네트워크 재연결 중 (${p.stage.replace("retry ", "")})`
           : (progressAgeMs >= 20000 ? `⏳ ${Math.round(progressAgeMs / 1000)}초간 조각 응답 대기` : "");
-        detailEl.textContent = [waitTag, spdTxt ? `⚡ ${spdTxt}${modeTag}` : "", devNetTxt].filter(Boolean).join(" · ");
+        detailEl.textContent = [waitTag, stageTag, spdTxt ? `⚡ ${spdTxt}${modeTag}` : "", devNetTxt].filter(Boolean).join(" · ");
         detailEl.classList.remove("hidden");
       }
       if (progWrap && progFill) {
@@ -5067,7 +5121,14 @@
       : "";
     const queuePart = snap.queueCount > 1 ? ` [1/${snap.queueCount}]` : "";
     if (txtEl) txtEl.textContent = `${text.videoUploadBannerTitle} ${snap.pct}%${mbPart}${queuePart}`;
-    if (etaEl) etaEl.textContent = formatVideoUploadEta(snap.allRemainSec, false);
+    if (etaEl) {
+      if (snap.allRemainSec >= 0) {
+        etaEl.textContent = formatVideoUploadEta(snap.allRemainSec, false);
+      } else {
+        const elSec = videoUploadJobStartAt > 0 ? Math.max(1, Math.round((Date.now() - videoUploadJobStartAt) / 1000)) : 0;
+        etaEl.textContent = elSec >= 2 ? (myRole === "ko" ? `${elSec}초 전송 중` : `${elSec}s`) : (myRole === "ko" ? "전송 중..." : "Đang gửi...");
+      }
+    }
 
     const spdTxt = formatUploadSpeedText(snap.bps);
     const chunkMeta = snap.totalParts > 1
@@ -5141,7 +5202,7 @@
     const curTotalParts = videoJobStatusMap[ts].totalParts || 1;
     let remainSec = -1;
     const bps = getActiveUploadBps(curSent);
-    if (curTotal > 0) {
+    if (curTotal > 0 && bps > 0) {
       remainSec = Math.ceil(Math.max(0, curTotal - curSent) / bps);
     }
     videoJobStatusMap[ts].bps = bps;
@@ -5154,7 +5215,7 @@
       doneParts: curDoneParts,
       totalParts: curTotalParts,
       bps,
-      etaSec: Math.max(0, remainSec),
+      etaSec: remainSec,
       mode: videoJobStatusMap[ts].mode || "",
       stage: videoJobStatusMap[ts].stage || ""
     }, { force: Boolean(meta && meta.forceReport) });
@@ -5182,7 +5243,7 @@
       videoThumb: item.thumbDataUrl || "",
       videoStorage: "r2",
       videoMime: item.mime || "video/mp4",
-      videoSize: item.blob ? (item.blob.size || 0) : 0,
+      videoSize: getVideoQueueRecordSize(item),
       liked: false,
       replyTo: item.replyTo || null,
       ts: item.ts
@@ -5276,7 +5337,7 @@
 
   async function isSameVideoCandidate(existingRec, candInfo) {
     if (!existingRec || !candInfo) return false;
-    const existSize = existingRec.blob ? Number(existingRec.blob.size || 0) : 0;
+    const existSize = getVideoQueueRecordSize(existingRec);
     const candSize = Number(candInfo.size || 0);
     if (existSize <= 0 || candSize <= 0) return false;
 
@@ -5445,10 +5506,11 @@
     }
 
     const savedParts = Array.isArray(savedItem.uploadedParts) ? savedItem.uploadedParts.slice() : [];
-    const hasSavedBlob = Boolean(savedItem.blob && Number(savedItem.blob.size || 0) > 0);
+    const savedMatBlob = materializeVideoQueueBlob(savedItem);
+    const hasSavedBlob = Boolean(savedMatBlob && await verifyVideoBlobReadable(savedMatBlob));
     const hasFallbackBlob = Boolean(opts.fallbackBlob && Number(opts.fallbackBlob.size || 0) > 0);
 
-    // 이미 올라간 5MB 조각이 있으면 반드시 동일한 바이트(savedItem.blob)로 이어올려야 MP4 파일 손상이 없음
+    // 이미 올라간 5MB 조각이 있으면 반드시 동일한 바이트(savedMatBlob)로 이어올려야 MP4 파일 손상이 없음
     let useBlob = null;
     let useUploadId = "";
     let useVideoKey = "";
@@ -5456,7 +5518,7 @@
     let usePartSize = savedItem.partSize || R2_PART_SIZE;
 
     if (savedParts.length > 0 && hasSavedBlob && savedItem.uploadId && savedItem.videoKey) {
-      useBlob = savedItem.blob;
+      useBlob = savedMatBlob;
       useUploadId = savedItem.uploadId;
       useVideoKey = savedItem.videoKey;
       useParts = savedParts;
@@ -5467,12 +5529,36 @@
       useBlob = opts.fallbackBlob;
       usePartSize = R2_PART_SIZE;
     } else if (hasSavedBlob) {
-      useBlob = savedItem.blob;
+      useBlob = savedMatBlob;
       useUploadId = savedItem.uploadId || "";
       useVideoKey = savedItem.videoKey || "";
       useParts = savedParts;
     } else {
+      // iOS WebKit에서 이전 Blob 링크가 만료된 경우 무한 오류 방지를 위해 안전하게 정리
+      await discardPendingVideoRecord(oldTs, { abortReason: "deleted" });
       return false;
+    }
+
+    // 50MB 이하 파일은 IndexedDB 이동/삭제 전에 메모리 ArrayBuffer로 확정해 iOS Blob 유실 원천 차단
+    if (!videoBlobBufferMap.get(useBlob) && useBlob.size <= VIDEO_MEMORY_STABILIZE_MAX) {
+      try {
+        const safeBuf = await useBlob.arrayBuffer();
+        if (!safeBuf || safeBuf.byteLength <= 0) throw new Error("empty_resume_buf");
+        const safeMime = String(savedItem.mime || opts.fallbackMime || useBlob.type || "video/mp4").split(";")[0].trim() || "video/mp4";
+        useBlob = new Blob([safeBuf], { type: safeMime });
+        videoBlobBufferMap.set(useBlob, safeBuf);
+      } catch {
+        if (hasFallbackBlob && useBlob !== opts.fallbackBlob) {
+          useBlob = opts.fallbackBlob;
+          useUploadId = "";
+          useVideoKey = "";
+          useParts = [];
+          usePartSize = R2_PART_SIZE;
+        } else {
+          await discardPendingVideoRecord(oldTs, { abortReason: "deleted" });
+          return false;
+        }
+      }
     }
 
     const shouldRefreshTs = Boolean(opts.refreshTs || (Date.now() - oldTs > VIDEO_RESUME_REFRESH_TS_MS));
@@ -5488,18 +5574,13 @@
       ? savedItem.thumbSig
       : (Array.isArray(opts.fallbackThumbSig) ? opts.fallbackThumbSig : await computeThumbVisualSig(thumbDataUrl));
 
-    if (targetTs !== oldTs) {
-      await idbDelete("video_queue", oldTs);
-      delete videoJobStatusMap[oldTs];
-      roomState.messages = (roomState.messages || []).filter(m => !(m && m.ts === oldTs && m.hasVideo && m.localOnly && !m.videoReady));
-    }
-
     const totalB = useBlob.size || 0;
     const doneB = computeUploadedBytesFromParts(totalB, useParts, usePartSize);
     const totalP = totalB > R2_MULTIPART_THRESHOLD ? Math.ceil(totalB / usePartSize) : 1;
     const jobObj = {
       ts: targetTs,
       blob: useBlob,
+      byteSize: totalB,
       mime: cleanMime,
       fileName: savedItem.fileName || opts.fallbackFileName || "",
       durationSec,
@@ -5517,12 +5598,19 @@
       lastActivityAt: Date.now()
     };
 
+    // 중요: 새 키(targetTs)를 먼저 저장한 뒤에 이전 키(oldTs)를 삭제해야 iOS WebKit 파일 링크가 끊기지 않음
     await persistVideoQueueCheckpoint(jobObj, {
       failed: false,
       autoResumeOnVisible: false,
       failReason: "",
       failedAt: 0
     });
+
+    if (targetTs !== oldTs) {
+      await idbDelete("video_queue", oldTs);
+      delete videoJobStatusMap[oldTs];
+      roomState.messages = (roomState.messages || []).filter(m => !(m && m.ts === oldTs && m.hasVideo && m.localOnly && !m.videoReady));
+    }
 
     ensureLocalPendingVideoBubble(jobObj);
     pendingVideoQueue.push(jobObj);
@@ -5560,9 +5648,8 @@
         if (pendingVideoQueue.some(q => q.ts === targetTs)) continue;
 
         const saved = await idbGet("video_queue", targetTs);
-        if (!saved || !saved.blob) continue;
-
-        const totalB = saved.blob.size || 0;
+        const totalB = getVideoQueueRecordSize(saved);
+        if (!saved || totalB <= 0) continue;
         const partSz = saved.partSize || R2_PART_SIZE;
         const upParts = Array.isArray(saved.uploadedParts) ? saved.uploadedParts : [];
         const totalP = totalB > R2_MULTIPART_THRESHOLD ? Math.ceil(totalB / partSz) : 1;
@@ -5666,9 +5753,31 @@
   async function persistVideoQueueCheckpoint(job, extraFields = {}) {
     if (!job || !job.ts || !job.blob) return;
     const now = Date.now();
+    const byteSize = Number(job.byteSize || (job.blob ? job.blob.size : 0) || 0);
+    let storedBuffer = null;
+    let storedBlob = null;
+
+    // 50MB 이하 동영상은 iOS WebKit의 IndexedDB Blob 파일 링크 유실(NotFoundError)을 막기 위해 순수 ArrayBuffer로 저장
+    if (byteSize > 0 && byteSize <= VIDEO_MEMORY_STABILIZE_MAX) {
+      storedBuffer = videoBlobBufferMap.get(job.blob) || null;
+      if (!storedBuffer) {
+        try {
+          const buf = await job.blob.arrayBuffer();
+          if (buf && buf.byteLength > 0) {
+            storedBuffer = buf;
+            videoBlobBufferMap.set(job.blob, buf);
+          }
+        } catch {}
+      }
+    }
+    if (!storedBuffer) {
+      storedBlob = job.blob;
+    }
+
     await idbPut("video_queue", {
       ts: job.ts,
-      blob: job.blob,
+      ...(storedBuffer ? { buffer: storedBuffer } : { blob: storedBlob }),
+      byteSize,
       mime: job.mime || "video/mp4",
       fileName: job.fileName || "",
       durationSec: job.durationSec || 1,
@@ -5732,7 +5841,8 @@
       if (Array.isArray(items) && items.length > 0) {
         items.sort((a, b) => (a.ts || 0) - (b.ts || 0));
         for (const item of items) {
-          if (!item || !item.ts || !item.blob) continue;
+          const totalB = getVideoQueueRecordSize(item);
+          if (!item || !item.ts || totalB <= 0) continue;
 
           const lastTouchAt = Math.max(Number(item.failedAt || 0), Number(item.lastActivityAt || 0), Number(item.ts || 0));
           const idleAgeMs = Math.max(0, now - lastTouchAt);
@@ -5746,8 +5856,6 @@
           if (pendingVideoQueue.some(q => q.ts === item.ts)) {
             continue;
           }
-
-          const totalB = item.blob.size || 0;
           const partSz = item.partSize || R2_PART_SIZE;
           const upParts = Array.isArray(item.uploadedParts) ? item.uploadedParts.slice() : [];
           const doneB = computeUploadedBytesFromParts(totalB, upParts, partSz);
@@ -5837,16 +5945,19 @@
       }
     }
 
-    // 8초 이상 백그라운드에 다녀온 뒤에만 좀비 소켓 워치독 가동
+    // 백그라운드 복귀 후 좀비 소켓 워치독 (iOS는 6초 이상 이탈 시 OS가 소켓을 끊으므로 6초만 확인 후 즉시 새 연결로 재개)
     if (isProcessingVideoQueue && pendingVideoQueue.length > 0 && videoUploadWasHiddenDuringJob) {
       const hiddenMs = lastHiddenDurationMs;
       videoUploadWasHiddenDuringJob = false;
-      if (hiddenMs >= 8000) {
+      const minHiddenTriggerMs = isIOSDevice() ? 6000 : 8000;
+      if (hiddenMs >= minHiddenTriggerMs) {
         const watchJobTs = pendingVideoQueue[0].ts;
         const watchEventAt = lastRealVideoUploadEventAt;
-        const waitMs = lastVideoChunkHasMidProgress
-          ? 15000
-          : Math.max(25000, Math.min(60000, Math.ceil((R2_PART_SIZE / Math.max(150000, estimatedUploadBps)) * 2.2) * 1000));
+        const waitMs = isIOSDevice()
+          ? 6000
+          : (lastVideoChunkHasMidProgress
+              ? 15000
+              : Math.max(25000, Math.min(60000, Math.ceil((R2_PART_SIZE / Math.max(150000, estimatedUploadBps)) * 2.2) * 1000)));
         if (videoReturnWatchdogTimer) clearTimeout(videoReturnWatchdogTimer);
         videoReturnWatchdogTimer = setTimeout(() => {
           videoReturnWatchdogTimer = null;
@@ -5971,6 +6082,20 @@
     return "";
   }
 
+  function recordMeasuredUploadSpeed(chunkBytes, elapsedSec) {
+    if (!isFinite(chunkBytes) || chunkBytes <= 0 || !isFinite(elapsedSec) || elapsedSec <= 0) return 0;
+    const measuredBps = chunkBytes / Math.max(0.25, elapsedSec);
+    if (isFinite(measuredBps) && measuredBps > 15000) {
+      if (hasMeasuredUploadBps) {
+        estimatedUploadBps = Math.max(30000, Math.min(20 * 1024 * 1024, estimatedUploadBps * 0.4 + measuredBps * 0.6));
+      } else {
+        estimatedUploadBps = Math.max(30000, Math.min(20 * 1024 * 1024, measuredBps));
+        hasMeasuredUploadBps = true;
+      }
+    }
+    return measuredBps;
+  }
+
   function xhrPutBinary(url, bodyBlob, headersMap, onProgress) {
     return new Promise((resolve, reject) => {
       if (videoQueuePaused || callState !== "idle") {
@@ -5984,6 +6109,9 @@
         reject(new Error("empty_payload_0b"));
         return;
       }
+      const sendPayload = (bodyBlob instanceof Blob)
+        ? bodyBlob
+        : new Blob([bodyBlob], { type: (headersMap && headersMap["Content-Type"]) || "application/octet-stream" });
       const chunkTotal = rawByteLen;
       const startedAt = Date.now();
       let lastActivityAt = startedAt;
@@ -6002,23 +6130,13 @@
         xhr.setRequestHeader(k, headersMap[k]);
       });
 
-      // 모바일 브라우저가 IPC 버퍼링 후 onprogress를 생략하거나 100%로 점프해도 실측 속도 기반으로 부드럽게 진행률 보간
-      const estTimer = setInterval(() => {
-        if (finished || hasReliableMidProgress || !onProgress) return;
-        const elapsedSec = Math.max(0.1, (Date.now() - startedAt) / 1000);
-        const estBytes = Math.min(Math.round(chunkTotal * 0.90), Math.round(elapsedSec * estimatedUploadBps));
-        if (estBytes > reportedBytes) {
-          reportedBytes = estBytes;
-          onProgress(reportedBytes, chunkTotal);
-        }
-      }, 280);
-
-      // 무응답 감지 타임아웃: 실제 바이트 전송이 멈춘 상태가 지속될 때만 중단
+      // 가짜 진행률 보간 타이머 제거: 실제 브라우저 onprogress 또는 조각 완료 응답만 정직하게 반영
+      // 무응답 감지 타임아웃: 실측 progress가 멈추면 35초, progress 미보고(iOS) 시 느린 저녁 망(50KB/s)을 고려해 95~180초 대기
       const stallTimer = setInterval(() => {
         if (finished) return;
         const limitMs = hasReliableMidProgress
-          ? VIDEO_STALL_TIMEOUT_MS
-          : Math.max(75000, Math.min(180000, Math.ceil((chunkTotal / Math.max(100000, estimatedUploadBps)) * 3.5) * 1000));
+          ? 35000
+          : Math.max(95000, Math.min(180000, Math.ceil((chunkTotal / Math.max(55000, estimatedUploadBps)) * 2.8) * 1000));
         if ((Date.now() - lastActivityAt) >= limitMs) {
           stalledBySelf = true;
           try { xhr.abort(); } catch {}
@@ -6027,7 +6145,6 @@
 
       const cleanup = () => {
         finished = true;
-        clearInterval(estTimer);
         clearInterval(stallTimer);
         activeVideoXhrs.delete(xhr);
       };
@@ -6036,7 +6153,7 @@
         if (finished) return;
         const total = (e.lengthComputable && e.total > 0) ? e.total : chunkTotal;
         const loaded = Math.max(0, Number(e.loaded || 0));
-        // 0 < loaded < total 인 실제 중간 진행률이 들어오면 브라우저 보고값을 우선 사용
+        // 0 < loaded < total 인 실제 중간 진행률만 반영 (iOS Safari의 즉시 100% IPC 버퍼 점프는 무시)
         if (loaded > 0 && loaded < total) {
           hasReliableMidProgress = true;
           lastVideoChunkHasMidProgress = true;
@@ -6057,10 +6174,7 @@
         if (xhr.status >= 200 && xhr.status < 300) {
           lastRealVideoUploadEventAt = Date.now();
           const elapsedSec = Math.max(0.25, (Date.now() - startedAt) / 1000);
-          const measuredBps = chunkTotal / elapsedSec;
-          if (isFinite(measuredBps) && measuredBps > 30000) {
-            estimatedUploadBps = Math.max(150000, Math.min(20 * 1024 * 1024, estimatedUploadBps * 0.4 + measuredBps * 0.6));
-          }
+          const measuredBps = recordMeasuredUploadSpeed(chunkTotal, elapsedSec);
           if (onProgress) onProgress(chunkTotal, chunkTotal);
           let parsed = { ok: true };
           try {
@@ -6088,8 +6202,39 @@
         const reason = videoUploadAbortReason || "call";
         reject(new Error(reason === "call" ? "video_paused_for_call" : `video_aborted_${reason}`));
       };
-      xhr.send(bodyBlob);
+      xhr.send(sendPayload);
     });
+  }
+
+  async function fetchPutBinary(url, bodyBlob, headersMap, onProgress, timeoutMs = 120000) {
+    if (videoQueuePaused || callState !== "idle") throw new Error("video_paused_for_call");
+    const rawByteLen = Number(
+      bodyBlob && (bodyBlob.byteLength !== undefined ? bodyBlob.byteLength : bodyBlob.size)
+    ) || 0;
+    if (rawByteLen <= 0) throw new Error("empty_payload_0b");
+    const sendPayload = (bodyBlob instanceof Blob)
+      ? bodyBlob
+      : new Blob([bodyBlob], { type: (headersMap && headersMap["Content-Type"]) || "application/octet-stream" });
+    const startedAt = Date.now();
+    lastVideoChunkHasMidProgress = false;
+
+    const res = await fetchVideoControlWithTimeout(url, {
+      method: "PUT",
+      headers: headersMap || {},
+      body: sendPayload,
+      cache: "no-store"
+    }, timeoutMs);
+
+    if (!res.ok) throw new Error(`http_${res.status}`);
+    lastRealVideoUploadEventAt = Date.now();
+    const elapsedSec = Math.max(0.25, (Date.now() - startedAt) / 1000);
+    const measuredBps = recordMeasuredUploadSpeed(rawByteLen, elapsedSec);
+    if (onProgress) onProgress(rawByteLen, rawByteLen);
+    let parsed = { ok: true };
+    try {
+      parsed = await res.json();
+    } catch {}
+    return { ...parsed, _measuredBps: measuredBps };
   }
 
   async function stabilizeVideoBlobForUpload(fileOrBlob, fallbackMime = "video/mp4") {
@@ -6098,9 +6243,15 @@
     const rawSize = Number(fileOrBlob.size || 0);
     if (rawSize <= 0) throw new Error("empty_video_0b");
     if (rawSize <= VIDEO_MEMORY_STABILIZE_MAX) {
+      const cached = videoBlobBufferMap.get(fileOrBlob);
+      if (cached && cached.byteLength > 0) {
+        return fileOrBlob;
+      }
       const buf = await fileOrBlob.arrayBuffer();
       if (!buf || buf.byteLength <= 0) throw new Error("empty_video_read_0b");
-      return new Blob([buf], { type: cleanMime });
+      const safeBlob = new Blob([buf], { type: cleanMime });
+      videoBlobBufferMap.set(safeBlob, buf);
+      return safeBlob;
     }
     const probeBuf = await fileOrBlob.slice(0, Math.min(64, rawSize)).arrayBuffer();
     if (!probeBuf || probeBuf.byteLength <= 0) throw new Error("empty_video_probe_0b");
@@ -6109,31 +6260,41 @@
 
   async function uploadBlobToR2Single(videoKey, blob, contentType, onPct) {
     const url = getR2VideoUrl(videoKey);
-    const buf = await blob.arrayBuffer();
+    const cachedBuf = videoBlobBufferMap.get(blob);
+    const buf = (cachedBuf && cachedBuf.byteLength > 0) ? cachedBuf : await blob.arrayBuffer();
     if (!buf || buf.byteLength <= 0) throw new Error("empty_local_file_0b");
-    const payloadBytes = new Uint8Array(buf);
-    const totalSize = payloadBytes.byteLength;
+    const payloadBlob = new Blob([buf], { type: contentType || "video/mp4" });
+    const totalSize = payloadBlob.size;
     let lastPct = -1;
     let lastErrMsg = "single_put_fail";
+    const hdrs = {
+      "X-Media-Auth": R2_MEDIA_AUTH,
+      "Content-Type": contentType || "video/mp4"
+    };
 
     for (let attempt = 0; attempt < 2; attempt++) {
       if (videoQueuePaused || callState !== "idle") throw new Error("video_paused_for_call");
+      const useFetch = (attempt === 1);
+      const stageLabel = useFetch ? "single (fetch)" : "single";
+      if (useFetch && onPct) {
+        onPct(Math.max(0, lastPct), 0, totalSize, { doneParts: 0, totalParts: 1, mode: "single", stage: stageLabel, forceReport: true });
+      }
       try {
-        const res = await xhrPutBinary(
-          url,
-          payloadBytes,
-          {
-            "X-Media-Auth": R2_MEDIA_AUTH,
-            "Content-Type": contentType || "video/mp4"
-          },
-          (loaded, total) => {
-            const pct = Math.min(99, Math.max(1, Math.round((loaded / total) * 100)));
-            if (pct > lastPct) {
-              lastPct = pct;
-              if (onPct) onPct(pct, loaded, totalSize, { doneParts: 0, totalParts: 1, mode: "single", stage: "single" });
-            }
-          }
-        );
+        const res = useFetch
+          ? await fetchPutBinary(url, payloadBlob, hdrs, (loaded, total) => {
+              const pct = Math.min(99, Math.max(0, Math.round((loaded / total) * 100)));
+              if (pct > lastPct) {
+                lastPct = pct;
+                if (onPct) onPct(pct, loaded, totalSize, { doneParts: 0, totalParts: 1, mode: "single", stage: stageLabel });
+              }
+            }, 120000)
+          : await xhrPutBinary(url, payloadBlob, hdrs, (loaded, total) => {
+              const pct = Math.min(99, Math.max(0, Math.round((loaded / total) * 100)));
+              if (pct > lastPct) {
+                lastPct = pct;
+                if (onPct) onPct(pct, loaded, totalSize, { doneParts: 0, totalParts: 1, mode: "single", stage: stageLabel });
+              }
+            });
         if (res && res.ok !== false) return true;
         lastErrMsg = "single_put_not_ok";
       } catch (err) {
@@ -6201,15 +6362,17 @@
     let activeConcurrency = 1;
     let firstError = null;
 
+    let currentTransportTag = "";
+
     const emitProgress = (forceReport = false) => {
       let inFlightSum = 0;
       inFlightLoaded.forEach((v) => { inFlightSum += v; });
       const overall = Math.min(totalSize, Math.max(maxReportedBytes, completedBytes + inFlightSum));
       maxReportedBytes = overall;
-      const pct = Math.min(98, Math.max(1, Math.round((overall / totalSize) * 100)));
+      const pct = Math.min(98, Math.max(0, Math.round((overall / totalSize) * 100)));
       const doneCount = uploadedMap.size;
       const mode = activeConcurrency > 1 ? `x${activeConcurrency}` : "x1";
-      const stage = `part ${Math.min(totalParts, doneCount + 1)}/${totalParts}`;
+      const stage = `part ${Math.min(totalParts, doneCount + 1)}/${totalParts}${currentTransportTag}`;
       if (onPct) {
         onPct(pct, overall, totalSize, {
           doneParts: doneCount,
@@ -6223,14 +6386,22 @@
 
     emitProgress(true);
 
+    const cachedFullBuf = videoBlobBufferMap.get(blob) || null;
+
     const uploadSinglePart = async (partNumber) => {
       const startByte = (partNumber - 1) * partSize;
       const endByte = Math.min(totalSize, startByte + partSize);
       const chunkLen = endByte - startByte;
-      const chunkBlob = blob.slice(startByte, endByte);
-      const partBuf = await chunkBlob.arrayBuffer();
-      if (!partBuf || partBuf.byteLength <= 0) throw new Error(`mp_part_${partNumber}_empty_0b`);
-      const partBytes = new Uint8Array(partBuf);
+      let partPayloadBlob = null;
+      if (cachedFullBuf && cachedFullBuf.byteLength >= endByte) {
+        partPayloadBlob = new Blob([cachedFullBuf.slice(startByte, endByte)], { type: "application/octet-stream" });
+      } else {
+        const chunkBlob = blob.slice(startByte, endByte);
+        const partBuf = await chunkBlob.arrayBuffer();
+        if (!partBuf || partBuf.byteLength <= 0) throw new Error(`mp_part_${partNumber}_empty_0b`);
+        partPayloadBlob = new Blob([partBuf], { type: "application/octet-stream" });
+      }
+      if (!partPayloadBlob || partPayloadBlob.size <= 0) throw new Error(`mp_part_${partNumber}_empty_0b`);
       const partUrl = `${relay}/media/mp/part/${videoKey}?uploadId=${encodeURIComponent(uploadId)}&partNumber=${partNumber}`;
 
       let partRes = null;
@@ -6240,25 +6411,41 @@
           throw firstError || new Error("video_paused_for_call");
         }
         inFlightLoaded.set(partNumber, 0);
+        const useFetch = (attempt === 1);
+        currentTransportTag = useFetch ? " (fetch)" : "";
+        if (useFetch) emitProgress(true);
         try {
-          partRes = await xhrPutBinary(
-            partUrl,
-            partBytes,
-            { "X-Media-Auth": R2_MEDIA_AUTH },
-            (loaded) => {
-              inFlightLoaded.set(partNumber, Math.min(chunkLen, loaded));
-              emitProgress(false);
-            }
-          );
+          partRes = useFetch
+            ? await fetchPutBinary(
+                partUrl,
+                partPayloadBlob,
+                { "X-Media-Auth": R2_MEDIA_AUTH },
+                (loaded) => {
+                  inFlightLoaded.set(partNumber, Math.min(chunkLen, loaded));
+                  emitProgress(false);
+                },
+                120000
+              )
+            : await xhrPutBinary(
+                partUrl,
+                partPayloadBlob,
+                { "X-Media-Auth": R2_MEDIA_AUTH },
+                (loaded) => {
+                  inFlightLoaded.set(partNumber, Math.min(chunkLen, loaded));
+                  emitProgress(false);
+                }
+              );
+          currentTransportTag = "";
           if (partRes && partRes.etag) break;
         } catch (err) {
+          currentTransportTag = "";
           inFlightLoaded.delete(partNumber);
           if (isVideoAbortError(err)) throw err;
           const em = (err && err.message) ? String(err.message) : "part_err";
           if (em === "http_404") {
             throw new Error("mp_session_expired");
           }
-          // 느리거나 불안정한 망에서는 즉시 순차(1개씩) 모드로 하향해 안정성 최우선 확보
+          // 느리거나 불안정한 망에서는 즉시 순차(1개씩) 모드로 하향하고 2차 시도는 fetch PUT으로 전환
           activeConcurrency = 1;
           partErrMsg = `mp_p${partNumber}_${em}`;
           if (attempt === 0 && !firstError && !videoQueuePaused && callState === "idle") {
@@ -6448,13 +6635,16 @@
     if (pendingVideoQueue.some(q => q.ts === msgTs)) return;
     triggerSilentAudioFocus();
     const saved = await idbGet("video_queue", msgTs);
-    if (!saved || !saved.blob) {
+    if (!saved || getVideoQueueRecordSize(saved) <= 0) {
       alert(t().videoRetryMissing);
       return;
     }
-    await resumeFailedVideoRecord(saved, {
+    const okResumed = await resumeFailedVideoRecord(saved, {
       refreshTs: (Date.now() - msgTs) > VIDEO_RESUME_REFRESH_TS_MS
     });
+    if (!okResumed) {
+      alert(t().videoRetryMissing);
+    }
   }
 
   async function markVideoJobRetryableFail(job, reason, autoResumeOnVisible = false) {
@@ -6472,8 +6662,8 @@
       totalBytes: (snap && snap.totalBytes) || (job.blob ? job.blob.size : 0),
       doneParts: Array.isArray(job.uploadedParts) ? job.uploadedParts.length : 0,
       totalParts: (job.blob && job.blob.size > R2_MULTIPART_THRESHOLD) ? Math.ceil(job.blob.size / (job.partSize || R2_PART_SIZE)) : 1,
-      bps: (snap && snap.bps) || estimatedUploadBps,
-      etaSec: 0,
+      bps: (snap && snap.bps) || (hasMeasuredUploadBps ? estimatedUploadBps : 0),
+      etaSec: -1,
       stage: (snap && snap.stage) || "",
       reason: reason || "upload_fail"
     }, { force: true, keepalive: Boolean(document.hidden) });
@@ -6537,7 +6727,7 @@
         return;
       }
 
-      const initPct = totalB > 0 ? Math.min(98, Math.max(1, Math.round((doneB / totalB) * 100))) : 1;
+      const initPct = totalB > 0 ? Math.min(98, Math.max(0, Math.round((doneB / totalB) * 100))) : 0;
       setVideoJobStatus(job.ts, {
         state: "uploading",
         progress: initPct,
@@ -6639,8 +6829,8 @@
             totalBytes: totalB,
             doneParts: Array.isArray(job.uploadedParts) ? job.uploadedParts.length : 0,
             totalParts: totalP,
-            bps: estimatedUploadBps,
-            etaSec: Math.ceil(Math.max(0, totalB - doneB) / Math.max(150000, estimatedUploadBps)),
+            bps: hasMeasuredUploadBps ? estimatedUploadBps : 0,
+            etaSec: hasMeasuredUploadBps ? Math.ceil(Math.max(0, totalB - doneB) / Math.max(30000, estimatedUploadBps)) : -1,
             mode: totalP > 1 ? "x1" : "single",
             stage: `retry ${job.bgRetries}/6`,
             progressAt: lastRealVideoUploadEventAt
@@ -13751,6 +13941,7 @@ Quy tắc:
     const jobObj = {
       ts: msgTs,
       blob: fileOrBlob,
+      byteSize: totalB,
       mime: cleanMime,
       fileName: fileName || "",
       durationSec,
@@ -17566,7 +17757,8 @@ ${getHonorificRule(myRole)}
             } else {
               const bTotal = jobSt.totalBytes || m.videoSize || 0;
               const bSent = jobSt.sentBytes || 0;
-              const bRemainSec = bTotal > 0 ? Math.ceil(Math.max(0, bTotal - bSent) / getActiveUploadBps(bSent)) : -1;
+              const bBps = getActiveUploadBps(bSent);
+              const bRemainSec = (bTotal > 0 && bBps > 0) ? Math.ceil(Math.max(0, bTotal - bSent) / bBps) : -1;
               stBadge.textContent = formatVideoUploadProgressText(
                 jobSt.progress || 0,
                 bSent,
@@ -22746,6 +22938,18 @@ ${getHonorificRule(myRole)}
         catLabel,
         summary: "잘로(Zalo) 등 인앱 브라우저가 자체적으로 끼워 넣은 외부 스크립트 오류입니다. 우리 앱은 정상입니다.",
         action: "Safari/Chrome 또는 홈 화면 앱 아이콘으로 접속하시면 더 안정적으로 쓸 수 있습니다."
+      };
+    }
+
+    // 1-1) iOS WebKit 로컬 임시 파일(IndexedDB Blob) 유실 오류
+    if (/object can not be found|notfounderror|idb_blob_lost/i.test(low)) {
+      return {
+        known: true,
+        sevClass: "error-sev-media",
+        badge: "🟠 iOS 임시파일 만료",
+        catLabel,
+        summary: "아이폰 내부 임시 저장소의 동영상 파일 연결이 끊겨 읽지 못했습니다. (v188부터 ArrayBuffer 저장으로 방지됨)",
+        action: "해당 동영상을 갤러리에서 다시 선택해 전송해 주세요."
       };
     }
 
