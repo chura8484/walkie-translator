@@ -2965,7 +2965,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v188</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v189</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -3137,7 +3137,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 188;
+  const APP_VERSION = 189;
   const VIDEO_PRELOAD_MAX_BYTES = 80 * 1024 * 1024;
   const VIDEO_IDB_CACHE_MAX_BYTES = 150 * 1024 * 1024;
   const VIDEO_DL_STALL_TIMEOUT_MS = 30000;
@@ -3370,6 +3370,9 @@
       photoDownload: "💾 저장",
       confirmSavePhoto: "이 사진을 휴대폰에 저장할까요?",
       confirmSaveVideo: "이 동영상을 휴대폰에 저장할까요?",
+      videoSharePreparing: "⏳ 준비 중...",
+      videoShareReadyTapAgain: "✅ 준비 완료! 저장 버튼을 한 번 더 눌러주세요",
+      videoShareFail: "⚠️ 동영상을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
       photoClose: "닫기",
       photoConfirmSend: "📤 보내기",
       photoConfirmCancel: "❌ 취소",
@@ -3586,6 +3589,9 @@
       photoDownload: "💾 Lưu",
       confirmSavePhoto: "Lưu ảnh này vào điện thoại?",
       confirmSaveVideo: "Lưu video này vào điện thoại?",
+      videoSharePreparing: "⏳ Đang chuẩn bị...",
+      videoShareReadyTapAgain: "✅ Đã sẵn sàng! Bấm 💾 Lưu thêm lần nữa",
+      videoShareFail: "⚠️ Không thể tải video để lưu. Vui lòng thử lại.",
       photoClose: "Đóng",
       photoConfirmSend: "📤 Gửi ảnh",
       photoConfirmCancel: "❌ Hủy",
@@ -6952,6 +6958,9 @@
   let currentModalPhotoTs = 0;
   let photoModalSessionId = 0;
   let currentVideoObjectUrl = "";
+  let currentModalVideoBlob = null;
+  let isPreparingVideoShare = false;
+  let activeVideoShareCtrl = null;
   let currentModalVideoUrl = "";
   let currentModalVideoStorage = "";
   let currentModalVideoTs = 0;
@@ -11870,16 +11879,91 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
     if (hideOverlay && loadEl) loadEl.classList.add("hidden");
   }
 
-  function downloadCurrentPhoto() {
+  function dataUrlToBlobSync(dataUrl, fallbackMime = "image/jpeg") {
+    try {
+      const str = String(dataUrl || "");
+      const commaIdx = str.indexOf(",");
+      if (commaIdx === -1) return null;
+      const header = str.slice(0, commaIdx);
+      const body = str.slice(commaIdx + 1);
+      const mimeMatch = header.match(/data:([^;]+)/i);
+      const mime = (mimeMatch && mimeMatch[1]) ? mimeMatch[1].trim() : fallbackMime;
+      if (/;base64/i.test(header)) {
+        const bin = atob(body);
+        const len = bin.length;
+        const bytes = new Uint8Array(len);
+        for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+        return new Blob([bytes], { type: mime });
+      }
+      return new Blob([decodeURIComponent(body)], { type: mime });
+    } catch {
+      return null;
+    }
+  }
+
+  function resolveCleanMediaMime(rawMime, ext, fallbackMime = "video/mp4") {
+    const cleaned = String(rawMime || "").split(";")[0].trim().toLowerCase();
+    if (cleaned && cleaned !== "application/octet-stream") return cleaned;
+    const e = String(ext || "").toLowerCase();
+    if (e === "mov") return "video/quicktime";
+    if (e === "webm") return "video/webm";
+    if (e === "m4v") return "video/x-m4v";
+    if (e === "3gp") return "video/3gpp";
+    if (e === "png") return "image/png";
+    if (e === "webp") return "image/webp";
+    if (e === "jpg" || e === "jpeg") return "image/jpeg";
+    return fallbackMime;
+  }
+
+  // 아이폰(iOS)에서는 <a download>가 사진 앱이 아닌 파일 앱으로 들어가므로 네이티브 공유 시트(비디오/이미지 저장)를 바로 띄움
+  async function tryIosNativeShareSave(blob, filename, mimeType) {
+    if (!isIOSDevice() || !blob || typeof navigator.share !== "function" || typeof File === "undefined") {
+      return { status: "unsupported" };
+    }
+    try {
+      const cleanMime = String(mimeType || blob.type || "application/octet-stream").split(";")[0].trim() || "application/octet-stream";
+      const file = new File([blob], filename, { type: cleanMime });
+      if (typeof navigator.canShare === "function" && !navigator.canShare({ files: [file] })) {
+        return { status: "unsupported" };
+      }
+      await navigator.share({ files: [file] });
+      return { status: "shared" };
+    } catch (err) {
+      if (err && err.name === "AbortError") {
+        return { status: "cancelled" };
+      }
+      if (err && err.name === "NotAllowedError") {
+        return { status: "gesture_expired" };
+      }
+      return { status: "failed", error: err };
+    }
+  }
+
+  async function downloadCurrentPhoto() {
     const activeUrl = (isShowingTranslatedPhoto && photoTranslatedCache[`${currentModalPhotoTs}_${myRole}`])
       ? photoTranslatedCache[`${currentModalPhotoTs}_${myRole}`]
       : currentModalPhotoDataUrl;
     if (!activeUrl) return;
+    const suffix = isShowingTranslatedPhoto ? "_translated" : "";
+    const isPng = /^data:image\/png/i.test(activeUrl);
+    const ext = isPng ? "png" : "jpg";
+    const filename = `photo_${currentModalPhotoTs || Date.now()}${suffix}.${ext}`;
+
+    // iOS: confirm() 없이 사용자 터치 직후 동기적으로 File을 만들어 바로 공유 시트(이미지 저장) 호출
+    if (isIOSDevice() && typeof navigator.share === "function") {
+      const photoBlob = activeUrl.startsWith("data:")
+        ? dataUrlToBlobSync(activeUrl, isPng ? "image/png" : "image/jpeg")
+        : null;
+      if (photoBlob && photoBlob.size > 0) {
+        const res = await tryIosNativeShareSave(photoBlob, filename, photoBlob.type || (isPng ? "image/png" : "image/jpeg"));
+        if (res.status === "shared" || res.status === "cancelled") return;
+      }
+    }
+
     if (!confirm(t().confirmSavePhoto)) return;
     const a = document.createElement("a");
     a.href = activeUrl;
-    const suffix = isShowingTranslatedPhoto ? "_translated" : "";
-    a.download = `photo_${currentModalPhotoTs || Date.now()}${suffix}.jpg`;
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -14363,10 +14447,17 @@ Quy tắc:
       videoModalPlayer.onerror = null;
       videoModalPlayer.pause();
     } catch {}
+    if (activeVideoShareCtrl) {
+      try { activeVideoShareCtrl.abort(); } catch {}
+      activeVideoShareCtrl = null;
+    }
+    isPreparingVideoShare = false;
+    resetVideoDownloadBtnUI();
     if (currentVideoObjectUrl && currentVideoObjectUrl.startsWith("blob:")) {
       try { URL.revokeObjectURL(currentVideoObjectUrl); } catch {}
       currentVideoObjectUrl = "";
     }
+    currentModalVideoBlob = null;
     currentModalVideoTs = msg.ts;
     currentModalVideoMsg = msg;
     currentModalVideoUrl = "";
@@ -14504,6 +14595,7 @@ Quy tắc:
         try { URL.revokeObjectURL(currentVideoObjectUrl); } catch {}
       }
       currentVideoObjectUrl = blobUrl;
+      currentModalVideoBlob = blob;
       videoModalPlayer.removeAttribute("crossorigin");
 
       let playbackStarted = false;
@@ -14543,6 +14635,7 @@ Quy tắc:
         try { URL.revokeObjectURL(currentVideoObjectUrl); } catch {}
         currentVideoObjectUrl = "";
       }
+      currentModalVideoBlob = null;
       videoModalPlayer.crossOrigin = "anonymous";
 
       const updateStreamBufferOverlay = () => {
@@ -14768,11 +14861,13 @@ Quy tắc:
       if (!isAlive()) return;
 
       currentModalVideoMime = cached.mime || "video/mp4";
-      const blobUrl = base64ToBlobUrl(cached.data, currentModalVideoMime);
+      const fbBlob = base64ToBlob(cached.data, currentModalVideoMime);
+      const blobUrl = URL.createObjectURL(fbBlob);
       if (currentVideoObjectUrl && currentVideoObjectUrl.startsWith("blob:")) {
         try { URL.revokeObjectURL(currentVideoObjectUrl); } catch {}
       }
       currentVideoObjectUrl = blobUrl;
+      currentModalVideoBlob = fbBlob;
 
       videoModalPlayer.onloadedmetadata = () => {
         if (!isAlive()) return;
@@ -14967,9 +15062,102 @@ Quy tắc:
     }
   }
 
+  function resetVideoDownloadBtnUI() {
+    const btn = document.getElementById("videoDownloadBtn");
+    if (!btn) return;
+    btn.disabled = false;
+    btn.textContent = t().videoDownload;
+  }
+
   async function downloadCurrentVideo() {
     const ext = guessVideoExt(currentModalVideoMime, currentModalVideoUrl);
     const filename = `video_${currentModalVideoTs || Date.now()}.${ext}`;
+    const cleanMime = resolveCleanMediaMime(currentModalVideoMime, ext, "video/mp4");
+
+    // iOS: 저장 버튼을 누르면 파일 앱 다운로드 대신 바로 기본 공유 시트(비디오 저장 / Lưu video) 호출
+    if (isIOSDevice() && typeof navigator.share === "function") {
+      if (isPreparingVideoShare) return;
+
+      // 1) 이미 로드된 Blob이 있으면 await·confirm 없이 같은 클릭 틱에서 즉시 공유 시트 오픈 (제스처 만료 방지)
+      if (currentModalVideoBlob && currentModalVideoBlob.size > 0) {
+        const res = await tryIosNativeShareSave(currentModalVideoBlob, filename, cleanMime);
+        if (res.status === "shared" || res.status === "cancelled") return;
+      } else if (currentModalVideoUrl) {
+        // 2) 스트리밍 모드(>80MB) 또는 초기 프리로드 완료 전인 경우: 영상 Blob 확보 후 공유 시트 호출
+        const targetTs = currentModalVideoTs;
+        const targetSession = videoModalSessionId;
+        const targetStorage = currentModalVideoStorage;
+        const targetUrl = currentModalVideoUrl;
+        const dlBtn = document.getElementById("videoDownloadBtn");
+        isPreparingVideoShare = true;
+        if (dlBtn) {
+          dlBtn.disabled = true;
+          dlBtn.textContent = t().videoSharePreparing;
+        }
+        try {
+          let fetchedBlob = null;
+          const cachedRec = await getCachedVideoBlob(targetTs, targetStorage, targetUrl);
+          if (cachedRec && cachedRec.blob && cachedRec.blob.size > 0) {
+            fetchedBlob = cachedRec.blob;
+          } else {
+            const ctrl = new AbortController();
+            activeVideoShareCtrl = ctrl;
+            const resp = await fetch(targetUrl, { signal: ctrl.signal, cache: "no-store" });
+            if (!resp.ok) throw new Error(`http_${resp.status}`);
+            const totalBytes = Number(resp.headers.get("content-length") || (currentModalVideoMsg && currentModalVideoMsg.videoSize) || 0);
+            if (resp.body && typeof resp.body.getReader === "function") {
+              const reader = resp.body.getReader();
+              const chunks = [];
+              let received = 0;
+              let lastUiAt = 0;
+              while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                if (value && value.byteLength > 0) {
+                  chunks.push(value);
+                  received += value.byteLength;
+                  const now = Date.now();
+                  if (dlBtn && totalBytes > 0 && (now - lastUiAt) >= 180) {
+                    lastUiAt = now;
+                    const pct = Math.min(99, Math.max(1, Math.round((received / totalBytes) * 100)));
+                    dlBtn.textContent = `⏳ ${pct}%`;
+                  }
+                }
+              }
+              fetchedBlob = new Blob(chunks, { type: cleanMime });
+            } else {
+              fetchedBlob = await resp.blob();
+            }
+          }
+
+          if (targetSession !== videoModalSessionId || currentModalVideoTs !== targetTs) return;
+          if (!fetchedBlob || fetchedBlob.size <= 0) throw new Error("empty_video_blob");
+
+          currentModalVideoBlob = fetchedBlob;
+          if (fetchedBlob.size <= VIDEO_PRELOAD_MAX_BYTES) {
+            cacheDownloadedVideoBlob(targetTs, fetchedBlob, cleanMime, targetStorage, targetUrl);
+          }
+
+          const res = await tryIosNativeShareSave(fetchedBlob, filename, cleanMime);
+          if (res.status === "shared" || res.status === "cancelled") return;
+          if (res.status === "gesture_expired") {
+            // 다운로드 시간이 길어져 iOS 터치 권한이 만료된 경우 -> 이제 메모리에 준비됐으므로 한 번 더 누르면 즉시 공유 시트 오픈
+            showMediaKeepToast(t().videoShareReadyTapAgain);
+            return;
+          }
+        } catch (err) {
+          if (err && err.name === "AbortError") return;
+          if (targetSession === videoModalSessionId) {
+            showMediaKeepToast(t().videoShareFail);
+          }
+          return;
+        } finally {
+          activeVideoShareCtrl = null;
+          isPreparingVideoShare = false;
+          resetVideoDownloadBtnUI();
+        }
+      }
+    }
 
     if (currentVideoObjectUrl) {
       if (!confirm(t().confirmSaveVideo)) return;
@@ -15003,6 +15191,12 @@ Quy tắc:
     if (videoModal.classList.contains("hidden")) return;
     videoModalSessionId++;
     abortActiveVideoDownload();
+    if (activeVideoShareCtrl) {
+      try { activeVideoShareCtrl.abort(); } catch {}
+      activeVideoShareCtrl = null;
+    }
+    isPreparingVideoShare = false;
+    resetVideoDownloadBtnUI();
     if (pendingDarkVideoThumb && pendingDarkVideoThumb.ts === currentModalVideoTs && pendingDarkVideoThumb.dataUrl) {
       const flushThumb = pendingDarkVideoThumb;
       pendingDarkVideoThumb = null;
@@ -15030,6 +15224,7 @@ Quy tắc:
     }
     hideVideoModalOverlay();
     currentVideoObjectUrl = "";
+    currentModalVideoBlob = null;
     currentModalVideoUrl = "";
     currentModalVideoStorage = "";
     currentModalVideoTs = 0;
