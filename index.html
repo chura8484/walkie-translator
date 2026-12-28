@@ -1074,9 +1074,40 @@
     #remoteStatusBadge { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(0,0,0,0.72); color: #fff; padding: 9px 16px; border-radius: 20px; font-size: 14px; font-weight: bold; z-index: 4; pointer-events: none; white-space: nowrap; }
     #remoteStatusBadge.top-badge { top: 14px; transform: translateX(-50%); background: rgba(0, 0, 0, 0.72); font-size: 13px; padding: 6px 14px; }
     #remoteStatusBadge.test-badge { top: 44px; transform: translateX(-50%); background: rgba(239, 108, 0, 0.85); font-size: 12px; padding: 5px 12px; }
+    #callNetHud {
+      position: absolute;
+      top: 40px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.58);
+      backdrop-filter: blur(4px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #cfd8dc;
+      padding: 3px 10px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1.35;
+      letter-spacing: 0.15px;
+      text-align: center;
+      z-index: 5;
+      pointer-events: none;
+      white-space: pre-line;
+      max-width: 90vw;
+      overflow: hidden;
+    }
+    #callNetHud.mode-tcp {
+      border-color: rgba(100, 181, 246, 0.55);
+      color: #bbdefb;
+    }
+    #callNetHud.mode-warn {
+      background: rgba(183, 28, 28, 0.82);
+      border-color: rgba(255, 205, 210, 0.55);
+      color: #fff;
+    }
     #unmuteAudioBadge {
       position: absolute;
-      top: 56px;
+      top: 84px;
       left: 50%;
       transform: translateX(-50%);
       z-index: 19;
@@ -2683,6 +2714,20 @@
     <h3 id="modelStatsTitle">ℹ️ 앱 정보</h3>
     <div id="koUsageSection">
       <div id="koUsageBox" class="app-info-box"></div>
+      <div id="koCallDiagPrefsBox" class="app-info-box">
+        <div class="setting-row">
+          <span>📡 통화 경로·화질·데이터 표시</span>
+          <div class="setting-btns">
+            <button id="callHudToggleBtn" onclick="toggleCallNetHudPref()">ON</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <span id="callSafeMemLabel">🛡️ 통화 연결 모드: 자동 (P2P 우선)</span>
+          <div class="setting-btns">
+            <button id="callSafeMemResetBtn" class="hidden" onclick="clearRememberedCallSafeModeUI()">일반 복귀</button>
+          </div>
+        </div>
+      </div>
       <div class="console-link-row">
         <button class="console-link-btn" onclick="openServiceConsole('firebase')">🔥 Firebase</button>
         <button class="console-link-btn" onclick="openServiceConsole('aistudio')">✨ AI Studio</button>
@@ -2965,7 +3010,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v190</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v192</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -3032,6 +3077,7 @@
   <video id="remoteVideo" autoplay playsinline></video>
   <canvas id="doodleCanvas"></canvas>
   <div id="callTimerBadge" class="hidden">00:00</div>
+  <div id="callNetHud" class="hidden"></div>
   <button id="topEndCallBtn" onclick="endVideoCall()" title="통화 종료">📵</button>
   <div id="remoteStatusBadge" class="hidden">연결 중...</div>
   <button id="unmuteAudioBadge" class="hidden" onclick="handleUnmuteAudioBadgeClick()">🔇 터치해서 소리 켜기</button>
@@ -3137,7 +3183,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 190;
+  const APP_VERSION = 192;
   const VIDEO_PRELOAD_MAX_BYTES = 80 * 1024 * 1024;
   const VIDEO_IDB_CACHE_MAX_BYTES = 150 * 1024 * 1024;
   const VIDEO_DL_STALL_TIMEOUT_MS = 30000;
@@ -3281,6 +3327,26 @@
     ]
   };
 
+  // 모바일 데이터(CGNAT)·UDP 차단 환경 전용 TLS/TCP 443 중계 설정
+  const ICE_CONFIG_TCP_SAFE = {
+    bundlePolicy: "max-bundle",
+    rtcpMuxPolicy: "require",
+    iceCandidatePoolSize: 2,
+    iceTransportPolicy: "relay",
+    iceServers: [
+      {
+        urls: "turns:standard.relay.metered.ca:443?transport=tcp",
+        username: "a758c868c6007a4937aa9c41",
+        credential: "GW5hiUs+/68Kqvdb"
+      },
+      {
+        urls: "turn:standard.relay.metered.ca:80?transport=tcp",
+        username: "a758c868c6007a4937aa9c41",
+        credential: "GW5hiUs+/68Kqvdb"
+      }
+    ]
+  };
+
   function syncAppHeight() {
     try {
       const vv = window.visualViewport;
@@ -3359,6 +3425,8 @@
       callReject: "거절",
       callConnecting: "영상 연결 중...",
       callReconnecting: "네트워크 재연결 중...",
+      callSwitchingSafe: "🛡️ 안전모드(TCP443) 전환 중...",
+      callSwitchingLow: "🛡️ 초저화질 안전모드 전환 중...",
       callTestBadge: "🧪 테스트 모드 (화면 탭: 메뉴 · 드래그: 낙서)",
       callPartnerOffline: "상대방이 접속 중일 때 영상통화를 걸 수 있습니다.",
       callLogLabel: "📹 영상통화",
@@ -3578,6 +3646,8 @@
       callReject: "Từ chối",
       callConnecting: "Đang kết nối video...",
       callReconnecting: "Đang kết nối lại mạng...",
+      callSwitchingSafe: "🛡️ Đang chuyển chế độ an toàn...",
+      callSwitchingLow: "🛡️ Đang chuyển chế độ tiết kiệm...",
       callTestBadge: "🧪 Chế độ thử nghiệm (Chạm: Menu)",
       callPartnerOffline: "Chỉ có thể gọi video khi đối phương đang online.",
       callLogLabel: "📹 Cuộc gọi video",
@@ -7700,11 +7770,27 @@
   let lastAnswerTs = 0;
   let reconnectTimer = null;
   let mediaWatchdogTimer = null;
+  const CALL_SAFE_MEM_KEY = "wt_call_safe_mem_v1";
+  const CALL_SAFE_MEM_TTL_MS = 30 * 60 * 1000;
+  let showCallNetHud = localStorage.getItem("wt_call_net_hud") !== "0";
+  let activeCallNetMode = "auto"; // "auto" | "tcp_safe" | "tcp_low"
+  let callAccumulatedBytes = 0;
+  let lastSessionTotalBytes = 0;
+  let lastStatsSampleAt = 0;
   let lastInboundVideoBytes = -1;
   let lastInboundAudioBytes = -1;
+  let lastInboundAudioPackets = -1;
   let lastInboundFrames = -1;
+  let lastOutboundFrames = -1;
   let freezeStreakSec = 0;
   let videoFreezeStreakSec = 0;
+  let noMediaStreakSec = 0;
+  let healthyDecodeStreakSec = 0;
+  let tcpQualityStage = 0;
+  let callSafeModeAttempts = 0;
+  let currentCallRouteLabel = "";
+  let currentCallRouteDetail = "";
+  let calleeResetFallbackTimer = null;
   let consecutiveReconnectFails = 0;
   let lastReconnectAttemptAt = 0;
   let lastFullAutoResetAt = 0;
@@ -7793,6 +7879,7 @@
   const remoteVideo = document.getElementById("remoteVideo");
   const doodleCanvas = document.getElementById("doodleCanvas");
   const callTimerBadge = document.getElementById("callTimerBadge");
+  const callNetHud = document.getElementById("callNetHud");
   const remoteStatusBadge = document.getElementById("remoteStatusBadge");
   const unmuteAudioBadge = document.getElementById("unmuteAudioBadge");
   const vcResetBtn = document.getElementById("vcResetBtn");
@@ -21597,18 +21684,35 @@ ${getHonorificRule(myRole)}
   });
 
   async function acquireVideoStream(facingMode = "user") {
+    const audioConstraints = {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true
+    };
+    try {
+      return await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: facingMode },
+          width: { ideal: 1280, max: 1280 },
+          height: { ideal: 720, max: 720 },
+          frameRate: { ideal: 30, max: 30 }
+        },
+        audio: audioConstraints
+      });
+    } catch {}
+    try {
+      return await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: facingMode },
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        },
+        audio: audioConstraints
+      });
+    } catch {}
     return await navigator.mediaDevices.getUserMedia({
-      video: {
-        facingMode: { ideal: facingMode },
-        width: { ideal: 640, max: 640 },
-        height: { ideal: 480, max: 480 },
-        frameRate: { ideal: 24, max: 24 }
-      },
-      audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true
-      }
+      video: { facingMode: { ideal: facingMode } },
+      audio: audioConstraints
     });
   }
 
@@ -21728,6 +21832,13 @@ ${getHonorificRule(myRole)}
     }
 
     activeCallId = Date.now();
+    activeCallNetMode = getRememberedCallNetMode();
+    callAccumulatedBytes = 0;
+    lastSessionTotalBytes = 0;
+    callSafeModeAttempts = 0;
+    tcpQualityStage = 0;
+    currentCallRouteLabel = "";
+    currentCallRouteDetail = "";
     isCaller = true;
     callState = "outgoing";
     isStartingCall = true;
@@ -21777,7 +21888,10 @@ ${getHonorificRule(myRole)}
         callMeta: {
           status: "ringing",
           caller: myRole,
-          callId: activeCallId
+          callId: activeCallId,
+          netMode: activeCallNetMode,
+          camOff_ko: false,
+          camOff_vi: false
         }
       });
       sendPushToPartner("call");
@@ -21834,6 +21948,14 @@ ${getHonorificRule(myRole)}
     if (inAppName) alert(t().inAppVideoAlert);
 
     const targetCallId = activeCallId;
+    const incomingMetaMode = (roomState.callMeta && roomState.callMeta.netMode) || "";
+    activeCallNetMode = normalizeCallNetMode(incomingMetaMode || getRememberedCallNetMode());
+    callAccumulatedBytes = 0;
+    lastSessionTotalBytes = 0;
+    callSafeModeAttempts = 0;
+    tcpQualityStage = 0;
+    currentCallRouteLabel = "";
+    currentCallRouteDetail = "";
     isCaller = false;
     callState = "active";
     isStartingCall = true;
@@ -21968,54 +22090,298 @@ ${getHonorificRule(myRole)}
 
     if (meta.status === "active" && callState === "active" && meta.callId && meta.callId !== activeCallId && !isResettingCall && !isStartingCall) {
       const asCaller = (meta.caller === myRole);
-      restartVideoCallSession(meta.callId, asCaller);
+      const nextMode = normalizeCallNetMode(meta.netMode || activeCallNetMode);
+      restartVideoCallSession(meta.callId, asCaller, false, nextMode, { reuseStream: true });
       return;
     }
+  }
+
+  function normalizeCallNetMode(mode) {
+    if (mode === "tcp_safe" || mode === "tcp_low") return mode;
+    return "auto";
+  }
+
+  function getCallNetFamily() {
+    try {
+      const c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      if (!c) return "";
+      const tp = String(c.type || "").toLowerCase();
+      if (tp === "wifi" || tp === "ethernet") return "wifi";
+      if (tp === "cellular" || tp === "wimax") return "cellular";
+      return "";
+    } catch {
+      return "";
+    }
+  }
+
+  function loadRememberedCallSafeMem() {
+    try {
+      const raw = localStorage.getItem(CALL_SAFE_MEM_KEY);
+      if (!raw) return null;
+      const obj = JSON.parse(raw);
+      if (!obj || !obj.savedAt) return null;
+      const age = Date.now() - Number(obj.savedAt);
+      if (age < 0 || age > CALL_SAFE_MEM_TTL_MS) {
+        localStorage.removeItem(CALL_SAFE_MEM_KEY);
+        return null;
+      }
+      const curNet = getCallNetFamily();
+      // 네트워크 종류가 바뀐 경우(예: 모바일 데이터 -> Wi-Fi) 즉시 안전모드 기억 해제
+      if (curNet && obj.netFamily && curNet !== obj.netFamily) {
+        localStorage.removeItem(CALL_SAFE_MEM_KEY);
+        return null;
+      }
+      return obj;
+    } catch {
+      return null;
+    }
+  }
+
+  function getRememberedCallNetMode() {
+    const mem = loadRememberedCallSafeMem();
+    if (mem && (mem.mode === "tcp_safe" || mem.mode === "tcp_low")) {
+      return "tcp_safe";
+    }
+    return "auto";
+  }
+
+  function rememberCallSafeMode(mode = "tcp_safe") {
+    try {
+      const norm = normalizeCallNetMode(mode);
+      if (norm === "auto") {
+        localStorage.removeItem(CALL_SAFE_MEM_KEY);
+      } else {
+        localStorage.setItem(CALL_SAFE_MEM_KEY, JSON.stringify({
+          mode: "tcp_safe",
+          savedAt: Date.now(),
+          netFamily: getCallNetFamily()
+        }));
+      }
+      updateCallDiagPrefsUI();
+    } catch {}
+  }
+
+  function clearRememberedCallSafeModeUI() {
+    rememberCallSafeMode("auto");
+    showMediaKeepToast("🔄 다음 통화부터 일반 모드(P2P 우선)로 연결됩니다");
+  }
+
+  function toggleCallNetHudPref() {
+    showCallNetHud = !showCallNetHud;
+    localStorage.setItem("wt_call_net_hud", showCallNetHud ? "1" : "0");
+    updateCallDiagPrefsUI();
+    updateCallNetHudUI();
+  }
+
+  function updateCallDiagPrefsUI() {
+    const hudBtn = document.getElementById("callHudToggleBtn");
+    if (hudBtn) {
+      hudBtn.textContent = showCallNetHud ? "ON" : "OFF";
+      hudBtn.classList.toggle("active", showCallNetHud);
+    }
+    const memLbl = document.getElementById("callSafeMemLabel");
+    const memResetBtn = document.getElementById("callSafeMemResetBtn");
+    const mem = loadRememberedCallSafeMem();
+    if (memLbl) {
+      if (mem) {
+        const remMin = Math.max(1, Math.ceil((CALL_SAFE_MEM_TTL_MS - (Date.now() - mem.savedAt)) / 60000));
+        memLbl.textContent = `🛡️ 통화 모드: 안전모드 기억 중 (${remMin}분 남음)`;
+      } else {
+        memLbl.textContent = "🛡️ 통화 연결 모드: 자동 (P2P 우선)";
+      }
+    }
+    if (memResetBtn) {
+      memResetBtn.classList.toggle("hidden", !mem);
+    }
+  }
+
+  function formatCallVideoQualityTag(w, h, fps, isOff = false) {
+    if (isOff) return "OFF";
+    const width = Number(w || 0);
+    const height = Number(h || 0);
+    if (!width || !height) return "--";
+    const shortSide = Math.min(width, height);
+    const fpsNum = Math.round(Number(fps || 0));
+    return fpsNum > 0 ? `${shortSide}p(${fpsNum})` : `${shortSide}p`;
+  }
+
+  function formatCallLiveSpeed(kbps) {
+    const val = Math.max(0, Math.round(Number(kbps || 0)));
+    if (val >= 1000) return `${(val / 1000).toFixed(1)}Mbps`;
+    return `${val}kbps`;
+  }
+
+  function updateCallNetHudUI(text = "", modeClass = "") {
+    if (!callNetHud) return;
+    if (myRole !== "ko" || !showCallNetHud || callState !== "active") {
+      callNetHud.classList.add("hidden");
+      return;
+    }
+    if (text) {
+      callNetHud.textContent = text;
+    } else if (!callNetHud.textContent) {
+      const initTag = activeCallNetMode === "tcp_low"
+        ? "🛡️ TCP443(절약)"
+        : (activeCallNetMode === "tcp_safe" ? "🛡️ TCP443" : "연결 확인 중");
+      callNetHud.textContent = `${initTag} · ${formatBytesHuman(callAccumulatedBytes + lastSessionTotalBytes)}`;
+    }
+    callNetHud.classList.remove("mode-tcp", "mode-warn");
+    if (modeClass) callNetHud.classList.add(modeClass);
+    callNetHud.classList.remove("hidden");
+  }
+
+  // 네트워크 전환 감지(Wi-Fi 복귀 시 안전모드 기억 자동 해제)
+  try {
+    const connObj = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    if (connObj && typeof connObj.addEventListener === "function") {
+      connObj.addEventListener("change", () => {
+        const mem = loadRememberedCallSafeMem();
+        if (!mem) updateCallDiagPrefsUI();
+      });
+    }
+  } catch {}
+
+  function getIceConfigForCallMode(mode) {
+    const norm = normalizeCallNetMode(mode);
+    return (norm === "tcp_safe" || norm === "tcp_low") ? ICE_CONFIG_TCP_SAFE : ICE_CONFIG;
+  }
+
+  function applyPreferredVideoCodecs(peerConn) {
+    try {
+      if (!peerConn || typeof peerConn.getTransceivers !== "function") return;
+      if (typeof RTCRtpReceiver === "undefined" || typeof RTCRtpReceiver.getCapabilities !== "function") return;
+      const caps = RTCRtpReceiver.getCapabilities("video");
+      if (!caps || !Array.isArray(caps.codecs) || caps.codecs.length === 0) return;
+
+      const rankCodec = (c) => {
+        const mt = String((c && c.mimeType) || "").toLowerCase();
+        if (mt === "video/h264") return 0;
+        if (mt === "video/vp8") return 1;
+        if (mt === "video/rtx" || mt === "video/red" || mt === "video/ulpfec") return 3;
+        return 2;
+      };
+      const sorted = caps.codecs.slice().sort((a, b) => rankCodec(a) - rankCodec(b));
+      peerConn.getTransceivers().forEach((tr) => {
+        if (!tr || typeof tr.setCodecPreferences !== "function") return;
+        const kind = (tr.sender && tr.sender.track && tr.sender.track.kind) || (tr.receiver && tr.receiver.track && tr.receiver.track.kind);
+        if (kind === "video") {
+          try { tr.setCodecPreferences(sorted); } catch {}
+        }
+      });
+    } catch {}
+  }
+
+  function inspectSelectedRouteFromStats(stats) {
+    let selectedPair = null;
+    let transportPairId = "";
+    stats.forEach((r) => {
+      if (r.type === "transport" && r.selectedCandidatePairId) {
+        transportPairId = r.selectedCandidatePairId;
+      }
+    });
+    if (transportPairId && typeof stats.get === "function") {
+      selectedPair = stats.get(transportPairId) || null;
+    }
+    if (!selectedPair) {
+      stats.forEach((r) => {
+        if (r.type === "candidate-pair" && r.state === "succeeded" && (r.nominated || r.selected)) {
+          selectedPair = r;
+        }
+      });
+    }
+    if (!selectedPair) {
+      return { label: "", detail: "", isRelay: false, isTcp: false };
+    }
+    const local = (selectedPair.localCandidateId && typeof stats.get === "function") ? stats.get(selectedPair.localCandidateId) : null;
+    const remote = (selectedPair.remoteCandidateId && typeof stats.get === "function") ? stats.get(selectedPair.remoteCandidateId) : null;
+    const lType = String((local && local.candidateType) || "");
+    const rType = String((remote && remote.candidateType) || "");
+    const lProto = String((local && (local.relayProtocol || local.protocol)) || "").toLowerCase();
+    const rProto = String((remote && (remote.relayProtocol || remote.protocol)) || "").toLowerCase();
+    const isRelay = (lType === "relay" || rType === "relay");
+    const isTcp = (lProto === "tls" || lProto === "tcp" || rProto === "tls" || rProto === "tcp");
+    const detail = `${lType || "?"}(${lProto || "?"})->${rType || "?"}(${rProto || "?"})`;
+
+    if (isRelay) {
+      if (isTcp || activeCallNetMode === "tcp_safe" || activeCallNetMode === "tcp_low") {
+        const tag = activeCallNetMode === "tcp_low" ? "🛡️ TCP443(절약)" : "🛡️ TCP443";
+        return { label: tag, detail, isRelay: true, isTcp: true };
+      }
+      return { label: "TURN-UDP", detail, isRelay: true, isTcp: false };
+    }
+    return { label: isTcp ? "P2P-TCP" : "P2P", detail, isRelay: false, isTcp };
   }
 
   async function resetActiveVideoCall() {
     if (myRole !== "ko" || callState !== "active" || isResettingCall || isStartingCall || !roomPass) return;
     triggerSilentAudioFocus();
     prepareLiveAudioContext();
+
+    // 수동 재연결(🔁): 일반모드였다면 즉시 안전모드(TCP 443)로 승격, 이미 안전모드에서 멈춰 있으면 초저화질(tcp_low)로 승격
+    let targetMode = "tcp_safe";
+    if (activeCallNetMode === "tcp_safe" && (videoFreezeStreakSec >= 3 || freezeStreakSec >= 2 || noMediaStreakSec >= 5)) {
+      targetMode = "tcp_low";
+    } else if (activeCallNetMode === "tcp_low") {
+      targetMode = "tcp_low";
+    }
+
     const newCallId = Math.max(Date.now(), (activeCallId || 0) + 1);
     isResettingCall = true;
     try {
       remoteStatusBadge.classList.remove("test-badge", "top-badge");
-      remoteStatusBadge.textContent = t().callResetting;
+      remoteStatusBadge.textContent = targetMode === "tcp_low" ? t().callSwitchingLow : t().callSwitchingSafe;
       remoteStatusBadge.classList.remove("hidden");
 
       await fetch(`${getCallSignalUrl(newCallId)}.json`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ createdAt: newCallId })
+        body: JSON.stringify({ createdAt: newCallId, netMode: targetMode })
       });
       await patchRoom({
         callMeta: {
+          ...(roomState.callMeta || {}),
           status: "active",
           caller: myRole,
           callId: newCallId,
-          resetAt: newCallId
+          resetAt: newCallId,
+          netMode: targetMode,
+          [`camOff_${myRole}`]: isCamOff
         }
       });
-      await restartVideoCallSession(newCallId, true, true);
+      await restartVideoCallSession(newCallId, true, true, targetMode, { reuseStream: false });
     } catch {
       isResettingCall = false;
     }
   }
 
-  async function restartVideoCallSession(newCallId, asCaller, alreadyLocked = false) {
+  async function restartVideoCallSession(newCallId, asCaller, alreadyLocked = false, targetNetMode = "", opts = {}) {
     if (callState !== "active" || (!alreadyLocked && isResettingCall)) return;
     isResettingCall = true;
+    if (calleeResetFallbackTimer) {
+      clearTimeout(calleeResetFallbackTimer);
+      calleeResetFallbackTimer = null;
+    }
     try {
+      const nextMode = normalizeCallNetMode(targetNetMode || activeCallNetMode);
+      activeCallNetMode = nextMode;
+      tcpQualityStage = 0;
+
+      // 이전 세션에서 누적된 전송/수신 바이트를 통화 전체 누적량에 합산
+      if (lastSessionTotalBytes > 0) {
+        callAccumulatedBytes += lastSessionTotalBytes;
+        lastSessionTotalBytes = 0;
+      }
+
       remoteStatusBadge.classList.remove("test-badge", "top-badge");
-      remoteStatusBadge.textContent = t().callResetting;
+      remoteStatusBadge.textContent = nextMode === "tcp_low"
+        ? t().callSwitchingLow
+        : (nextMode === "tcp_safe" ? t().callSwitchingSafe : t().callResetting);
       remoteStatusBadge.classList.remove("hidden");
       hideUnmuteAudioBadge();
 
       if (signalPollTimer) { clearInterval(signalPollTimer); signalPollTimer = null; }
       if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
       stopMediaWatchdog();
-      stopLiveTranslateEngine(false);
 
       closeSubtitleDataChannel();
       if (pc) {
@@ -22027,24 +22393,34 @@ ${getHonorificRule(myRole)}
         pc.close();
         pc = null;
       }
-      if (localStream) {
-        localStream.getTracks().forEach(tr => tr.stop());
-        localStream = null;
+
+      const canReuseStream = Boolean(
+        opts.reuseStream &&
+        localStream &&
+        localStream.getAudioTracks().some(tr => tr.readyState === "live") &&
+        localStream.getVideoTracks().some(tr => tr.readyState === "live")
+      );
+
+      if (!canReuseStream) {
+        stopLiveTranslateEngine(false);
+        if (localStream) {
+          localStream.getTracks().forEach(tr => tr.stop());
+          localStream = null;
+        }
+        localVideo.srcObject = null;
+        const freshStream = await acquireVideoStream(currentFacingMode);
+        if (callState !== "active") {
+          freshStream.getTracks().forEach(tr => tr.stop());
+          return;
+        }
+        freshStream.getAudioTracks().forEach(tr => { tr.enabled = !isMuted; });
+        freshStream.getVideoTracks().forEach(tr => { tr.enabled = !isCamOff; });
+        localStream = freshStream;
+        refreshCallCameraZoomCapabilities();
       }
 
       remoteVideo.srcObject = null;
-      localVideo.srcObject = null;
-
-      const freshStream = await acquireVideoStream(currentFacingMode);
-      if (callState !== "active") {
-        freshStream.getTracks().forEach(tr => tr.stop());
-        return;
-      }
-      freshStream.getAudioTracks().forEach(tr => { tr.enabled = !isMuted; });
-      freshStream.getVideoTracks().forEach(tr => { tr.enabled = !isCamOff; });
       const prevSignalCallId = activeCallId;
-      localStream = freshStream;
-      refreshCallCameraZoomCapabilities();
       activeCallId = newCallId;
       isCaller = asCaller;
       if (roomPass && prevSignalCallId && prevSignalCallId !== newCallId) {
@@ -22055,17 +22431,18 @@ ${getHonorificRule(myRole)}
       }
 
       syncLocalVideoPreview();
-      await initPeerConnection();
+      await initPeerConnection(nextMode);
       startSignalPolling();
       if (asCaller) {
         await sendOffer(false);
       }
-      if (isLiveTranslateEnabled && !isMuted) {
+      if (!canReuseStream && isLiveTranslateEnabled && !isMuted) {
         prepareLiveAudioContext();
         startLiveTranslateEngine();
       }
       updateVideoControlButtons();
       updateLiveCallUI();
+      updateCallNetHudUI();
     } catch {
       remoteStatusBadge.textContent = t().callReconnecting;
     } finally {
@@ -22096,18 +22473,21 @@ ${getHonorificRule(myRole)}
     showPipBtn.classList.add("hidden");
 
     remoteStatusBadge.classList.remove("test-badge", "top-badge");
-    remoteStatusBadge.textContent = t().callConnecting;
+    remoteStatusBadge.textContent = activeCallNetMode === "tcp_safe"
+      ? t().callSwitchingSafe
+      : t().callConnecting;
     remoteStatusBadge.classList.remove("hidden");
 
     if (!keepCurrentLayout) isVideoFull = true;
     lastOverlayMsgTs = getLatestMessageTs();
     applyVideoLayout();
     syncLocalVideoPreview();
+    updateCallNetHudUI();
     requestWakeLock();
   }
 
   async function startCallerWebRTC() {
-    await initPeerConnection();
+    await initPeerConnection(activeCallNetMode);
     startSignalPolling();
     await sendOffer(false);
     isLiveTranslateEnabled = true;
@@ -22120,85 +22500,135 @@ ${getHonorificRule(myRole)}
       clearInterval(mediaWatchdogTimer);
       mediaWatchdogTimer = null;
     }
+    if (calleeResetFallbackTimer) {
+      clearTimeout(calleeResetFallbackTimer);
+      calleeResetFallbackTimer = null;
+    }
     lastInboundVideoBytes = -1;
     lastInboundAudioBytes = -1;
+    lastInboundAudioPackets = -1;
     lastInboundFrames = -1;
+    lastOutboundFrames = -1;
+    lastStatsSampleAt = 0;
     freezeStreakSec = 0;
     videoFreezeStreakSec = 0;
+    noMediaStreakSec = 0;
+    healthyDecodeStreakSec = 0;
     consecutiveReconnectFails = 0;
   }
 
   function nudgeRemoteVideoDecoder() {
+    // 주의: remoteVideo.srcObject = null 강제 재부착은 모바일 하드웨어 디코더를 멈추게 하므로 금지.
+    // 일시정지된 <video> 재생만 부드럽게 깨움.
     try {
-      const stream = remoteVideo.srcObject;
-      if (!stream) return;
-      if (remoteVideo.paused) {
+      if (remoteVideo.srcObject && remoteVideo.paused) {
+        remoteVideo.muted = isRemoteMuted;
+        remoteVideo.volume = 1.0;
         remoteVideo.play().catch(() => {});
-        return;
       }
-      // 멈춘 모바일 하드웨어 디코더 깨우기 (srcObject 가벼운 재연결)
-      remoteVideo.srcObject = null;
-      remoteVideo.srcObject = stream;
-      remoteVideo.muted = isRemoteMuted;
-      remoteVideo.volume = 1.0;
-      remoteVideo.play().catch(() => {});
     } catch {}
   }
 
-  async function triggerFullSessionReset(reason = "") {
+  async function triggerFullSessionReset(reason = "", targetNetMode = "") {
     if (callState !== "active" || isResettingCall || isStartingCall || !roomPass || !activeCallId) return;
     const now = Date.now();
-    if (now - lastFullAutoResetAt < 20000) return;
+    if (now - lastFullAutoResetAt < 10000) return;
     lastFullAutoResetAt = now;
     consecutiveReconnectFails = 0;
 
+    const nextMode = normalizeCallNetMode(targetNetMode || activeCallNetMode);
     remoteStatusBadge.classList.remove("test-badge", "top-badge");
-    remoteStatusBadge.textContent = reason ? `${t().callResetting} (${reason})` : t().callResetting;
+    remoteStatusBadge.textContent = nextMode === "tcp_low"
+      ? t().callSwitchingLow
+      : (nextMode === "tcp_safe" ? t().callSwitchingSafe : (reason ? `${t().callResetting} (${reason})` : t().callResetting));
     remoteStatusBadge.classList.remove("hidden");
 
-    if (isCaller) {
+    const launchAsSessionLead = async () => {
       const newCallId = Math.max(Date.now(), (activeCallId || 0) + 1);
       isResettingCall = true;
       try {
         await fetch(`${getCallSignalUrl(newCallId)}.json`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ createdAt: newCallId })
+          body: JSON.stringify({ createdAt: newCallId, netMode: nextMode })
         });
         await patchRoom({
           callMeta: {
+            ...(roomState.callMeta || {}),
             status: "active",
             caller: myRole,
             callId: newCallId,
-            resetAt: newCallId
+            resetAt: newCallId,
+            netMode: nextMode,
+            [`camOff_${myRole}`]: isCamOff
           }
         });
-        await restartVideoCallSession(newCallId, true, true);
+        await restartVideoCallSession(newCallId, true, true, nextMode, { reuseStream: true });
       } catch {
         isResettingCall = false;
       }
+    };
+
+    if (isCaller) {
+      await launchAsSessionLead();
     } else {
+      const requestedFromCallId = activeCallId;
       fetch(`${getCallSignalUrl(activeCallId)}/fullResetReq.json`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ts: now, by: myRole, reason })
+        body: JSON.stringify({ ts: now, by: myRole, reason, targetMode: nextMode })
       }).catch(() => {});
+
+      // 발신자(Caller)가 4초 안에 응답하지 못하면 수신자가 직접 새 세션(안전모드)을 주도해 영구 멈춤 방지
+      if (calleeResetFallbackTimer) clearTimeout(calleeResetFallbackTimer);
+      calleeResetFallbackTimer = setTimeout(() => {
+        calleeResetFallbackTimer = null;
+        if (callState === "active" && !isResettingCall && activeCallId === requestedFromCallId) {
+          launchAsSessionLead();
+        }
+      }, 4000);
     }
+  }
+
+  function triggerSmartCallRecovery(reason = "") {
+    if (callState !== "active" || !pc || !activeCallId || isResettingCall) return;
+    const now = Date.now();
+    if (now - lastFullAutoResetAt < 10000) return;
+
+    let nextMode = activeCallNetMode;
+    if (activeCallNetMode === "auto") {
+      nextMode = "tcp_safe";
+      callSafeModeAttempts = 1;
+    } else if (activeCallNetMode === "tcp_safe") {
+      callSafeModeAttempts++;
+      nextMode = (callSafeModeAttempts >= 2) ? "tcp_low" : "tcp_safe";
+    } else {
+      nextMode = "tcp_low";
+    }
+
+    const iceSt = pc ? `${pc.iceConnectionState}/${pc.connectionState}` : "no_pc";
+    logAppError(
+      "webrtc_freeze",
+      `${reason} | ${activeCallNetMode}->${nextMode} | ${currentCallRouteDetail || currentCallRouteLabel || "no_pair"} | ice=${iceSt} | ${getCompactNetInfo()}`
+    );
+    triggerFullSessionReset(reason, nextMode);
   }
 
   function triggerAutoReconnect(reason = "") {
     if (callState !== "active" || !pc || !activeCallId || isResettingCall) return;
+    // 일반모드(UDP)에서 끊기거나 멈추면 헛도는 iceRestart 대신 즉시 TLS 443 안전모드 새 세션으로 전환
+    if (activeCallNetMode === "auto") {
+      triggerSmartCallRecovery(reason || "auto");
+      return;
+    }
     const now = Date.now();
     if (now - lastReconnectAttemptAt < 4500) return;
     lastReconnectAttemptAt = now;
     consecutiveReconnectFails++;
-
-    // 2회 연속 ICE 재협상으로도 복구되지 않으면 새 세션으로 자동 초기화
-    if (consecutiveReconnectFails >= 3) {
-      triggerFullSessionReset(reason || "auto");
+    if (consecutiveReconnectFails >= 2) {
+      triggerSmartCallRecovery(reason || "tcp_retry");
       return;
     }
-
     remoteStatusBadge.classList.remove("test-badge", "top-badge");
     remoteStatusBadge.textContent = reason ? `${t().callReconnecting} (${reason})` : t().callReconnecting;
     remoteStatusBadge.classList.remove("hidden");
@@ -22218,9 +22648,15 @@ ${getHonorificRule(myRole)}
     if (mediaWatchdogTimer) return;
     lastInboundVideoBytes = -1;
     lastInboundAudioBytes = -1;
+    lastInboundAudioPackets = -1;
     lastInboundFrames = -1;
+    lastOutboundFrames = -1;
+    lastSessionTotalBytes = 0;
+    lastStatsSampleAt = Date.now();
     freezeStreakSec = 0;
     videoFreezeStreakSec = 0;
+    noMediaStreakSec = 0;
+    healthyDecodeStreakSec = 0;
 
     mediaWatchdogTimer = setInterval(async () => {
       if (callState !== "active" && callState !== "test") {
@@ -22242,89 +22678,206 @@ ${getHonorificRule(myRole)}
 
       try {
         const stats = await pc.getStats();
+        const nowTs = Date.now();
         let vBytes = -1;
         let vFrames = -1;
         let aBytes = -1;
+        let aPackets = -1;
+        let inVidW = 0;
+        let inVidH = 0;
+        let inVidFps = 0;
+        let outVidW = 0;
+        let outVidH = 0;
+        let outVidFps = 0;
+        let outVidFrames = -1;
+        let rxTotal = 0;
+        let txTotal = 0;
 
         stats.forEach(report => {
           if (report.type === "inbound-rtp") {
             const kind = report.kind || report.mediaType;
+            if (typeof report.bytesReceived === "number") rxTotal += report.bytesReceived;
             if (kind === "video") {
               if (typeof report.bytesReceived === "number") vBytes = report.bytesReceived;
               if (typeof report.framesDecoded === "number") vFrames = report.framesDecoded;
+              if (typeof report.frameWidth === "number" && report.frameWidth > 0) inVidW = report.frameWidth;
+              if (typeof report.frameHeight === "number" && report.frameHeight > 0) inVidH = report.frameHeight;
+              if (typeof report.framesPerSecond === "number" && report.framesPerSecond > 0) inVidFps = report.framesPerSecond;
             } else if (kind === "audio") {
               if (typeof report.bytesReceived === "number") aBytes = report.bytesReceived;
+              if (typeof report.packetsReceived === "number") aPackets = report.packetsReceived;
+            }
+          } else if (report.type === "outbound-rtp") {
+            const kind = report.kind || report.mediaType;
+            if (typeof report.bytesSent === "number") txTotal += report.bytesSent;
+            if (kind === "video") {
+              if (typeof report.frameWidth === "number" && report.frameWidth > 0) outVidW = report.frameWidth;
+              if (typeof report.frameHeight === "number" && report.frameHeight > 0) outVidH = report.frameHeight;
+              if (typeof report.framesPerSecond === "number" && report.framesPerSecond > 0) outVidFps = report.framesPerSecond;
+              if (typeof report.framesEncoded === "number") outVidFrames = report.framesEncoded;
             }
           }
         });
+
+        const route = inspectSelectedRouteFromStats(stats);
+        if (route.label) {
+          currentCallRouteLabel = route.label;
+          currentCallRouteDetail = route.detail;
+        }
+
+        const curSessionBytes = rxTotal + txTotal;
+        const elapsedSec = Math.max(0.5, (nowTs - (lastStatsSampleAt || (nowTs - 1000))) / 1000);
+        const totalDeltaBytes = Math.max(0, curSessionBytes - lastSessionTotalBytes);
+        const liveKbps = Math.round((totalDeltaBytes * 8) / (elapsedSec * 1000));
+        lastSessionTotalBytes = curSessionBytes;
+        lastStatsSampleAt = nowTs;
+
+        const cumulativeBytes = callAccumulatedBytes + curSessionBytes;
+        const routeTag = currentCallRouteLabel || (activeCallNetMode === "tcp_low" ? "🛡️ TCP443(절약)" : (activeCallNetMode === "tcp_safe" ? "🛡️ TCP443" : "연결 중"));
 
         const hasBaseline = (lastInboundVideoBytes >= 0 || lastInboundAudioBytes >= 0 || lastInboundFrames >= 0);
         if (!hasBaseline) {
           if (vBytes > 0 || aBytes > 0 || vFrames > 0) {
             lastInboundVideoBytes = vBytes;
             lastInboundAudioBytes = aBytes;
+            lastInboundAudioPackets = aPackets;
             lastInboundFrames = vFrames;
             freezeStreakSec = 0;
             videoFreezeStreakSec = 0;
+            noMediaStreakSec = 0;
+          } else {
+            noMediaStreakSec++;
+            updateCallNetHudUI(`${routeTag} · 대기 ${noMediaStreakSec}초 · ${formatBytesHuman(cumulativeBytes)}`, noMediaStreakSec >= 5 ? "mode-warn" : (activeCallNetMode !== "auto" ? "mode-tcp" : ""));
+            if (noMediaStreakSec >= 8) {
+              triggerSmartCallRecovery("no_media");
+            }
           }
           return;
         }
 
+        noMediaStreakSec = 0;
         const vFramesDelta = (vFrames >= 0 && lastInboundFrames >= 0) ? (vFrames - lastInboundFrames) : 0;
         const vBytesDelta = (vBytes >= 0 && lastInboundVideoBytes >= 0) ? (vBytes - lastInboundVideoBytes) : 0;
         const aBytesDelta = (aBytes >= 0 && lastInboundAudioBytes >= 0) ? (aBytes - lastInboundAudioBytes) : 0;
+        const aPacketsDelta = (aPackets >= 0 && lastInboundAudioPackets >= 0) ? (aPackets - lastInboundAudioPackets) : 0;
 
-        // 실제 프레임 디코딩 증가 여부 (재전송/패딩 패킷에 속지 않음)
         const videoDecodedMoved = vFramesDelta > 0;
-        // 단순 무음/keepalive(수십 바이트) 제외, 의미 있는 음성 수신 여부
-        const audioReallyMoved = aBytesDelta >= 150;
+        // 단순 무음/제어 패킷에 속지 않도록 실제 패킷 수(>=6pkt/s)와 바이트(>=280B/s) 모두 확인
+        const audioReallyMoved = (aPacketsDelta >= 6 && aBytesDelta >= 280) || aBytesDelta >= 700;
 
         if (vBytes >= 0) lastInboundVideoBytes = vBytes;
         if (aBytes >= 0) lastInboundAudioBytes = aBytes;
+        if (aPackets >= 0) lastInboundAudioPackets = aPackets;
         if (vFrames >= 0) lastInboundFrames = vFrames;
 
-        const remoteStreamObj = remoteVideo.srcObject;
-        const remoteVideoTrack = (remoteStreamObj && typeof remoteStreamObj.getVideoTracks === "function")
-          ? remoteStreamObj.getVideoTracks()[0]
-          : null;
-        const hasLiveRemoteVideo = Boolean(remoteVideoTrack && remoteVideoTrack.readyState === "live" && !remoteVideoTrack.muted);
+        const partnerCamOff = Boolean(roomState.callMeta && roomState.callMeta[`camOff_${getOtherRole()}`]);
+        const expectRemoteVideo = !partnerCamOff;
 
         if (videoDecodedMoved) {
           videoFreezeStreakSec = 0;
-        } else if (hasLiveRemoteVideo) {
-          videoFreezeStreakSec++;
+          freezeStreakSec = 0;
+          healthyDecodeStreakSec++;
+        } else {
+          if (expectRemoteVideo) {
+            videoFreezeStreakSec++;
+          } else {
+            videoFreezeStreakSec = 0;
+          }
+          if (!audioReallyMoved) {
+            freezeStreakSec++;
+            healthyDecodeStreakSec = 0;
+          } else {
+            freezeStreakSec = 0;
+            if (partnerCamOff) {
+              healthyDecodeStreakSec++;
+            } else {
+              healthyDecodeStreakSec = 0;
+            }
+          }
         }
 
-        if (videoDecodedMoved || audioReallyMoved) {
-          freezeStreakSec = 0;
+        const outFramesDelta = (outVidFrames >= 0 && lastOutboundFrames >= 0) ? Math.max(0, outVidFrames - lastOutboundFrames) : 0;
+        if (outVidFrames >= 0) lastOutboundFrames = outVidFrames;
+
+        if (!inVidW || !inVidH) {
+          if (remoteVideo && remoteVideo.videoWidth > 0 && remoteVideo.videoHeight > 0) {
+            inVidW = remoteVideo.videoWidth;
+            inVidH = remoteVideo.videoHeight;
+          }
+        }
+        if (!outVidW || !outVidH) {
+          if (localVideo && localVideo.videoWidth > 0 && localVideo.videoHeight > 0) {
+            outVidW = localVideo.videoWidth;
+            outVidH = localVideo.videoHeight;
+          }
+        }
+        if (!inVidFps && vFramesDelta > 0) inVidFps = vFramesDelta / elapsedSec;
+        if (!outVidFps && outFramesDelta > 0) outVidFps = outFramesDelta / elapsedSec;
+
+        const isFreezingNow = (freezeStreakSec >= 2) || (expectRemoteVideo && videoFreezeStreakSec >= 2);
+        const myQualTag = formatCallVideoQualityTag(outVidW, outVidH, outVidFps, isCamOff);
+        const remoteQualTag = formatCallVideoQualityTag(inVidW, inVidH, isFreezingNow ? 0 : inVidFps, partnerCamOff);
+
+        const hudModeCls = isFreezingNow
+          ? "mode-warn"
+          : ((route.isTcp || activeCallNetMode !== "auto") ? "mode-tcp" : "");
+        const hudLine1 = isFreezingNow
+          ? `⚠️ ${routeTag} · 정지 ${Math.max(freezeStreakSec, videoFreezeStreakSec)}초 · ${formatBytesHuman(cumulativeBytes)}`
+          : `${routeTag} · ${formatCallLiveSpeed(liveKbps)} · ${formatBytesHuman(cumulativeBytes)}`;
+        const hudLine2 = `나 ${myQualTag} · 상대 ${remoteQualTag}`;
+        updateCallNetHudUI(`${hudLine1}\n${hudLine2}`, hudModeCls);
+
+        // 정상 디코딩 유지 시 처리: 배지 숨김 · 15초 연속 정상 시 안전모드 기억 · 안정 시 단계적 720p 자동 상향
+        if (!isFreezingNow && healthyDecodeStreakSec >= 2) {
           const st = pc.iceConnectionState;
           const cst = pc.connectionState;
-          if ((st === "connected" || st === "completed") && cst !== "failed" && cst !== "disconnected" && videoFreezeStreakSec < 3) {
-            consecutiveReconnectFails = 0;
+          if ((st === "connected" || st === "completed") && cst !== "failed" && cst !== "disconnected") {
             remoteStatusBadge.classList.add("hidden");
           }
-          // 소리는 들어와도 화면 디코딩만 멈춘 경우
-          if (videoFreezeStreakSec === 3) {
-            nudgeRemoteVideoDecoder();
-          } else if (videoFreezeStreakSec >= 5 && vBytesDelta < 1000) {
-            triggerAutoReconnect("video");
-          } else if (videoFreezeStreakSec >= 7) {
-            triggerAutoReconnect("video");
+          if (healthyDecodeStreakSec === 15) {
+            consecutiveReconnectFails = 0;
+            callSafeModeAttempts = 0;
+            if (activeCallNetMode === "tcp_safe" || activeCallNetMode === "tcp_low") {
+              rememberCallSafeMode("tcp_safe");
+            }
           }
-        } else {
-          freezeStreakSec++;
-          if (freezeStreakSec === 2) {
-            nudgeRemoteVideoDecoder();
+          if (activeCallNetMode === "tcp_safe") {
+            if (healthyDecodeStreakSec === 15 && tcpQualityStage < 1) {
+              tcpQualityStage = 1;
+              applyVideoBitrateLimit();
+            } else if (healthyDecodeStreakSec === 35 && tcpQualityStage < 2) {
+              tcpQualityStage = 2;
+              applyVideoBitrateLimit();
+            }
+          } else if (activeCallNetMode === "tcp_low") {
+            if (healthyDecodeStreakSec === 25 && tcpQualityStage < 1) {
+              tcpQualityStage = 1;
+              applyVideoBitrateLimit();
+            } else if (healthyDecodeStreakSec === 50 && tcpQualityStage < 2) {
+              tcpQualityStage = 2;
+              applyVideoBitrateLimit();
+            }
           }
-          if (freezeStreakSec >= 3) {
-            triggerAutoReconnect("freeze");
-          }
+          return;
+        }
+
+        // 멈춤 감지 시 즉시 시각 표시 + 자동 안전모드(TCP 443) 전환
+        if (freezeStreakSec === 2 || (expectRemoteVideo && videoFreezeStreakSec === 2)) {
+          nudgeRemoteVideoDecoder();
+          remoteStatusBadge.classList.remove("test-badge", "top-badge");
+          remoteStatusBadge.textContent = t().callReconnecting;
+          remoteStatusBadge.classList.remove("hidden");
+        }
+        if (freezeStreakSec >= 3) {
+          triggerSmartCallRecovery("freeze");
+        } else if (expectRemoteVideo && videoFreezeStreakSec >= 4) {
+          triggerSmartCallRecovery("video");
         }
       } catch {}
     }, 1000);
   }
 
-  async function initPeerConnection() {
+  async function initPeerConnection(netMode = "") {
     closeSubtitleDataChannel();
     if (pc) {
       pc.onicecandidate = null;
@@ -22342,8 +22895,11 @@ ${getHonorificRule(myRole)}
     lastReconnectAttemptAt = 0;
     lastHandledReconnectReqTs = Date.now();
     lastHandledFullResetReqTs = Date.now();
+    activeCallNetMode = normalizeCallNetMode(netMode || activeCallNetMode);
+    currentCallRouteLabel = "";
+    currentCallRouteDetail = "";
 
-    pc = new RTCPeerConnection(ICE_CONFIG);
+    pc = new RTCPeerConnection(getIceConfigForCallMode(activeCallNetMode));
     pc.ondatachannel = (event) => {
       if (event && event.channel && event.channel.label === "subtitles") {
         attachSubtitleDataChannel(event.channel);
@@ -22363,6 +22919,7 @@ ${getHonorificRule(myRole)}
       pc.addTrack(outVidTrack, localStream);
     }
 
+    applyPreferredVideoCodecs(pc);
     applyVideoBitrateLimit();
 
     pc.ontrack = (event) => {
@@ -22409,13 +22966,16 @@ ${getHonorificRule(myRole)}
         remoteStatusBadge.classList.add("hidden");
         freezeStreakSec = 0;
         videoFreezeStreakSec = 0;
-        consecutiveReconnectFails = 0;
+        noMediaStreakSec = 0;
+        applyVideoBitrateLimit();
         startCallTimer();
         startMediaWatchdog();
         if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
       } else if (st === "checking" || st === "new" || st === "connecting") {
         remoteStatusBadge.classList.remove("test-badge", "top-badge");
-        remoteStatusBadge.textContent = `${t().callConnecting} (${st})`;
+        remoteStatusBadge.textContent = activeCallNetMode === "tcp_safe"
+          ? t().callSwitchingSafe
+          : (activeCallNetMode === "tcp_low" ? t().callSwitchingLow : `${t().callConnecting} (${st})`);
         remoteStatusBadge.classList.remove("hidden");
       } else if (st === "failed") {
         if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
@@ -22451,6 +23011,10 @@ ${getHonorificRule(myRole)}
         handleConnectionStateDrop(pc.connectionState);
       }
     };
+
+    // ontrack 이전이라도 연결이 영원히 멈추지 않도록 워치독 즉시 가동
+    startMediaWatchdog();
+    updateCallNetHudUI();
   }
 
   async function applyVideoBitrateLimit() {
@@ -22458,11 +23022,53 @@ ${getHonorificRule(myRole)}
     try {
       const videoSender = pc.getSenders().find(s => s.track && s.track.kind === "video");
       if (!videoSender) return;
+      let maxBitrate = 1500000;
+      let maxFramerate = 30;
+      let scaleDown = 1;
+      if (activeCallNetMode === "tcp_low") {
+        if (tcpQualityStage >= 2) {
+          maxBitrate = 1000000;
+          maxFramerate = 24;
+          scaleDown = 1;
+        } else if (tcpQualityStage === 1) {
+          maxBitrate = 500000;
+          maxFramerate = 20;
+          scaleDown = 1.5;
+        } else {
+          maxBitrate = 200000;
+          maxFramerate = 12;
+          scaleDown = 2;
+        }
+      } else if (activeCallNetMode === "tcp_safe") {
+        if (tcpQualityStage >= 2) {
+          maxBitrate = 1400000;
+          maxFramerate = 30;
+          scaleDown = 1;
+        } else if (tcpQualityStage === 1) {
+          maxBitrate = 900000;
+          maxFramerate = 24;
+          scaleDown = 1;
+        } else {
+          maxBitrate = 450000;
+          maxFramerate = 20;
+          scaleDown = 1.5;
+        }
+      }
       const params = videoSender.getParameters();
       if (!params.encodings || params.encodings.length === 0) params.encodings = [{}];
-      params.encodings[0].maxBitrate = 500000;
-      params.degradationPreference = "maintain-framerate";
-      await videoSender.setParameters(params);
+      params.encodings[0].maxBitrate = maxBitrate;
+      params.encodings[0].maxFramerate = maxFramerate;
+      params.encodings[0].scaleResolutionDownBy = scaleDown;
+      params.degradationPreference = "balanced";
+      try {
+        await videoSender.setParameters(params);
+      } catch {
+        // 일부 구형 Safari에서 scaleResolutionDownBy/maxFramerate 거부 시 maxBitrate만 안전 적용
+        const fallbackParams = videoSender.getParameters();
+        if (!fallbackParams.encodings || fallbackParams.encodings.length === 0) fallbackParams.encodings = [{}];
+        fallbackParams.encodings[0].maxBitrate = maxBitrate;
+        await videoSender.setParameters(fallbackParams);
+      }
     } catch {}
   }
 
@@ -22507,6 +23113,7 @@ ${getHonorificRule(myRole)}
         }));
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
+        applyVideoBitrateLimit();
         await fetch(`${getCallSignalUrl(activeCallId)}/answer.json`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -22517,7 +23124,7 @@ ${getHonorificRule(myRole)}
       if (isCaller && data.fullResetReq && data.fullResetReq.ts > lastHandledFullResetReqTs) {
         lastHandledFullResetReqTs = data.fullResetReq.ts;
         isPollingSignaling = false;
-        await triggerFullSessionReset(data.fullResetReq.reason || "partner");
+        await triggerFullSessionReset(data.fullResetReq.reason || "partner", data.fullResetReq.targetMode || "");
         return;
       }
 
@@ -22536,6 +23143,7 @@ ${getHonorificRule(myRole)}
             type: data.answer.type,
             sdp: data.answer.sdp
           }));
+          applyVideoBitrateLimit();
         }
       }
 
@@ -22608,8 +23216,20 @@ ${getHonorificRule(myRole)}
     callModal.classList.add("hidden");
     remoteStatusBadge.classList.add("hidden");
     remoteStatusBadge.classList.remove("test-badge", "top-badge");
+    if (callNetHud) {
+      callNetHud.classList.add("hidden");
+      callNetHud.textContent = "";
+      callNetHud.classList.remove("mode-tcp", "mode-warn");
+    }
     hideUnmuteAudioBadge();
     isResettingCall = false;
+    activeCallNetMode = "auto";
+    callAccumulatedBytes = 0;
+    lastSessionTotalBytes = 0;
+    callSafeModeAttempts = 0;
+    tcpQualityStage = 0;
+    currentCallRouteLabel = "";
+    currentCallRouteDetail = "";
 
     isStartingCall = false;
     callState = "idle";
@@ -22658,20 +23278,24 @@ ${getHonorificRule(myRole)}
         return await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: { exact: mode },
-            width: { ideal: 640, max: 640 },
-            height: { ideal: 480, max: 480 },
-            frameRate: { ideal: 24, max: 24 }
+            width: { ideal: 1280, max: 1280 },
+            height: { ideal: 720, max: 720 },
+            frameRate: { ideal: 30, max: 30 }
           }
         });
-      } catch {
+      } catch {}
+      try {
         return await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: { ideal: mode },
-            width: { ideal: 640, max: 640 },
-            height: { ideal: 480, max: 480 }
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
           }
         });
-      }
+      } catch {}
+      return await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: mode } }
+      });
     };
 
     try {
@@ -22740,6 +23364,9 @@ ${getHonorificRule(myRole)}
       tr.enabled = !isCamOff;
     });
     localCamOffMask.classList.toggle("hidden", !isCamOff);
+    if (callState === "active" && roomPass) {
+      patchRoom({ [`callMeta/camOff_${myRole}`]: isCamOff });
+    }
     if (!isCamOff) {
       localVideoWrap.classList.remove("hidden");
       showPipBtn.classList.add("hidden");
@@ -23639,6 +24266,7 @@ ${getHonorificRule(myRole)}
       video_read: "영상 파일 읽기",
       video_convert: "MP4 변환",
       photo_send: "사진 전송",
+      webrtc_freeze: "영상통화 멈춤/전환",
       diag: "기기/권한 상태",
       js_error: "화면 스크립트",
       promise_err: "백그라운드 작업"
@@ -23738,6 +24366,18 @@ ${getHonorificRule(myRole)}
         catLabel,
         summary: "장시간 중단되어 서버 임시 업로드 세션이 만료되어 처음부터 다시 시작했습니다.",
         action: "앱이 자동으로 새 세션으로 재전송하므로 별도 조치가 필요 없습니다."
+      };
+    }
+
+    // 3-5) 영상통화 멈춤 감지 및 안전모드 자동 전환
+    if (cat === "webrtc_freeze") {
+      return {
+        known: true,
+        sevClass: "error-sev-warn",
+        badge: "🛡️ 안전모드 전환",
+        catLabel,
+        summary: "영상통화 중 화면·소리 멈춤이 감지되어 TCP 443 안전모드로 자동 전환했습니다.",
+        action: "자동으로 새 통로(TCP 443)로 복구됩니다. 반복되면 통화 중 경로 표시로 현재 망 상태를 확인해 보세요."
       };
     }
 
@@ -23940,6 +24580,7 @@ ${getHonorificRule(myRole)}
       <div class="usage-sub-note">※ 예상 요금은 v185 이후 실제 토큰 사용량 기준 추정치이며, 정확한 청구·크레딧 잔액은 위 ✨ AI Studio → Billing에서 확인하세요.<br>※ 일반 사진(500MB)·R2 동영상(9GB)은 180일 보관되며 ⭐ 보관 항목은 자동·수동 삭제에서 제외됩니다.</div>
     `;
 
+    updateCallDiagPrefsUI();
     const soloBtn = document.getElementById("koSoloVideoTestBtn");
     if (soloBtn) {
       soloBtn.disabled = (callState !== "idle" || isStartingCall);
