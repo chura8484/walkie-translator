@@ -3010,7 +3010,7 @@
     </div>
   </div>
   <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v192</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v193</button>
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
   <div class="push-settings-box">
     <div class="setting-row">
@@ -3183,7 +3183,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 192;
+  const APP_VERSION = 193;
   const VIDEO_PRELOAD_MAX_BYTES = 80 * 1024 * 1024;
   const VIDEO_IDB_CACHE_MAX_BYTES = 150 * 1024 * 1024;
   const VIDEO_DL_STALL_TIMEOUT_MS = 30000;
@@ -3379,6 +3379,237 @@
     103,70,115,82,1,112,79,81,72,121,6,1,93,103,80,120,1,121,85,91,
     127,6,93,118,115,96,1,102,89,7,21,126,90,123,68
   ];
+
+  const FB_AUTH_MASK = "anhem_fb_v193_";
+  const FB_AUTH_ENC_BYTES = [26,76,3,71,87,125,39,43,37,23,98,64,114,29,15,102,86,70,91,114,17,58,36,43,14,102,84,0,15,15,87,111,124,51,108,27,103,94,98,70,27,38,14,60,93,125,74,64,58,84,11,27,82,49,80,83,95,117,65,91,14,3,70,9,2,60,7,14,125,90,19,73,17,101,26,14,4,7,6,7,85,93,90,84,79,34];
+  const FB_AUTH_STORAGE_KEY = "wt_fb_auth_v1";
+  const _nativeFetch = window.fetch.bind(window);
+  let fbAuthCreds = null;
+  let fbIdToken = "";
+  let fbRefreshToken = "";
+  let fbTokenExpAt = 0;
+  let fbAuthPromise = null;
+  let fbAuthLastFailAt = 0;
+  let fbAuthRefreshTimer = null;
+
+  function decodeFirebaseAuthConfig(pass) {
+    if (!pass) return null;
+    try {
+      const k = `${FB_AUTH_MASK}${pass}`;
+      const raw = FB_AUTH_ENC_BYTES.map((b, i) =>
+        String.fromCharCode(b ^ k.charCodeAt(i % k.length))
+      ).join("");
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.k && parsed.e && parsed.p) return parsed;
+    } catch {}
+    return null;
+  }
+
+  function loadCachedFirebaseAuth() {
+    try {
+      const raw = localStorage.getItem(FB_AUTH_STORAGE_KEY);
+      if (!raw) return;
+      const obj = JSON.parse(raw);
+      if (obj && typeof obj.refreshToken === "string") {
+        fbRefreshToken = obj.refreshToken;
+      }
+      if (obj && typeof obj.idToken === "string" && Number(obj.expAt || 0) > Date.now() + 30000) {
+        fbIdToken = obj.idToken;
+        fbTokenExpAt = Number(obj.expAt);
+      }
+    } catch {}
+  }
+
+  function saveCachedFirebaseAuth(idToken, refreshToken, expiresInSec) {
+    fbIdToken = String(idToken || "");
+    if (refreshToken) fbRefreshToken = String(refreshToken);
+    const ttlMs = Math.max(300, Number(expiresInSec || 3600)) * 1000;
+    fbTokenExpAt = Date.now() + ttlMs;
+    try {
+      localStorage.setItem(FB_AUTH_STORAGE_KEY, JSON.stringify({
+        idToken: fbIdToken,
+        refreshToken: fbRefreshToken,
+        expAt: fbTokenExpAt
+      }));
+    } catch {}
+    scheduleFirebaseAuthRefresh();
+    try {
+      const statsModal = document.getElementById("modelStatsModal");
+      if (myRole === "ko" && statsModal && !statsModal.classList.contains("hidden")) {
+        renderModelStatsModal();
+      }
+    } catch {}
+  }
+
+  function scheduleFirebaseAuthRefresh() {
+    if (fbAuthRefreshTimer) {
+      clearTimeout(fbAuthRefreshTimer);
+      fbAuthRefreshTimer = null;
+    }
+    if (!roomPass || !fbTokenExpAt) return;
+    const waitMs = Math.max(60000, Math.min(48 * 60 * 1000, fbTokenExpAt - Date.now() - 8 * 60 * 1000));
+    fbAuthRefreshTimer = setTimeout(() => {
+      fbAuthRefreshTimer = null;
+      if (roomPass && !document.hidden) {
+        ensureFirebaseAuth(true).catch(() => {});
+      }
+    }, waitMs);
+  }
+
+  function clearFirebaseAuthState() {
+    if (fbAuthRefreshTimer) {
+      clearTimeout(fbAuthRefreshTimer);
+      fbAuthRefreshTimer = null;
+    }
+    fbAuthCreds = null;
+    fbIdToken = "";
+    fbRefreshToken = "";
+    fbTokenExpAt = 0;
+    fbAuthPromise = null;
+    fbAuthLastFailAt = 0;
+    try { localStorage.removeItem(FB_AUTH_STORAGE_KEY); } catch {}
+  }
+
+  function initFirebaseAuthForRoom(pass) {
+    fbAuthCreds = decodeFirebaseAuthConfig(pass);
+    loadCachedFirebaseAuth();
+    if (!fbIdToken || Date.now() >= (fbTokenExpAt - 5 * 60 * 1000)) {
+      ensureFirebaseAuth(false).catch(() => {});
+    } else {
+      scheduleFirebaseAuthRefresh();
+    }
+  }
+
+  async function fbAuthNativePost(url, contentType, bodyStr, timeoutMs = 8000) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      return await _nativeFetch(url, {
+        method: "POST",
+        headers: { "Content-Type": contentType },
+        body: bodyStr,
+        signal: ctrl.signal
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function ensureFirebaseAuth(forceRefresh = false) {
+    if (!fbAuthCreds && roomPass) {
+      fbAuthCreds = decodeFirebaseAuthConfig(roomPass);
+    }
+    if (!fbAuthCreds) return "";
+
+    const now = Date.now();
+    if (!forceRefresh && fbIdToken && now < (fbTokenExpAt - 120000)) {
+      return fbIdToken;
+    }
+    if (fbAuthPromise) return fbAuthPromise;
+    if (!forceRefresh && (now - fbAuthLastFailAt) < 4000) {
+      return fbIdToken || "";
+    }
+
+    fbAuthPromise = (async () => {
+      const creds = fbAuthCreds;
+      if (!creds) return "";
+      try {
+        // 1) 저장된 refreshToken이 있으면 가볍게 토큰 갱신 우선 시도
+        if (fbRefreshToken) {
+          try {
+            const rRes = await fbAuthNativePost(
+              `https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(creds.k)}`,
+              "application/x-www-form-urlencoded",
+              `grant_type=refresh_token&refresh_token=${encodeURIComponent(fbRefreshToken)}`,
+              8000
+            );
+            if (rRes.ok) {
+              const rData = await rRes.json();
+              if (rData && rData.id_token) {
+                saveCachedFirebaseAuth(rData.id_token, rData.refresh_token || fbRefreshToken, Number(rData.expires_in || 3600));
+                return fbIdToken;
+              }
+            } else if (rRes.status === 400 || rRes.status === 401) {
+              fbRefreshToken = "";
+            }
+          } catch {}
+        }
+
+        // 2) 최초 진입 또는 refreshToken 만료 시 이메일/비밀번호 자동 로그인
+        const sRes = await fbAuthNativePost(
+          `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(creds.k)}`,
+          "application/json",
+          JSON.stringify({ email: creds.e, password: creds.p, returnSecureToken: true }),
+          8000
+        );
+        if (sRes.ok) {
+          const sData = await sRes.json();
+          if (sData && sData.idToken) {
+            saveCachedFirebaseAuth(sData.idToken, sData.refreshToken || "", Number(sData.expiresIn || 3600));
+            return fbIdToken;
+          }
+        }
+        fbAuthLastFailAt = Date.now();
+        return fbIdToken || "";
+      } catch {
+        fbAuthLastFailAt = Date.now();
+        return fbIdToken || "";
+      } finally {
+        fbAuthPromise = null;
+      }
+    })();
+    return fbAuthPromise;
+  }
+
+  function appendFirebaseAuthParam(url, token) {
+    if (!url || !token) return url;
+    if (/[?&]auth=/.test(url)) {
+      return url.replace(/([?&]auth=)[^&]*/i, `$1${encodeURIComponent(token)}`);
+    }
+    return `${url}${url.includes("?") ? "&" : "?"}auth=${encodeURIComponent(token)}`;
+  }
+
+  function installFirebaseAuthFetchProxy() {
+    if (window.__wtFbAuthFetchWrapped) return;
+    window.__wtFbAuthFetchWrapped = true;
+    window.fetch = async function(input, init) {
+      const isStr = (typeof input === "string");
+      const urlStr = isStr ? input : (input && typeof input.url === "string" ? input.url : "");
+      if (!urlStr || !urlStr.startsWith(FIREBASE_DB_URL)) {
+        return _nativeFetch(input, init);
+      }
+
+      const isKeepalive = Boolean(init && init.keepalive);
+      if (isKeepalive) {
+        const authUrl = appendFirebaseAuthParam(urlStr, fbIdToken || "");
+        return _nativeFetch(isStr ? authUrl : new Request(authUrl, input), init);
+      }
+
+      let token = "";
+      const now = Date.now();
+      if (fbIdToken && now < (fbTokenExpAt - 60000)) {
+        token = fbIdToken;
+        if (now >= (fbTokenExpAt - 8 * 60 * 1000)) {
+          ensureFirebaseAuth(true).catch(() => {});
+        }
+      } else if (roomPass) {
+        token = await ensureFirebaseAuth(false);
+      }
+
+      const reqUrl1 = appendFirebaseAuthParam(urlStr, token);
+      let res = await _nativeFetch(isStr ? reqUrl1 : new Request(reqUrl1, input), init);
+
+      if (res.status === 401 && roomPass && !(init && init.signal && init.signal.aborted)) {
+        const freshToken = await ensureFirebaseAuth(true);
+        if (freshToken && freshToken !== token) {
+          const reqUrl2 = appendFirebaseAuthParam(urlStr, freshToken);
+          res = await _nativeFetch(isStr ? reqUrl2 : new Request(reqUrl2, input), init);
+        }
+      }
+      return res;
+    };
+  }
+  installFirebaseAuthFetchProxy();
 
   const UI = {
     ko: {
@@ -9212,6 +9443,7 @@
     stopIwcClockLoop();
     roomPass = pass;
     apiKey = decoded;
+    initFirebaseAuthForRoom(pass);
     localStorage.setItem("wt_pass", pass);
     lockScreen.classList.add("hidden");
     applyStaticText();
@@ -9569,6 +9801,7 @@
     clearAllVoiceProcessedCache();
     clearReplyTarget();
     localStorage.removeItem("wt_pass");
+    clearFirebaseAuthState();
     roomPass = "";
     apiKey = "";
     loadedMsgSyncTs = -1;
@@ -21644,6 +21877,9 @@ ${getHonorificRule(myRole)}
       clearAllAppNotifications();
       syncWakeLockState();
       if (roomPass) {
+        if (!fbIdToken || Date.now() >= (fbTokenExpAt - 10 * 60 * 1000)) {
+          ensureFirebaseAuth(true).catch(() => {});
+        }
         sendHeartbeat();
         pollRoom();
         if (callState === "idle") {
@@ -24568,6 +24804,7 @@ ${getHonorificRule(myRole)}
     koBoxEl.innerHTML = `
       <div class="app-info-row"><span>내 앱 버전</span><strong>v${APP_VERSION}</strong></div>
       <div class="app-info-row"><span>상대방 앱/기기</span><strong>${partnerDevStr}</strong></div>
+      <div class="app-info-row"><span>🔐 DB 보안 인증</span><strong>${fbIdToken ? "연결됨 (전용 UID)" : "연결 대기 중"}</strong></div>
       <div class="app-info-row"><span>${dbLabel}</span><strong>약 ${formatBytesHuman(dbInfo.totalBytes)} (${dbPct}%)</strong></div>
       <div class="app-info-row"><span>사진 보관 (180일/500MB)</span><strong>${activePhotos.length}장 · 약 ${formatBytesHuman(photoBytes)} (${photoPct}%)</strong></div>
       <div class="app-info-row"><span>R2 동영상 (180일/9GB)</span><strong>${r2Videos.length}개 · ${formatBytesHuman(r2Bytes)} (${r2Pct}%)</strong></div>
