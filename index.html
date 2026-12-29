@@ -277,23 +277,116 @@
       position: fixed;
       top: 48px;
       right: 10px;
-      width: 256px;
+      width: 274px;
       max-height: 82dvh;
       overflow-y: auto;
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+      border-radius: 14px;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.48);
       padding: 10px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
       z-index: 60;
     }
-    .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: bold; color: var(--text-sub); }
+    .setting-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .setting-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+      letter-spacing: 0.2px;
+    }
+    .setting-period-badge {
+      padding: 1px 6px;
+      border-radius: 8px;
+      background: rgba(128, 128, 128, 0.16);
+      color: var(--text-sub);
+      font-size: 10.5px;
+      font-weight: 700;
+    }
+    .setting-data-total-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: center;
+      padding: 2px 0 3px;
+    }
+    .setting-data-total-row strong {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--text);
+      letter-spacing: -0.3px;
+    }
+    .setting-data-breakdown-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 5px;
+    }
+    .setting-data-mini {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 4px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .setting-data-mini span { font-size: 10px; color: var(--text-muted); font-weight: 600; }
+    .setting-data-mini strong { font-size: 11px; color: var(--text-sub); font-weight: 800; white-space: nowrap; }
+    .setting-accordion-btn {
+      width: 100%;
+      padding: 2px 0;
+      border: none;
+      background: transparent;
+      color: var(--text-sub);
+      font-size: 12.5px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      cursor: pointer;
+    }
+    .setting-accordion-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .setting-accordion-body {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-top: 6px;
+      border-top: 1px solid var(--border);
+    }
+    .setting-accordion-body .ko-honorific-box {
+      padding-top: 6px;
+      border-top: 1px dashed var(--border);
+    }
+    .setting-accordion-body .ko-honorific-box:first-child {
+      padding-top: 0;
+      border-top: none;
+    }
+    .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; font-weight: bold; color: var(--text-sub); }
     .setting-btns { display: flex; gap: 5px; }
     .setting-btns button, .setting-full-btn {
-      padding: 6px 10px;
+      padding: 5px 10px;
       border: 1px solid var(--border);
       border-radius: 8px;
       background: var(--btn-bg);
@@ -304,9 +397,16 @@
     }
     .setting-btns button.active { background: #0078ff; color: #fff; border-color: #0078ff; }
     .setting-full-btn { width: 100%; text-align: center; padding: 8px; }
+    #modelStatsBtn {
+      background: transparent;
+      border-color: var(--border);
+      color: var(--text-sub);
+      font-size: 12px;
+      padding: 7px 10px;
+    }
     #modelStatsBtn:disabled { background: transparent; border-color: transparent; color: var(--text-muted); cursor: default; font-weight: 600; opacity: 0.85; padding: 4px 8px; }
     .usage-sub-note { font-size: 11px; color: var(--text-muted); line-height: 1.45; margin-top: 2px; }
-    .push-settings-box { display: flex; flex-direction: column; gap: 7px; padding-top: 8px; border-top: 1px solid var(--border); }
+    .push-settings-box { display: flex; flex-direction: column; gap: 7px; }
     .push-time-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 12px; color: var(--text-sub); }
     .push-time-row input[type="time"] { width: 88px; padding: 4px 5px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-size: 11.5px; }
     .push-relay-row { display: flex; gap: 4px; }
@@ -2098,7 +2198,9 @@
     .load-more-hint { text-align: center; font-size: 12px; color: var(--text-muted); padding: 4px 0 8px; cursor: pointer; }
 
     .date-divider { align-self: center; background: var(--divider-bg); color: var(--text-sub); font-size: 11px; font-weight: bold; padding: 4px 12px; border-radius: 12px; margin: 4px 0; }
-    .call-log-pill { align-self: center; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-sub); font-size: 12px; font-weight: bold; padding: 6px 14px; border-radius: 16px; display: flex; align-items: center; gap: 6px; }
+    .call-log-pill { align-self: center; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-sub); font-size: 12px; font-weight: bold; padding: 7px 14px; border-radius: 16px; display: inline-flex; flex-direction: column; align-items: center; gap: 3px; max-width: 92%; text-align: center; }
+    .call-log-main { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; }
+    .call-log-data { font-size: 11px; color: var(--text-muted); font-weight: 600; line-height: 1.3; }
     .call-log-time { font-size: 10px; color: var(--text-muted); font-weight: normal; }
 
     .bubble { position: relative; padding: 10px 13px; border-radius: 12px; min-width: 124px; max-width: 90%; line-height: 1.45; box-shadow: 0 1px 2px rgba(0,0,0,0.12); transition: box-shadow 0.2s; }
@@ -2721,12 +2823,6 @@
             <button id="callHudToggleBtn" onclick="toggleCallNetHudPref()">ON</button>
           </div>
         </div>
-        <div class="setting-row">
-          <span id="callSafeMemLabel">🛡️ 통화 연결 모드: 자동 (P2P 우선)</span>
-          <div class="setting-btns">
-            <button id="callSafeMemResetBtn" class="hidden" onclick="clearRememberedCallSafeModeUI()">일반 복귀</button>
-          </div>
-        </div>
       </div>
       <div class="console-link-row">
         <button class="console-link-btn" onclick="openServiceConsole('firebase')">🔥 Firebase</button>
@@ -3002,75 +3098,123 @@
 </div>
 
 <div id="settingsMenu" class="hidden">
-  <div class="setting-row">
-    <span id="settingFontLabel">글자 크기</span>
-    <div class="setting-btns">
-      <button id="fontDecBtn" onclick="changeFontSize(-2)">가-</button>
-      <button id="fontIncBtn" onclick="changeFontSize(2)">가+</button>
+  <div class="setting-card">
+    <div class="setting-card-head"><span id="settingGroupDisplay">화면 · 기본</span></div>
+    <div class="setting-row">
+      <span id="settingFontLabel">글자 크기</span>
+      <div class="setting-btns">
+        <button id="fontDecBtn" onclick="changeFontSize(-2)">가-</button>
+        <button id="fontIncBtn" onclick="changeFontSize(2)">가+</button>
+      </div>
+    </div>
+    <div class="setting-row">
+      <span id="settingThemeLabel">화면 테마</span>
+      <div class="setting-btns">
+        <button id="themeToggleBtn" onclick="toggleTheme()">☀️ 라이트</button>
+      </div>
+    </div>
+    <div id="settingLangRow" class="setting-row">
+      <span id="settingLangLabel">언어</span>
+      <div class="setting-btns">
+        <button id="btnKo" onclick="setRole('ko')">한국어</button>
+        <button id="btnVi" onclick="setRole('vi')">Tiếng Việt</button>
+      </div>
     </div>
   </div>
-  <button id="themeToggleBtn" class="setting-full-btn" onclick="toggleTheme()">☀️ 라이트 모드</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v193</button>
-  <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
-  <div class="push-settings-box">
-    <div class="setting-row">
-      <span id="settingPushLabel">🔔 푸시 알림</span>
-      <div class="setting-btns">
-        <button id="pushToggleBtn" onclick="togglePushEnabled()">OFF</button>
-      </div>
-    </div>
-    <div id="pushDetailRows" class="hidden" style="display:flex;flex-direction:column;gap:6px;">
-      <div class="push-time-row">
-        <span id="settingPushTimeLabel">⏰ 시간</span>
-        <input id="pushStartTime" type="time" value="08:00" onchange="savePushTimePrefs()" />
-        <span>~</span>
-        <input id="pushEndTime" type="time" value="22:00" onchange="savePushTimePrefs()" />
-      </div>
+
+  <div class="setting-card">
+    <div class="push-settings-box">
       <div class="setting-row">
-        <span id="settingPushVibLabel">📳 진동</span>
+        <span id="settingPushLabel">🔔 푸시 알림</span>
         <div class="setting-btns">
-          <button id="pushVibBtn" onclick="togglePushVibrate()">ON</button>
+          <button id="pushToggleBtn" onclick="togglePushEnabled()">OFF</button>
         </div>
       </div>
-      <button id="pushTestBtn" class="setting-full-btn hidden" onclick="scheduleTestPushToMe()">🧪 30초 후 테스트 알림</button>
-    </div>
-    <div id="pushRelayBox" class="push-relay-row hidden">
-      <input id="pushRelayInput" type="url" placeholder="https://...workers.dev" />
-      <button id="pushRelaySaveBtn" onclick="savePushRelayUrl()">저장</button>
-    </div>
-  </div>
-  <div id="koHonorificBox" class="ko-honorific-box hidden">
-    <div class="setting-row">
-      <span>💬 상대방 호칭</span>
-    </div>
-    <div class="push-relay-row">
-      <input id="koHonorificInput" type="text" placeholder="예: em be, 애기야, 이름" />
-      <button id="koHonorificSaveBtn" onclick="saveKoPartnerHonorific()">저장</button>
-    </div>
-  </div>
-  <div id="customGlossaryBox" class="ko-honorific-box">
-    <div class="setting-row">
-      <span id="settingGlossaryLabel">📖 자동 단어장 (고유명사)</span>
-    </div>
-    <div class="push-relay-row">
-      <input id="customGlossaryInput" type="text" placeholder="대화에서 자동 수집 (쉼표로 수정)" />
-      <button id="customGlossarySaveBtn" onclick="saveCustomGlossaryFromUI()">저장</button>
+      <div id="pushDetailRows" class="hidden" style="display:flex;flex-direction:column;gap:6px;">
+        <div class="push-time-row">
+          <span id="settingPushTimeLabel">⏰ 시간</span>
+          <input id="pushStartTime" type="time" value="08:00" onchange="savePushTimePrefs()" />
+          <span>~</span>
+          <input id="pushEndTime" type="time" value="22:00" onchange="savePushTimePrefs()" />
+        </div>
+        <div class="setting-row">
+          <span id="settingPushVibLabel">📳 진동</span>
+          <div class="setting-btns">
+            <button id="pushVibBtn" onclick="togglePushVibrate()">ON</button>
+          </div>
+        </div>
+        <button id="pushTestBtn" class="setting-full-btn hidden" onclick="scheduleTestPushToMe()">🧪 30초 후 테스트 알림</button>
+      </div>
+      <div id="pushRelayBox" class="push-relay-row hidden">
+        <input id="pushRelayInput" type="url" placeholder="https://...workers.dev" />
+        <button id="pushRelaySaveBtn" onclick="savePushRelayUrl()">저장</button>
+      </div>
     </div>
   </div>
-  <div id="contextBoardBox" class="ko-honorific-box">
-    <div class="setting-row">
-      <span id="settingContextBoardLabel">🧠 실시간 상황판 (자동)</span>
-      <button id="contextBoardResetBtn" class="context-board-reset-btn" onclick="clearContextBoardFromUI()">초기화</button>
+
+  <div id="settingsDataCard" class="setting-card">
+    <div class="setting-card-head">
+      <span id="settingDataTitle">📊 이달 내 데이터</span>
+      <span id="settingDataPeriod" class="setting-period-badge"></span>
     </div>
-    <div id="contextBoardView" class="context-board-view">감지된 상태 없음</div>
-  </div>
-  <div id="settingLangRow" class="setting-row">
-    <span id="settingLangLabel">언어</span>
-    <div class="setting-btns">
-      <button id="btnKo" onclick="setRole('ko')">한국어</button>
-      <button id="btnVi" onclick="setRole('vi')">Tiếng Việt</button>
+    <div class="setting-data-total-row">
+      <strong id="settingDataMyTotal">0 B</strong>
+    </div>
+    <div class="setting-data-breakdown-grid">
+      <div class="setting-data-mini">
+        <span id="settingDataCallLabel">통화</span>
+        <strong id="settingDataCallVal">0 B</strong>
+      </div>
+      <div class="setting-data-mini">
+        <span id="settingDataVideoLabel">영상</span>
+        <strong id="settingDataVideoVal">0 B</strong>
+      </div>
+      <div class="setting-data-mini">
+        <span id="settingDataChatLabel">채팅</span>
+        <strong id="settingDataChatVal">0 B</strong>
+      </div>
     </div>
   </div>
+
+  <div class="setting-card">
+    <button id="settingsTranslateToggleBtn" class="setting-accordion-btn" onclick="toggleSettingsTranslateSection()">
+      <span id="settingGroupTranslate">💬 번역 · 상황 설정</span>
+      <span class="setting-accordion-right">
+        <span id="settingsTranslateBadge"></span>
+        <span id="settingsTranslateArrow">▾</span>
+      </span>
+    </button>
+    <div id="settingsTranslateBody" class="setting-accordion-body hidden">
+      <div id="koHonorificBox" class="ko-honorific-box hidden">
+        <div class="setting-row">
+          <span>💬 상대방 호칭</span>
+        </div>
+        <div class="push-relay-row">
+          <input id="koHonorificInput" type="text" placeholder="예: em be, 애기야, 이름" />
+          <button id="koHonorificSaveBtn" onclick="saveKoPartnerHonorific()">저장</button>
+        </div>
+      </div>
+      <div id="customGlossaryBox" class="ko-honorific-box">
+        <div class="setting-row">
+          <span id="settingGlossaryLabel">📖 자동 단어장 (고유명사)</span>
+        </div>
+        <div class="push-relay-row">
+          <input id="customGlossaryInput" type="text" placeholder="대화에서 자동 수집 (쉼표로 수정)" />
+          <button id="customGlossarySaveBtn" onclick="saveCustomGlossaryFromUI()">저장</button>
+        </div>
+      </div>
+      <div id="contextBoardBox" class="ko-honorific-box">
+        <div class="setting-row">
+          <span id="settingContextBoardLabel">🧠 실시간 상황판 (자동)</span>
+          <button id="contextBoardResetBtn" class="context-board-reset-btn" onclick="clearContextBoardFromUI()">초기화</button>
+        </div>
+        <div id="contextBoardView" class="context-board-view">감지된 상태 없음</div>
+      </div>
+    </div>
+  </div>
+
+  <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v194 ›</button>
 </div>
 
 <section id="videoSection" class="hidden">
@@ -3183,7 +3327,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 193;
+  const APP_VERSION = 194;
   const VIDEO_PRELOAD_MAX_BYTES = 80 * 1024 * 1024;
   const VIDEO_IDB_CACHE_MAX_BYTES = 150 * 1024 * 1024;
   const VIDEO_DL_STALL_TIMEOUT_MS = 30000;
@@ -3734,10 +3878,18 @@
       deleteConfirm: "이 메시지를 삭제할까요?",
       deletePhotoConfirm: "이 사진을 삭제할까요?\n(채팅방과 모아보기에서 모두 삭제됩니다)",
       deleteVideoConfirm: "이 동영상을 삭제할까요?\n(채팅방과 모아보기에서 모두 삭제됩니다)",
+      settingGroupDisplay: "화면 · 기본",
+      settingGroupTranslate: "💬 번역 · 상황 설정",
+      settingTheme: "화면 테마",
+      callDataLabel: "데이터",
+      settingDataTitle: "📊 이달 내 데이터",
+      settingDataSubCall: "통화",
+      settingDataSubVideo: "영상",
+      settingDataSubChat: "채팅",
       settingFont: "글자 크기",
       settingLang: "언어",
-      themeToLight: "☀️ 라이트 모드",
-      themeToDark: "🌙 다크 모드",
+      themeToLight: "☀️ 라이트",
+      themeToDark: "🌙 다크",
       fontDec: "가-",
       fontInc: "가+",
       stkSmaller: "작게 -",
@@ -3955,10 +4107,18 @@
       deleteConfirm: "Bạn muốn xóa tin nhắn này?",
       deletePhotoConfirm: "Bạn muốn xóa ảnh này?\n(Sẽ xóa khỏi cả trò chuyện và kho ảnh)",
       deleteVideoConfirm: "Bạn muốn xóa video này?\n(Sẽ xóa khỏi cả trò chuyện và kho video)",
+      settingGroupDisplay: "Hiển thị · Cơ bản",
+      settingGroupTranslate: "💬 Dịch · Trạng thái",
+      settingTheme: "Giao diện",
+      callDataLabel: "Dữ liệu",
+      settingDataTitle: "📊 Dữ liệu tháng của tôi",
+      settingDataSubCall: "Gọi",
+      settingDataSubVideo: "Video",
+      settingDataSubChat: "Chat",
       settingFont: "Cỡ chữ",
       settingLang: "Ngôn ngữ",
-      themeToLight: "☀️ Chế độ sáng",
-      themeToDark: "🌙 Chế độ tối",
+      themeToLight: "☀️ Sáng",
+      themeToDark: "🌙 Tối",
       fontDec: "A-",
       fontInc: "A+",
       stkSmaller: "Nhỏ -",
@@ -6579,6 +6739,7 @@
         cleanup();
         if (xhr.status >= 200 && xhr.status < 300) {
           lastRealVideoUploadEventAt = Date.now();
+          trackAppMediaDataBytes("video", chunkTotal);
           const elapsedSec = Math.max(0.25, (Date.now() - startedAt) / 1000);
           const measuredBps = recordMeasuredUploadSpeed(chunkTotal, elapsedSec);
           if (onProgress) onProgress(chunkTotal, chunkTotal);
@@ -6633,6 +6794,7 @@
 
     if (!res.ok) throw new Error(`http_${res.status}`);
     lastRealVideoUploadEventAt = Date.now();
+    trackAppMediaDataBytes("video", rawByteLen);
     const elapsedSec = Math.max(0.25, (Date.now() - startedAt) / 1000);
     const measuredBps = recordMeasuredUploadSpeed(rawByteLen, elapsedSec);
     if (onProgress) onProgress(rawByteLen, rawByteLen);
@@ -8049,6 +8211,7 @@
     pushSubs: {},
     pushRelayUrl: "",
     monthlyTraffic: {},
+    monthlyAppData: {},
     monthlyCost: {},
     dailyApiCalls: {},
     mediaSizes: { a: {}, p: {}, v: {} },
@@ -8199,10 +8362,20 @@
     if (!fromPopState) releaseModalHistoryIfNoneOpen();
   }
 
+  function toggleSettingsTranslateSection() {
+    const body = document.getElementById("settingsTranslateBody");
+    const arrow = document.getElementById("settingsTranslateArrow");
+    if (!body) return;
+    const isNowHidden = body.classList.toggle("hidden");
+    if (arrow) arrow.textContent = isNowHidden ? "▾" : "▴";
+    if (!isNowHidden) renderContextBoardSettingsUI();
+  }
+
   function toggleSettingsMenu(e) {
     if (e) e.stopPropagation();
     if (settingsMenu.classList.contains("hidden")) {
       renderContextBoardSettingsUI();
+      renderSettingsDataUsageUI();
       settingsMenu.classList.remove("hidden");
       ensureModalHistory();
     } else {
@@ -8388,11 +8561,25 @@
     if (rtAuto) rtAuto.textContent = text.retransAutoBtn;
     const rtCancel = document.getElementById("retranslateCancelBtn");
     if (rtCancel) rtCancel.textContent = text.retransCancelBtn;
+    const sgDisp = document.getElementById("settingGroupDisplay");
+    if (sgDisp) sgDisp.textContent = text.settingGroupDisplay;
+    const sgTrans = document.getElementById("settingGroupTranslate");
+    if (sgTrans) sgTrans.textContent = text.settingGroupTranslate;
+    const sTheme = document.getElementById("settingThemeLabel");
+    if (sTheme) sTheme.textContent = text.settingTheme;
     const msBtn = document.getElementById("modelStatsBtn");
     if (msBtn) {
-      msBtn.textContent = `${text.infoVersion} v${APP_VERSION}`;
+      msBtn.textContent = myRole === "ko" ? `ℹ️ ${text.infoVersion} v${APP_VERSION} ›` : `${text.infoVersion} v${APP_VERSION}`;
       msBtn.disabled = (myRole !== "ko");
     }
+    const sdTitle = document.getElementById("settingDataTitle");
+    if (sdTitle) sdTitle.textContent = text.settingDataTitle;
+    const sdCallLbl = document.getElementById("settingDataCallLabel");
+    if (sdCallLbl) sdCallLbl.textContent = text.settingDataSubCall;
+    const sdVideoLbl = document.getElementById("settingDataVideoLabel");
+    if (sdVideoLbl) sdVideoLbl.textContent = text.settingDataSubVideo;
+    const sdChatLbl = document.getElementById("settingDataChatLabel");
+    if (sdChatLbl) sdChatLbl.textContent = text.settingDataSubChat;
     const msTitle = document.getElementById("modelStatsTitle");
     if (msTitle) msTitle.textContent = text.modelStatsTitle;
     const msCloseBtn = document.getElementById("modelStatsCloseBtn");
@@ -10633,6 +10820,7 @@
     seenLiveSubIds.clear();
     localStorage.setItem("wt_role", role);
     applyStaticText();
+    renderSettingsDataUsageUI();
     if (roomPass) {
       sendHeartbeat();
       reportDiag(myDiagCode);
@@ -11212,7 +11400,8 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
       const vSig = vSt ? `${vSt.state}_${vSt.progress}` : "";
       const maText = (m.mediaAnalysis && m.mediaAnalysis[myRole]) ? m.mediaAnalysis[myRole] : "";
       const reSig = Array.isArray(m.replyEmojis) ? m.replyEmojis.join("") : "";
-      return `${m.ts}:${m.type || ""}:${(m.hasAudio || m.audioData) ? 1 : 0}:${isAudioStillUploading(m) ? 0 : 1}:${m.audioDuration || audioDurationCache[m.ts] || 0}:${m.hasPhoto ? 1 : 0}:${m.hasVideo ? 1 : 0}:${m.videoReady ? 1 : 0}:${m.videoExpired ? 1 : 0}:${isMediaKept(m.ts) ? 1 : 0}:${getMediaTtlBaseTs(m.ts)}:${vSig}:${m.liked ? 1 : 0}:${m.untranslated ? 1 : 0}:${translatingIncomingSet.has(m.ts) ? 1 : 0}:${analyzingMediaSet.has(m.ts) ? 1 : 0}:${maText.length}:${reSig}:${(m.original || "").length}:${(m.translated || "").length}`;
+      const cbSig = (m.callBytes && m.callBytes[myRole]) ? Number(m.callBytes[myRole]) : 0;
+      return `${m.ts}:${m.type || ""}:${cbSig}:${(m.hasAudio || m.audioData) ? 1 : 0}:${isAudioStillUploading(m) ? 0 : 1}:${m.audioDuration || audioDurationCache[m.ts] || 0}:${m.hasPhoto ? 1 : 0}:${m.hasVideo ? 1 : 0}:${m.videoReady ? 1 : 0}:${m.videoExpired ? 1 : 0}:${isMediaKept(m.ts) ? 1 : 0}:${getMediaTtlBaseTs(m.ts)}:${vSig}:${m.liked ? 1 : 0}:${m.untranslated ? 1 : 0}:${translatingIncomingSet.has(m.ts) ? 1 : 0}:${analyzingMediaSet.has(m.ts) ? 1 : 0}:${maText.length}:${reSig}:${(m.original || "").length}:${(m.translated || "").length}`;
     }).join("|");
   }
 
@@ -15130,6 +15319,7 @@ Quy tắc:
 
       if (!res.body || typeof res.body.getReader !== "function") {
         const blob = await res.blob();
+        if (blob && blob.size > 0) trackAppMediaDataBytes("video", blob.size);
         if (sessionId !== videoModalSessionId) return { cancelled: true };
         return { blob, mime: respMime, size: blob.size };
       }
@@ -15176,6 +15366,7 @@ Quy tắc:
 
       const blob = new Blob(chunks, { type: respMime });
       chunks.length = 0;
+      if (blob.size > 0) trackAppMediaDataBytes("video", blob.size);
       return { blob, mime: respMime, size: blob.size };
     } catch (err) {
       if (abortedForTooLarge) return { tooLargeForPreload: true };
@@ -15499,8 +15690,13 @@ Quy tắc:
         });
       };
 
+      let streamBytesTracked = false;
       const onReady = () => {
         if (!isAlive()) return;
+        if (!streamBytesTracked && Number(msg.videoSize || 0) > 0) {
+          streamBytesTracked = true;
+          trackAppMediaDataBytes("video", Number(msg.videoSize));
+        }
         hideVideoModalOverlay();
         tryRecoverThumb(false);
       };
@@ -18713,8 +18909,15 @@ ${getHonorificRule(myRole)}
         const isMissedLog = Boolean(m.missed || !m.durationSec);
         const labelHtml = isMissedLog
           ? `<span>${t().callMissedLabel}</span>`
-          : `<span>${t().callLogLabel} (${formatDuration(m.durationSec || 0, true)})</span>`;
-        pill.innerHTML = `${labelHtml}<span class="call-log-time">${formatMsgTime(m.ts)}</span>`;
+          : `<span>${t().callLogLabel} ${formatCallDurationLabel(m.durationSec || 0)}</span>`;
+        let dataSubHtml = "";
+        if (!isMissedLog && m.callBytes && typeof m.callBytes === "object") {
+          const myB = Number(m.callBytes[myRole] || 0);
+          if (myB > 0) {
+            dataSubHtml = `<div class="call-log-data">📊 ${t().callDataLabel} ${formatBytesHuman(myB)}</div>`;
+          }
+        }
+        pill.innerHTML = `<div class="call-log-main">${labelHtml}<span class="call-log-time">${formatMsgTime(m.ts)}</span></div>${dataSubHtml}`;
         subtitlesEl.appendChild(pill);
         return;
       }
@@ -21542,8 +21745,24 @@ ${getHonorificRule(myRole)}
     }
   }
 
-  async function appendCallLogMessage(callId, durationSec, checkServerFirst = false, isMissed = false) {
+  function formatCallDurationLabel(sec) {
+    const s = Math.max(0, Math.floor(Number(sec || 0)));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const r = s % 60;
+    if (myRole === "ko") {
+      if (h > 0) return m > 0 ? `${h}시간 ${m}분` : `${h}시간`;
+      if (m > 0) return r > 0 ? `${m}분 ${r}초` : `${m}분`;
+      return `${r}초`;
+    }
+    if (h > 0) return m > 0 ? `${h}g ${m}p` : `${h}g`;
+    if (m > 0) return r > 0 ? `${m}p ${r}s` : `${m}p`;
+    return `${r}s`;
+  }
+
+  async function appendCallLogMessage(callId, durationSec, checkServerFirst = false, isMissed = false, myCallBytes = 0) {
     if (!callId || (!isMissed && durationSec < 1)) return;
+    const cleanBytes = (!isMissed && Number(myCallBytes || 0) > 0) ? Math.round(Number(myCallBytes)) : 0;
 
     try {
       let recentList = roomState.messages || [];
@@ -21554,13 +21773,44 @@ ${getHonorificRule(myRole)}
         }
       }
 
-      if (recentList.some(m => m.type === "call_log" && m.callId === callId)) return;
+      const existing = recentList.find(m => m && m.type === "call_log" && m.callId === callId);
+      if (existing) {
+        if (!isMissed && cleanBytes > 0) {
+          const prevMyB = Number(existing.callBytes?.[myRole] || 0);
+          if (cleanBytes > prevMyB) {
+            const nextCallBytes = { ...(existing.callBytes || {}), [myRole]: cleanBytes };
+            const updatedExisting = { ...existing, callBytes: nextCallBytes };
+            const hasLocal = (roomState.messages || []).some(m => m && m.ts === existing.ts);
+            roomState.messages = hasLocal
+              ? (roomState.messages || []).map(m => (m && m.ts === existing.ts) ? updatedExisting : m)
+              : buildUpdatedMessages(updatedExisting);
+            lastRenderSig = "";
+            renderMessages(hasLocal);
+            pendingSaveCount++;
+            try {
+              const syncTs = Date.now();
+              loadedMsgSyncTs = syncTs;
+              await fetchWithTimeout(`${getMsgsV2BaseUrl()}/${getMsgKey(existing.ts)}/callBytes/${myRole}.json?print=silent`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(cleanBytes)
+              }, 6000);
+              trackFirebaseTraffic(220);
+              await patchRoom({ lastMsgTs: syncTs });
+            } finally {
+              pendingSaveCount = Math.max(0, pendingSaveCount - 1);
+            }
+          }
+        }
+        return;
+      }
 
       const logMsg = {
         type: "call_log",
         callId,
         durationSec: isMissed ? 0 : durationSec,
         missed: Boolean(isMissed),
+        ...(cleanBytes > 0 ? { callBytes: { [myRole]: cleanBytes } } : {}),
         lang: myRole,
         ts: getNextMessageTs()
       };
@@ -21711,6 +21961,7 @@ ${getHonorificRule(myRole)}
             resyncMyPushSubIfEnabled(false);
           }
           roomState.monthlyTraffic = data.monthlyTraffic || {};
+          roomState.monthlyAppData = data.monthlyAppData || {};
           roomState.monthlyCost = data.monthlyCost || {};
           roomState.dailyApiCalls = data.dailyApiCalls || {};
           reconcileLocalUsageFromRoom();
@@ -22257,12 +22508,14 @@ ${getHonorificRule(myRole)}
     const prevState = callState;
     const endedCallId = activeCallId;
     const durSec = callConnectedAt > 0 ? Math.max(1, Math.floor((Date.now() - callConnectedAt) / 1000)) : 0;
+    const endedCallBytes = Math.max(0, Math.round(callAccumulatedBytes + lastSessionTotalBytes));
     await patchRoom({ "callMeta/status": "idle" });
     cleanupVideoCall(false);
+    if (endedCallBytes > 0) syncMyMonthlyAppDataToRoom(true);
     if (durSec > 0) {
-      await appendCallLogMessage(endedCallId, durSec, false, false);
+      await appendCallLogMessage(endedCallId, durSec, false, false, endedCallBytes);
     } else if (prevState === "outgoing" && endedCallId) {
-      await appendCallLogMessage(endedCallId, 0, false, true);
+      await appendCallLogMessage(endedCallId, 0, false, true, 0);
     }
   }
 
@@ -22276,11 +22529,13 @@ ${getHonorificRule(myRole)}
         const durSec = (callState === "active" && callConnectedAt > 0)
           ? Math.max(1, Math.floor((Date.now() - callConnectedAt) / 1000))
           : 0;
+        const endedCallBytes = Math.max(0, Math.round(callAccumulatedBytes + lastSessionTotalBytes));
         cleanupVideoCall(false);
+        if (endedCallBytes > 0) syncMyMonthlyAppDataToRoom(true);
         if (durSec > 0 && endedCallId) {
-          setTimeout(() => appendCallLogMessage(endedCallId, durSec, true, false), 1200);
+          setTimeout(() => appendCallLogMessage(endedCallId, durSec, true, false, endedCallBytes), 1200);
         } else if (prevState === "outgoing" && endedCallId) {
-          setTimeout(() => appendCallLogMessage(endedCallId, 0, true, true), 1200);
+          setTimeout(() => appendCallLogMessage(endedCallId, 0, true, true, 0), 1200);
         }
       }
       return;
@@ -22397,11 +22652,6 @@ ${getHonorificRule(myRole)}
     } catch {}
   }
 
-  function clearRememberedCallSafeModeUI() {
-    rememberCallSafeMode("auto");
-    showMediaKeepToast("🔄 다음 통화부터 일반 모드(P2P 우선)로 연결됩니다");
-  }
-
   function toggleCallNetHudPref() {
     showCallNetHud = !showCallNetHud;
     localStorage.setItem("wt_call_net_hud", showCallNetHud ? "1" : "0");
@@ -22414,20 +22664,6 @@ ${getHonorificRule(myRole)}
     if (hudBtn) {
       hudBtn.textContent = showCallNetHud ? "ON" : "OFF";
       hudBtn.classList.toggle("active", showCallNetHud);
-    }
-    const memLbl = document.getElementById("callSafeMemLabel");
-    const memResetBtn = document.getElementById("callSafeMemResetBtn");
-    const mem = loadRememberedCallSafeMem();
-    if (memLbl) {
-      if (mem) {
-        const remMin = Math.max(1, Math.ceil((CALL_SAFE_MEM_TTL_MS - (Date.now() - mem.savedAt)) / 60000));
-        memLbl.textContent = `🛡️ 통화 모드: 안전모드 기억 중 (${remMin}분 남음)`;
-      } else {
-        memLbl.textContent = "🛡️ 통화 연결 모드: 자동 (P2P 우선)";
-      }
-    }
-    if (memResetBtn) {
-      memResetBtn.classList.toggle("hidden", !mem);
     }
   }
 
@@ -22964,6 +23200,7 @@ ${getHonorificRule(myRole)}
         const curSessionBytes = rxTotal + txTotal;
         const elapsedSec = Math.max(0.5, (nowTs - (lastStatsSampleAt || (nowTs - 1000))) / 1000);
         const totalDeltaBytes = Math.max(0, curSessionBytes - lastSessionTotalBytes);
+        if (totalDeltaBytes > 0) trackAppMediaDataBytes("call", totalDeltaBytes);
         const liveKbps = Math.round((totalDeltaBytes * 8) / (elapsedSec * 1000));
         lastSessionTotalBytes = curSessionBytes;
         lastStatsSampleAt = nowTs;
@@ -23691,12 +23928,23 @@ ${getHonorificRule(myRole)}
   function loadUsageStats() {
     const curMonth = getCurrentMonthKey();
     const curDay = getCurrentDayKey();
-    const base = { monthKey: curMonth, trafficBytes: 0, monthlyCostUsd: 0, dayKey: curDay, geminiCalls: 0, groqCalls: 0 };
+    const base = {
+      monthKey: curMonth,
+      trafficBytes: 0,
+      callDataBytes: 0,
+      videoDataBytes: 0,
+      monthlyCostUsd: 0,
+      dayKey: curDay,
+      geminiCalls: 0,
+      groqCalls: 0
+    };
     try {
       const raw = JSON.parse(localStorage.getItem(USAGE_STATS_KEY) || "null");
       if (raw && typeof raw === "object") {
         if (raw.monthKey === curMonth) {
           base.trafficBytes = Number(raw.trafficBytes || 0);
+          base.callDataBytes = Number(raw.callDataBytes || 0);
+          base.videoDataBytes = Number(raw.videoDataBytes || 0);
           base.monthlyCostUsd = Number(raw.monthlyCostUsd || 0);
         }
         if (raw.dayKey === curDay) {
@@ -23718,6 +23966,8 @@ ${getHonorificRule(myRole)}
 
   let lastSyncedTrafficBytes = 0;
   let lastSyncedTrafficMonth = "";
+  let lastSyncedAppDataBytes = 0;
+  let lastSyncedAppDataMonth = "";
   const utf8ByteEncoder = (typeof TextEncoder !== "undefined") ? new TextEncoder() : null;
 
   function calcUtf8ByteLength(str) {
@@ -23742,22 +23992,38 @@ ${getHonorificRule(myRole)}
   function reconcileLocalUsageFromRoom() {
     const curMonth = getCurrentMonthKey();
     const monthMap = (roomState.monthlyTraffic && roomState.monthlyTraffic[curMonth]) || {};
+    const appDataMap = (roomState.monthlyAppData && roomState.monthlyAppData[curMonth]) || {};
     const costMap = (roomState.monthlyCost && roomState.monthlyCost[curMonth]) || {};
     const serverMyTraffic = Number(monthMap[myRole] || 0);
+    const serverMyApp = appDataMap[myRole] || {};
+    const serverMyCall = Number(serverMyApp.call || 0);
+    const serverMyVideo = Number(serverMyApp.video || 0);
     const serverMyCost = Number(costMap[myRole] || 0);
     let changed = false;
     if (usageStats.monthKey !== curMonth) {
       usageStats.monthKey = curMonth;
       usageStats.trafficBytes = serverMyTraffic;
+      usageStats.callDataBytes = serverMyCall;
+      usageStats.videoDataBytes = serverMyVideo;
       usageStats.monthlyCostUsd = serverMyCost;
       lastSyncedTrafficBytes = serverMyTraffic;
       lastSyncedTrafficMonth = curMonth;
+      lastSyncedAppDataBytes = serverMyCall + serverMyVideo;
+      lastSyncedAppDataMonth = curMonth;
       changed = true;
     } else {
       if (serverMyTraffic > Number(usageStats.trafficBytes || 0)) {
         usageStats.trafficBytes = serverMyTraffic;
         lastSyncedTrafficBytes = serverMyTraffic;
         lastSyncedTrafficMonth = curMonth;
+        changed = true;
+      }
+      if (serverMyCall > Number(usageStats.callDataBytes || 0)) {
+        usageStats.callDataBytes = serverMyCall;
+        changed = true;
+      }
+      if (serverMyVideo > Number(usageStats.videoDataBytes || 0)) {
+        usageStats.videoDataBytes = serverMyVideo;
         changed = true;
       }
       if (serverMyCost > Number(usageStats.monthlyCostUsd || 0)) {
@@ -23787,6 +24053,9 @@ ${getHonorificRule(myRole)}
       }
     }
     if (changed) saveUsageStats();
+    if (!settingsMenu.classList.contains("hidden")) {
+      renderSettingsDataUsageUI();
+    }
 
     if (!didPruneRoomUsageHistory && roomPass) {
       didPruneRoomUsageHistory = true;
@@ -23806,6 +24075,14 @@ ${getHonorificRule(myRole)}
         Object.keys(roomState.monthlyTraffic).forEach(k => {
           if (k !== curMonth) {
             prunePatch[`monthlyTraffic/${k}`] = null;
+            pruneCount++;
+          }
+        });
+      }
+      if (roomState.monthlyAppData && typeof roomState.monthlyAppData === "object") {
+        Object.keys(roomState.monthlyAppData).forEach(k => {
+          if (k !== curMonth) {
+            prunePatch[`monthlyAppData/${k}`] = null;
             pruneCount++;
           }
         });
@@ -23852,11 +24129,111 @@ ${getHonorificRule(myRole)}
     if (usageStats.monthKey !== curMonth) {
       usageStats.monthKey = curMonth;
       usageStats.trafficBytes = 0;
+      usageStats.callDataBytes = 0;
+      usageStats.videoDataBytes = 0;
       lastSyncedTrafficBytes = 0;
+      lastSyncedAppDataBytes = 0;
     }
     usageStats.trafficBytes += n;
     saveUsageStats();
     syncMyMonthlyTrafficToRoom(false);
+  }
+
+  function syncMyMonthlyAppDataToRoom(force = false) {
+    if (!roomPass) return;
+    const curMonth = getCurrentMonthKey();
+    const myCall = (usageStats && usageStats.monthKey === curMonth) ? Math.round(Number(usageStats.callDataBytes || 0)) : 0;
+    const myVideo = (usageStats && usageStats.monthKey === curMonth) ? Math.round(Number(usageStats.videoDataBytes || 0)) : 0;
+    const curSum = myCall + myVideo;
+    if (!force && lastSyncedAppDataMonth === curMonth && (curSum - lastSyncedAppDataBytes) < 512 * 1024) {
+      return;
+    }
+    lastSyncedAppDataMonth = curMonth;
+    lastSyncedAppDataBytes = curSum;
+    patchRoom({ [`monthlyAppData/${curMonth}/${myRole}`]: { call: myCall, video: myVideo } });
+  }
+
+  function trackAppMediaDataBytes(kind, bytes) {
+    const n = Math.round(Number(bytes || 0));
+    if (n <= 0) return;
+    const curMonth = getCurrentMonthKey();
+    if (usageStats.monthKey !== curMonth) {
+      usageStats.monthKey = curMonth;
+      usageStats.trafficBytes = 0;
+      usageStats.callDataBytes = 0;
+      usageStats.videoDataBytes = 0;
+      lastSyncedTrafficBytes = 0;
+      lastSyncedAppDataBytes = 0;
+    }
+    if (kind === "call") {
+      usageStats.callDataBytes = Number(usageStats.callDataBytes || 0) + n;
+    } else if (kind === "video") {
+      usageStats.videoDataBytes = Number(usageStats.videoDataBytes || 0) + n;
+    }
+    saveUsageStats();
+    syncMyMonthlyAppDataToRoom(kind === "video");
+  }
+
+  function getMonthlyTotalDataSummary() {
+    const curMonth = getCurrentMonthKey();
+    const [yrStr, moStr] = curMonth.split("-");
+    const yr = Number(yrStr || 2026);
+    const mo = Number(moStr || 1);
+    const lastDay = new Date(yr, mo, 0).getDate();
+
+    const tMap = (roomState.monthlyTraffic && roomState.monthlyTraffic[curMonth]) || {};
+    const aMap = (roomState.monthlyAppData && roomState.monthlyAppData[curMonth]) || {};
+
+    const localChat = (usageStats && usageStats.monthKey === curMonth) ? Number(usageStats.trafficBytes || 0) : 0;
+    const localCall = (usageStats && usageStats.monthKey === curMonth) ? Number(usageStats.callDataBytes || 0) : 0;
+    const localVideo = (usageStats && usageStats.monthKey === curMonth) ? Number(usageStats.videoDataBytes || 0) : 0;
+
+    const srvMy = aMap[myRole] || {};
+    const myChat = Math.max(localChat, Number(tMap[myRole] || 0));
+    const myCall = Math.max(localCall, Number(srvMy.call || 0));
+    const myVideo = Math.max(localVideo, Number(srvMy.video || 0));
+
+    return {
+      monthNum: mo,
+      lastDay,
+      myChat,
+      myCall,
+      myVideo,
+      myTotal: myChat + myCall + myVideo
+    };
+  }
+
+  function renderSettingsDataUsageUI() {
+    const text = t();
+    const sum = getMonthlyTotalDataSummary();
+    const titleEl = document.getElementById("settingDataTitle");
+    const periodEl = document.getElementById("settingDataPeriod");
+    const totalEl = document.getElementById("settingDataMyTotal");
+    const callLbl = document.getElementById("settingDataCallLabel");
+    const videoLbl = document.getElementById("settingDataVideoLabel");
+    const chatLbl = document.getElementById("settingDataChatLabel");
+    const callVal = document.getElementById("settingDataCallVal");
+    const videoVal = document.getElementById("settingDataVideoVal");
+    const chatVal = document.getElementById("settingDataChatVal");
+    const trBadge = document.getElementById("settingsTranslateBadge");
+
+    if (titleEl) titleEl.textContent = text.settingDataTitle;
+    if (periodEl) {
+      periodEl.textContent = myRole === "ko"
+        ? `${sum.monthNum}/1~${sum.monthNum}/${sum.lastDay}`
+        : `1~${sum.lastDay}/${sum.monthNum}`;
+    }
+    if (totalEl) totalEl.textContent = formatBytesHuman(sum.myTotal);
+    if (callLbl) callLbl.textContent = text.settingDataSubCall;
+    if (videoLbl) videoLbl.textContent = text.settingDataSubVideo;
+    if (chatLbl) chatLbl.textContent = text.settingDataSubChat;
+    if (callVal) callVal.textContent = formatBytesHuman(sum.myCall);
+    if (videoVal) videoVal.textContent = formatBytesHuman(sum.myVideo);
+    if (chatVal) chatVal.textContent = formatBytesHuman(sum.myChat);
+    if (trBadge) {
+      const gCnt = (customGlossary || []).length;
+      trBadge.textContent = gCnt > 0 ? (myRole === "ko" ? `단어 ${gCnt}` : `${gCnt} từ`) : "";
+    }
   }
 
   function getDynamicMaxStoredMsgs() {
@@ -25644,6 +26021,7 @@ ${getHonorificRule(myRole)}
     if (myRole !== "ko") return;
     settingsMenu.classList.add("hidden");
     syncMyMonthlyTrafficToRoom(true);
+    syncMyMonthlyAppDataToRoom(true);
     syncMyMonthlyCostToRoom();
     syncMyDailyApiCallsToRoom();
     renderModelStatsModal();
@@ -28221,6 +28599,7 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
 
   updatePushSettingsUI();
   updateDynamicEmojiBar();
+  renderSettingsDataUsageUI();
   if (roomPass) {
     if (!tryEnter(roomPass)) localStorage.removeItem("wt_pass");
   }
