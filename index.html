@@ -331,21 +331,28 @@
     }
     .setting-data-breakdown-grid {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 5px;
     }
     .setting-data-mini {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 5px 4px;
+      padding: 6px 8px;
       display: flex;
-      flex-direction: column;
       align-items: center;
-      gap: 2px;
+      justify-content: space-between;
+      gap: 4px;
     }
-    .setting-data-mini span { font-size: 10px; color: var(--text-muted); font-weight: 600; }
-    .setting-data-mini strong { font-size: 11px; color: var(--text-sub); font-weight: 800; white-space: nowrap; }
+    .setting-data-mini span { font-size: 10.5px; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
+    .setting-data-mini strong { font-size: 11.5px; color: var(--text-sub); font-weight: 800; white-space: nowrap; }
+    .setting-data-note {
+      font-size: 10px;
+      color: var(--text-muted);
+      line-height: 1.35;
+      text-align: center;
+      margin-top: -2px;
+    }
     .setting-accordion-btn {
       width: 100%;
       padding: 2px 0;
@@ -3170,10 +3177,15 @@
         <strong id="settingDataVideoVal">0 B</strong>
       </div>
       <div class="setting-data-mini">
+        <span id="settingDataPhotoLabel">사진</span>
+        <strong id="settingDataPhotoVal">0 B</strong>
+      </div>
+      <div class="setting-data-mini">
         <span id="settingDataChatLabel">채팅</span>
         <strong id="settingDataChatVal">0 B</strong>
       </div>
     </div>
+    <div id="settingDataNote" class="setting-data-note"></div>
   </div>
 
   <div class="setting-card">
@@ -3214,7 +3226,7 @@
   </div>
 
   <button id="installSettingBtn" class="setting-full-btn hidden" onclick="triggerInstallPwa()">📲 홈 화면에 추가</button>
-  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v194 ›</button>
+  <button id="modelStatsBtn" class="setting-full-btn" onclick="openModelStatsModal()">앱버전 v195 ›</button>
 </div>
 
 <section id="videoSection" class="hidden">
@@ -3327,7 +3339,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 194;
+  const APP_VERSION = 196;
   const VIDEO_PRELOAD_MAX_BYTES = 80 * 1024 * 1024;
   const VIDEO_IDB_CACHE_MAX_BYTES = 150 * 1024 * 1024;
   const VIDEO_DL_STALL_TIMEOUT_MS = 30000;
@@ -3439,32 +3451,21 @@
   const POLL_IDLE_MS = 4000;
   const SILENT_WAV_DATA_URL = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 
+  // 일반모드: 직접 P2P(STUN) 우선 시도, 중계(TURN)가 필요할 때는 3초 멈춤을 유발하는 비표준 UDP 80/443 대신 검증된 TLS/TCP 443·80으로 바로 연결
   const ICE_CONFIG = {
     bundlePolicy: "max-bundle",
     rtcpMuxPolicy: "require",
-    iceCandidatePoolSize: 4,
+    iceCandidatePoolSize: 1,
     iceServers: [
       { urls: "stun:stun.relay.metered.ca:80" },
       { urls: "stun:stun.l.google.com:19302" },
-      { urls: "stun:stun1.l.google.com:19302" },
-      { urls: "stun:stun2.l.google.com:19302" },
       {
-        urls: "turn:standard.relay.metered.ca:80",
+        urls: "turns:standard.relay.metered.ca:443?transport=tcp",
         username: "a758c868c6007a4937aa9c41",
         credential: "GW5hiUs+/68Kqvdb"
       },
       {
         urls: "turn:standard.relay.metered.ca:80?transport=tcp",
-        username: "a758c868c6007a4937aa9c41",
-        credential: "GW5hiUs+/68Kqvdb"
-      },
-      {
-        urls: "turn:standard.relay.metered.ca:443",
-        username: "a758c868c6007a4937aa9c41",
-        credential: "GW5hiUs+/68Kqvdb"
-      },
-      {
-        urls: "turns:standard.relay.metered.ca:443?transport=tcp",
         username: "a758c868c6007a4937aa9c41",
         credential: "GW5hiUs+/68Kqvdb"
       }
@@ -3885,7 +3886,10 @@
       settingDataTitle: "📊 이달 내 데이터",
       settingDataSubCall: "통화",
       settingDataSubVideo: "영상",
+      settingDataSubPhoto: "사진",
       settingDataSubChat: "채팅",
+      settingDataNote: "※ 실제 전송량 기준 (압축 반영)",
+      settingDataNoteFrom: "※ 실제 전송량 기준 ({d}~ 집계)",
       settingFont: "글자 크기",
       settingLang: "언어",
       themeToLight: "☀️ 라이트",
@@ -4114,7 +4118,10 @@
       settingDataTitle: "📊 Dữ liệu tháng của tôi",
       settingDataSubCall: "Gọi",
       settingDataSubVideo: "Video",
+      settingDataSubPhoto: "Ảnh",
       settingDataSubChat: "Chat",
+      settingDataNote: "※ Ước tính dữ liệu thực tế (đã nén)",
+      settingDataNoteFrom: "※ Dữ liệu thực tế (từ {d})",
       settingFont: "Cỡ chữ",
       settingLang: "Ngôn ngữ",
       themeToLight: "☀️ Sáng",
@@ -4754,6 +4761,7 @@
         }, 12000);
         if (res.ok) {
           trackFirebaseTraffic(300);
+          trackAppMediaDataBytes("chat", calcUtf8ByteLength(payloadStr) + 64);
           recordMediaSize("a", ts, payloadStr.length);
           await idbDelete("audio_queue", ts);
           await markAudioReady(ts);
@@ -4814,6 +4822,8 @@
     if (roomPass && callState === "idle") {
       flushPendingAudioQueue();
       resumePendingVideosOnReturn(true);
+    } else if (roomPass && callState === "active") {
+      scheduleActiveCallNetChangeRecovery("online");
     }
   });
 
@@ -7942,6 +7952,7 @@
   let currentModalVideoTs = 0;
   let currentModalVideoMsg = null;
   let currentModalVideoMime = "video/mp4";
+  let flushActiveStreamDataFn = null;
   let isVideoModalLandscape = false;
   let pendingDarkVideoThumb = null;
   let thumbRecoveryRunning = false;
@@ -8159,9 +8170,13 @@
   const PIP_CLASSES = ["pos-br", "pos-tr", "pos-tl", "pos-bl"];
   let signalPollTimer = null;
   let processedIceKeys = new Set();
+  let iceCandidateRetryMap = new Map();
+  let pendingLocalIceCandidates = [];
+  let isSendingOffer = false;
   let lastOfferTs = 0;
   let lastAnswerTs = 0;
   let reconnectTimer = null;
+  let callNetChangeTimer = null;
   let mediaWatchdogTimer = null;
   const CALL_SAFE_MEM_KEY = "wt_call_safe_mem_v1";
   const CALL_SAFE_MEM_TTL_MS = 30 * 60 * 1000;
@@ -8189,6 +8204,8 @@
   let lastFullAutoResetAt = 0;
   let lastHandledReconnectReqTs = 0;
   let lastHandledFullResetReqTs = 0;
+  let handledReconnectReqIds = new Set();
+  let handledFullResetReqIds = new Set();
   let isPollingSignaling = false;
   let wakeLockSentinel = null;
 
@@ -8578,6 +8595,8 @@
     if (sdCallLbl) sdCallLbl.textContent = text.settingDataSubCall;
     const sdVideoLbl = document.getElementById("settingDataVideoLabel");
     if (sdVideoLbl) sdVideoLbl.textContent = text.settingDataSubVideo;
+    const sdPhotoLbl = document.getElementById("settingDataPhotoLabel");
+    if (sdPhotoLbl) sdPhotoLbl.textContent = text.settingDataSubPhoto;
     const sdChatLbl = document.getElementById("settingDataChatLabel");
     if (sdChatLbl) sdChatLbl.textContent = text.settingDataSubChat;
     const msTitle = document.getElementById("modelStatsTitle");
@@ -11599,7 +11618,7 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
     try {
       const res = await fetchWithTimeout(`${getAudioBaseUrl()}/${ts}.json`, { method: "GET" }, 7000);
       if (res.ok) {
-        const obj = await readJsonAndTrackFirebase(res);
+        const obj = await readJsonAndTrackFirebase(res, 550, { appKind: "chat", isBase64Media: true });
         if (obj && obj.data) {
           recordMediaSize("a", ts, obj.data.length + 32);
           audioCache[ts] = obj;
@@ -12326,6 +12345,7 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
       }, 15000);
       if (!putRes.ok) throw new Error("network_save_failed");
       trackFirebaseTraffic(300);
+      trackAppMediaDataBytes("photo", calcUtf8ByteLength(photoPayloadStr) + 64);
       recordMediaSize("p", msgTs, photoPayloadStr.length);
 
       const newMsg = {
@@ -12405,7 +12425,7 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
     try {
       const res = await fetch(`${getPhotoBaseUrl()}/${ts}.json`);
       if (!res.ok) throw new Error();
-      const obj = await readJsonAndTrackFirebase(res);
+      const obj = await readJsonAndTrackFirebase(res, 550, { appKind: "photo", isBase64Media: true });
       if (obj && obj.dataUrl) {
         recordMediaSize("p", ts, obj.dataUrl.length + 24);
         photoCache[ts] = obj.dataUrl;
@@ -15281,7 +15301,8 @@ Quy tắc:
       fallbackMime = "video/mp4",
       maxBytes = VIDEO_PRELOAD_MAX_BYTES,
       sessionId = 0,
-      onProgress = null
+      onProgress = null,
+      skipAppDataTrack = false
     } = opts;
 
     abortActiveVideoDownload();
@@ -15319,7 +15340,7 @@ Quy tắc:
 
       if (!res.body || typeof res.body.getReader !== "function") {
         const blob = await res.blob();
-        if (blob && blob.size > 0) trackAppMediaDataBytes("video", blob.size);
+        if (!skipAppDataTrack && blob && blob.size > 0) trackAppMediaDataBytes("video", blob.size);
         if (sessionId !== videoModalSessionId) return { cancelled: true };
         return { blob, mime: respMime, size: blob.size };
       }
@@ -15366,7 +15387,7 @@ Quy tắc:
 
       const blob = new Blob(chunks, { type: respMime });
       chunks.length = 0;
-      if (blob.size > 0) trackAppMediaDataBytes("video", blob.size);
+      if (!skipAppDataTrack && blob.size > 0) trackAppMediaDataBytes("video", blob.size);
       return { blob, mime: respMime, size: blob.size };
     } catch (err) {
       if (abortedForTooLarge) return { tooLargeForPreload: true };
@@ -15690,13 +15711,31 @@ Quy tắc:
         });
       };
 
-      let streamBytesTracked = false;
+      let lastTrackedStreamBytes = 0;
+      const totalStreamFileBytes = Math.max(0, Number(msg.videoSize || 0));
+      const flushStreamBufferedBytes = () => {
+        if (totalStreamFileBytes <= 0) return;
+        try {
+          const dur = videoModalPlayer.duration;
+          const buf = videoModalPlayer.buffered;
+          if (!dur || !isFinite(dur) || dur <= 0 || !buf || buf.length === 0) return;
+          let totalBufSec = 0;
+          for (let i = 0; i < buf.length; i++) {
+            totalBufSec += Math.max(0, buf.end(i) - buf.start(i));
+          }
+          const ratio = Math.max(0, Math.min(1, totalBufSec / dur));
+          const estBytes = Math.round(totalStreamFileBytes * ratio);
+          const delta = estBytes - lastTrackedStreamBytes;
+          if (delta >= 64 * 1024 || (ratio >= 0.99 && delta > 0)) {
+            lastTrackedStreamBytes = estBytes;
+            trackAppMediaDataBytes("video", delta);
+          }
+        } catch {}
+      };
+      flushActiveStreamDataFn = flushStreamBufferedBytes;
       const onReady = () => {
         if (!isAlive()) return;
-        if (!streamBytesTracked && Number(msg.videoSize || 0) > 0) {
-          streamBytesTracked = true;
-          trackAppMediaDataBytes("video", Number(msg.videoSize));
-        }
+        flushStreamBufferedBytes();
         hideVideoModalOverlay();
         tryRecoverThumb(false);
       };
@@ -15709,14 +15748,23 @@ Quy tắc:
           });
         }
       };
-      videoModalPlayer.onprogress = updateStreamBufferOverlay;
+      videoModalPlayer.onprogress = () => {
+        flushStreamBufferedBytes();
+        updateStreamBufferOverlay();
+      };
       videoModalPlayer.onwaiting = updateStreamBufferOverlay;
       videoModalPlayer.onloadeddata = onReady;
       videoModalPlayer.oncanplay = onReady;
       videoModalPlayer.onplay = () => { if (isAlive()) hideVideoModalOverlay(); };
       videoModalPlayer.onplaying = () => { if (isAlive()) hideVideoModalOverlay(); };
-      videoModalPlayer.ontimeupdate = () => tryRecoverThumb(false);
-      videoModalPlayer.onended = () => tryRecoverThumb(true);
+      videoModalPlayer.ontimeupdate = () => {
+        flushStreamBufferedBytes();
+        tryRecoverThumb(false);
+      };
+      videoModalPlayer.onended = () => {
+        flushStreamBufferedBytes();
+        tryRecoverThumb(true);
+      };
       videoModalPlayer.onerror = () => handleR2OrCldPlayError(storageKind, remoteUrl);
 
       updateStreamBufferOverlay();
@@ -15872,6 +15920,7 @@ Quy tắc:
           fallbackMime: "application/json",
           maxBytes: 0,
           sessionId: mySessionId,
+          skipAppDataTrack: true,
           onProgress: (pct, loaded, total, bps) => {
             if (isAlive()) {
               updateVideoDownloadProgressUI(pct, loaded, total, bps, { allowStreamNow: false });
@@ -15885,6 +15934,7 @@ Quy tắc:
         }
         const rawText = await dl.blob.text();
         trackFirebaseTraffic(rawText.length + 220);
+        trackAppMediaDataBytes("video", estimateWireBytesFromUrl(fbUrl, calcUtf8ByteLength(rawText), true));
         try { cached = rawText ? JSON.parse(rawText) : null; } catch { cached = null; }
         if (!cached || !cached.data) {
           await handleMissingVideo();
@@ -16038,6 +16088,7 @@ Quy tắc:
             throw new Error(`1차: ${firstReason} | 2차 R2 HTTP ${dlRes.status}`);
           }
           blob = await dlRes.blob();
+          if (blob && blob.size > 0) trackAppMediaDataBytes("video", blob.size);
           clHeader = dlRes.headers.get("content-length") || "?";
         }
         if (!blob || blob.size <= 0) {
@@ -16047,6 +16098,7 @@ Quy tắc:
           throw new Error(`100MB 초과 (${formatBytesHuman(blob.size)})`);
         }
         try {
+          if (blob && blob.size > 0) trackAppMediaDataBytes("video", blob.size);
           cldRes = await uploadToCld(blob);
         } catch (upErr) {
           throw new Error(`1차: ${firstReason} | 2차 ${formatBytesHuman(blob.size)} 업로드 실패: ${(upErr && upErr.message) || upErr}`);
@@ -16165,6 +16217,9 @@ Quy tắc:
             } else {
               fetchedBlob = await resp.blob();
             }
+            if (fetchedBlob && fetchedBlob.size > 0) {
+              trackAppMediaDataBytes("video", fetchedBlob.size);
+            }
           }
 
           if (targetSession !== videoModalSessionId || currentModalVideoTs !== targetTs) return;
@@ -16226,6 +16281,10 @@ Quy tắc:
 
   function closeVideoModal(fromPopState = false) {
     if (videoModal.classList.contains("hidden")) return;
+    if (typeof flushActiveStreamDataFn === "function") {
+      try { flushActiveStreamDataFn(); } catch {}
+      flushActiveStreamDataFn = null;
+    }
     videoModalSessionId++;
     abortActiveVideoDownload();
     if (activeVideoShareCtrl) {
@@ -21330,7 +21389,7 @@ ${getHonorificRule(myRole)}
         if (liveBtn) liveBtn.textContent = "⏳";
         const res = await fetch(`${getAudioBaseUrl()}/${targetTs}.json`);
         if (!res.ok) throw new Error("audio fetch failed");
-        cached = await readJsonAndTrackFirebase(res);
+        cached = await readJsonAndTrackFirebase(res, 550, { appKind: "chat", isBase64Media: true });
         if (!cached || !cached.data) {
           if (playToken === currentPlayToken && currentPlayingTs === targetTs) stopCurrentAudio();
           if (callState === "idle" && (Date.now() - targetTs > 15000)) {
@@ -21543,14 +21602,24 @@ ${getHonorificRule(myRole)}
     }
   }
 
-  async function patchRoom(partial) {
+  async function patchRoom(partial, opts = {}) {
     try {
-      await fetch(`${getRoomBaseUrl()}.json?print=silent`, {
+      const bodyStr = JSON.stringify(partial);
+      const url = `${getRoomBaseUrl()}.json?print=silent`;
+      const reqInit = {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(partial)
-      });
+        body: bodyStr
+      };
+      if (opts && opts.timeoutMs > 0) {
+        await fetchWithTimeout(url, reqInit, opts.timeoutMs);
+      } else {
+        await fetch(url, reqInit);
+      }
       trackFirebaseTraffic(280);
+      if (!opts.skipTrack) {
+        trackAppMediaDataBytes("chat", calcUtf8ByteLength(bodyStr) + 64);
+      }
     } catch {}
   }
 
@@ -21640,6 +21709,7 @@ ${getHonorificRule(myRole)}
       }, 15000);
       if (!putRes.ok) return null;
       trackFirebaseTraffic(bodyStr.length);
+      trackAppMediaDataBytes("chat", calcUtf8ByteLength(bodyStr) + 64);
 
       // 사진 앨범이 비어 있으면 기존 사진 목록도 함께 시드
       if (!roomState.photoAlbum || roomState.photoAlbum.length === 0) {
@@ -21697,6 +21767,7 @@ ${getHonorificRule(myRole)}
           return false;
         }
         trackFirebaseTraffic(280);
+        trackAppMediaDataBytes("chat", calcUtf8ByteLength(serialized) + 64);
 
         const msgMap = new Map();
         (roomState.messages || []).forEach(m => { if (m && m.ts) msgMap.set(m.ts, m); });
@@ -21725,6 +21796,7 @@ ${getHonorificRule(myRole)}
           return false;
         }
         trackFirebaseTraffic(280);
+        trackAppMediaDataBytes("chat", calcUtf8ByteLength(serialized) + 64);
       }
 
       loadedMsgSyncTs = syncTs;
@@ -21790,12 +21862,14 @@ ${getHonorificRule(myRole)}
             try {
               const syncTs = Date.now();
               loadedMsgSyncTs = syncTs;
+              const cbBody = JSON.stringify(cleanBytes);
               await fetchWithTimeout(`${getMsgsV2BaseUrl()}/${getMsgKey(existing.ts)}/callBytes/${myRole}.json?print=silent`, {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(cleanBytes)
+                body: cbBody
               }, 6000);
               trackFirebaseTraffic(220);
+              trackAppMediaDataBytes("chat", cbBody.length + 64);
               await patchRoom({ lastMsgTs: syncTs });
             } finally {
               pendingSaveCount = Math.max(0, pendingSaveCount - 1);
@@ -22579,7 +22653,8 @@ ${getHonorificRule(myRole)}
       return;
     }
 
-    if (meta.status === "active" && callState === "active" && meta.callId && meta.callId !== activeCallId && !isResettingCall && !isStartingCall) {
+    // 단조 증가(>)만 허용해 리셋 직후 지연 도착한 pollRoom 응답이 구 세션으로 롤백하는 레이스 방지
+    if (meta.status === "active" && callState === "active" && Number(meta.callId || 0) > Number(activeCallId || 0) && !isResettingCall && !isStartingCall) {
       const asCaller = (meta.caller === myRole);
       const nextMode = normalizeCallNetMode(meta.netMode || activeCallNetMode);
       restartVideoCallSession(meta.callId, asCaller, false, nextMode, { reuseStream: true });
@@ -22702,13 +22777,26 @@ ${getHonorificRule(myRole)}
     callNetHud.classList.remove("hidden");
   }
 
-  // 네트워크 전환 감지(Wi-Fi 복귀 시 안전모드 기억 자동 해제)
+  function scheduleActiveCallNetChangeRecovery(tag = "net_change") {
+    if (callState !== "active" || !pc || !activeCallId || isResettingCall || isStartingCall) return;
+    if (callNetChangeTimer) clearTimeout(callNetChangeTimer);
+    callNetChangeTimer = setTimeout(() => {
+      callNetChangeTimer = null;
+      if (callState !== "active" || !pc || !activeCallId || isResettingCall || isStartingCall) return;
+      triggerAutoReconnect(tag);
+    }, 450);
+  }
+
+  // 네트워크 전환 감지(Wi-Fi 복귀 시 안전모드 기억 자동 해제 + 통화 중 즉시 재협상 유도)
   try {
     const connObj = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
     if (connObj && typeof connObj.addEventListener === "function") {
       connObj.addEventListener("change", () => {
         const mem = loadRememberedCallSafeMem();
         if (!mem) updateCallDiagPrefsUI();
+        if (roomPass && callState === "active") {
+          scheduleActiveCallNetChangeRecovery("net_change");
+        }
       });
     }
   } catch {}
@@ -22804,23 +22892,24 @@ ${getHonorificRule(myRole)}
       remoteStatusBadge.textContent = targetMode === "tcp_low" ? t().callSwitchingLow : t().callSwitchingSafe;
       remoteStatusBadge.classList.remove("hidden");
 
-      await fetch(`${getCallSignalUrl(newCallId)}.json`, {
+      await fetchWithTimeout(`${getCallSignalUrl(newCallId)}.json`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ createdAt: newCallId, netMode: targetMode })
-      });
-      await patchRoom({
-        callMeta: {
-          ...(roomState.callMeta || {}),
-          status: "active",
-          caller: myRole,
-          callId: newCallId,
-          resetAt: newCallId,
-          netMode: targetMode,
-          [`camOff_${myRole}`]: isCamOff
-        }
-      });
-      await restartVideoCallSession(newCallId, true, true, targetMode, { reuseStream: false });
+      }, 4500);
+      const nextCallMeta = {
+        ...(roomState.callMeta || {}),
+        status: "active",
+        caller: myRole,
+        callId: newCallId,
+        resetAt: newCallId,
+        netMode: targetMode,
+        [`camOff_${myRole}`]: isCamOff
+      };
+      roomState.callMeta = nextCallMeta;
+      await patchRoom({ callMeta: nextCallMeta }, { timeoutMs: 4500 });
+      // 카메라/마이크 트랙이 살아 있으면 재사용해 디코더·실시간 번역 끊김을 방지
+      await restartVideoCallSession(newCallId, true, true, targetMode, { reuseStream: true });
     } catch {
       isResettingCall = false;
     }
@@ -22853,6 +22942,7 @@ ${getHonorificRule(myRole)}
 
       if (signalPollTimer) { clearInterval(signalPollTimer); signalPollTimer = null; }
       if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      if (callNetChangeTimer) { clearTimeout(callNetChangeTimer); callNetChangeTimer = null; }
       stopMediaWatchdog();
 
       closeSubtitleDataChannel();
@@ -22891,7 +22981,7 @@ ${getHonorificRule(myRole)}
         refreshCallCameraZoomCapabilities();
       }
 
-      remoteVideo.srcObject = null;
+      // 주의: remoteVideo.srcObject = null 강제 해제는 모바일 디코더 멈춤을 유발하므로 새 ontrack 수신 시에만 교체
       const prevSignalCallId = activeCallId;
       activeCallId = newCallId;
       isCaller = asCaller;
@@ -23019,22 +23109,22 @@ ${getHonorificRule(myRole)}
       const newCallId = Math.max(Date.now(), (activeCallId || 0) + 1);
       isResettingCall = true;
       try {
-        await fetch(`${getCallSignalUrl(newCallId)}.json`, {
+        await fetchWithTimeout(`${getCallSignalUrl(newCallId)}.json`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ createdAt: newCallId, netMode: nextMode })
-        });
-        await patchRoom({
-          callMeta: {
-            ...(roomState.callMeta || {}),
-            status: "active",
-            caller: myRole,
-            callId: newCallId,
-            resetAt: newCallId,
-            netMode: nextMode,
-            [`camOff_${myRole}`]: isCamOff
-          }
-        });
+        }, 4500);
+        const nextCallMeta = {
+          ...(roomState.callMeta || {}),
+          status: "active",
+          caller: myRole,
+          callId: newCallId,
+          resetAt: newCallId,
+          netMode: nextMode,
+          [`camOff_${myRole}`]: isCamOff
+        };
+        roomState.callMeta = nextCallMeta;
+        await patchRoom({ callMeta: nextCallMeta }, { timeoutMs: 4500 });
         await restartVideoCallSession(newCallId, true, true, nextMode, { reuseStream: true });
       } catch {
         isResettingCall = false;
@@ -23045,20 +23135,21 @@ ${getHonorificRule(myRole)}
       await launchAsSessionLead();
     } else {
       const requestedFromCallId = activeCallId;
-      fetch(`${getCallSignalUrl(activeCallId)}/fullResetReq.json`, {
+      const reqId = `${myRole}_${now}_${Math.random().toString(36).slice(2, 6)}`;
+      fetchWithTimeout(`${getCallSignalUrl(activeCallId)}/fullResetReq.json`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ts: now, by: myRole, reason, targetMode: nextMode })
-      }).catch(() => {});
+        body: JSON.stringify({ reqId, ts: now, by: myRole, reason, targetMode: nextMode })
+      }, 4000).catch(() => {});
 
-      // 발신자(Caller)가 4초 안에 응답하지 못하면 수신자가 직접 새 세션(안전모드)을 주도해 영구 멈춤 방지
+      // 발신자(Caller)가 2.5초 안에 응답하지 못하면 수신자가 직접 새 세션(안전모드)을 주도해 영구 멈춤 방지
       if (calleeResetFallbackTimer) clearTimeout(calleeResetFallbackTimer);
       calleeResetFallbackTimer = setTimeout(() => {
         calleeResetFallbackTimer = null;
         if (callState === "active" && !isResettingCall && activeCallId === requestedFromCallId) {
           launchAsSessionLead();
         }
-      }, 4000);
+      }, 2500);
     }
   }
 
@@ -23108,11 +23199,12 @@ ${getHonorificRule(myRole)}
     if (isCaller) {
       sendOffer(true);
     } else {
-      fetch(`${getCallSignalUrl(activeCallId)}/reconnectReq.json`, {
+      const reqId = `${myRole}_${now}_${Math.random().toString(36).slice(2, 6)}`;
+      fetchWithTimeout(`${getCallSignalUrl(activeCallId)}/reconnectReq.json`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ts: now, by: myRole })
-      }).catch(() => {});
+        body: JSON.stringify({ reqId, ts: now, by: myRole })
+      }, 4000).catch(() => {});
     }
   }
 
@@ -23343,7 +23435,7 @@ ${getHonorificRule(myRole)}
         }
         if (freezeStreakSec >= 3) {
           triggerSmartCallRecovery("freeze");
-        } else if (expectRemoteVideo && videoFreezeStreakSec >= 4) {
+        } else if (expectRemoteVideo && videoFreezeStreakSec >= (activeCallNetMode === "auto" ? 3 : 4)) {
           triggerSmartCallRecovery("video");
         }
       } catch {}
@@ -23363,11 +23455,17 @@ ${getHonorificRule(myRole)}
     }
     stopMediaWatchdog();
     processedIceKeys.clear();
+    iceCandidateRetryMap.clear();
+    pendingLocalIceCandidates = [];
+    isSendingOffer = false;
     lastOfferTs = 0;
     lastAnswerTs = 0;
     lastReconnectAttemptAt = 0;
-    lastHandledReconnectReqTs = Date.now();
-    lastHandledFullResetReqTs = Date.now();
+    // 기기 간 시계 오차로 상대방의 전환/재연결 요청이 무시되지 않도록 0 및 요청 ID Set으로 초기화
+    lastHandledReconnectReqTs = 0;
+    lastHandledFullResetReqTs = 0;
+    handledReconnectReqIds.clear();
+    handledFullResetReqIds.clear();
     activeCallNetMode = normalizeCallNetMode(netMode || activeCallNetMode);
     currentCallRouteLabel = "";
     currentCallRouteDetail = "";
@@ -23425,11 +23523,7 @@ ${getHonorificRule(myRole)}
 
     pc.onicecandidate = (event) => {
       if (event.candidate && activeCallId) {
-        fetch(`${getCallSignalUrl(activeCallId)}/ice_${myRole}.json`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(event.candidate.toJSON())
-        }).catch(() => {});
+        sendLocalIceCandidate(event.candidate.toJSON(), activeCallId);
       }
     };
 
@@ -23506,10 +23600,10 @@ ${getHonorificRule(myRole)}
         } else if (tcpQualityStage === 1) {
           maxBitrate = 500000;
           maxFramerate = 20;
-          scaleDown = 1.5;
+          scaleDown = 2;
         } else {
-          maxBitrate = 200000;
-          maxFramerate = 12;
+          maxBitrate = 250000;
+          maxFramerate = 15;
           scaleDown = 2;
         }
       } else if (activeCallNetMode === "tcp_safe") {
@@ -23522,9 +23616,9 @@ ${getHonorificRule(myRole)}
           maxFramerate = 24;
           scaleDown = 1;
         } else {
-          maxBitrate = 450000;
+          maxBitrate = 500000;
           maxFramerate = 20;
-          scaleDown = 1.5;
+          scaleDown = 2;
         }
       }
       const params = videoSender.getParameters();
@@ -23545,19 +23639,55 @@ ${getHonorificRule(myRole)}
     } catch {}
   }
 
+  function postLocalIceCandidateNow(candJson, targetCallId) {
+    if (!candJson || !targetCallId || targetCallId !== activeCallId) return;
+    fetchWithTimeout(`${getCallSignalUrl(targetCallId)}/ice_${myRole}.json`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(candJson)
+    }, 4000).catch(() => {});
+  }
+
+  function sendLocalIceCandidate(candJson, targetCallId) {
+    if (!candJson || !targetCallId) return;
+    // Offer 업로드 완료 전 발생한 새 ICE 후보는 보류해 상대가 구 SDP에 넣다 유실되는 현상 방지
+    if (isSendingOffer) {
+      pendingLocalIceCandidates.push({ candJson, targetCallId });
+      return;
+    }
+    postLocalIceCandidateNow(candJson, targetCallId);
+  }
+
+  function flushPendingLocalIceCandidates() {
+    if (pendingLocalIceCandidates.length === 0) return;
+    const queued = pendingLocalIceCandidates.slice();
+    pendingLocalIceCandidates = [];
+    queued.forEach((item) => {
+      if (item && item.targetCallId === activeCallId) {
+        postLocalIceCandidateNow(item.candJson, item.targetCallId);
+      }
+    });
+  }
+
   async function sendOffer(iceRestart = false) {
     if (!pc || !activeCallId) return;
+    const targetCallId = activeCallId;
+    isSendingOffer = true;
     try {
       const offer = await pc.createOffer(iceRestart ? { iceRestart: true } : {});
+      if (!pc || activeCallId !== targetCallId) return;
       await pc.setLocalDescription(offer);
       const ts = Date.now();
       lastOfferTs = ts;
-      await fetch(`${getCallSignalUrl(activeCallId)}/offer.json`, {
+      await fetchWithTimeout(`${getCallSignalUrl(targetCallId)}/offer.json`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type: offer.type, sdp: offer.sdp, ts })
-      });
-    } catch {}
+      }, 4500);
+    } catch {} finally {
+      isSendingOffer = false;
+      flushPendingLocalIceCandidates();
+    }
   }
 
   function startSignalPolling() {
@@ -23568,12 +23698,13 @@ ${getHonorificRule(myRole)}
 
   async function pollSignaling() {
     if (callState !== "active" || !activeCallId || !pc || isResettingCall || isPollingSignaling) return;
+    const targetCallId = activeCallId;
     isPollingSignaling = true;
     try {
-      const res = await fetch(`${getCallSignalUrl(activeCallId)}.json`);
-      if (!res.ok || !pc || callState !== "active" || isResettingCall) return;
+      const res = await fetchWithTimeout(`${getCallSignalUrl(targetCallId)}.json`, { method: "GET" }, 4000);
+      if (!res.ok || !pc || callState !== "active" || isResettingCall || activeCallId !== targetCallId) return;
       const data = await readJsonAndTrackFirebase(res);
-      if (!data || !pc || callState !== "active" || isResettingCall) return;
+      if (!data || !pc || callState !== "active" || isResettingCall || activeCallId !== targetCallId) return;
 
       if (!isCaller && data.offer && data.offer.ts > lastOfferTs) {
         lastOfferTs = data.offer.ts;
@@ -23587,25 +23718,33 @@ ${getHonorificRule(myRole)}
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
         applyVideoBitrateLimit();
-        await fetch(`${getCallSignalUrl(activeCallId)}/answer.json`, {
+        await fetchWithTimeout(`${getCallSignalUrl(targetCallId)}/answer.json`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ type: answer.type, sdp: answer.sdp, ts: Date.now() })
-        });
+        }, 4000);
       }
 
-      if (isCaller && data.fullResetReq && data.fullResetReq.ts > lastHandledFullResetReqTs) {
-        lastHandledFullResetReqTs = data.fullResetReq.ts;
-        isPollingSignaling = false;
-        await triggerFullSessionReset(data.fullResetReq.reason || "partner", data.fullResetReq.targetMode || "");
-        return;
+      if (isCaller && data.fullResetReq && data.fullResetReq.by !== myRole) {
+        const reqKey = String(data.fullResetReq.reqId || data.fullResetReq.ts || "");
+        if (reqKey && !handledFullResetReqIds.has(reqKey)) {
+          handledFullResetReqIds.add(reqKey);
+          lastHandledFullResetReqTs = Number(data.fullResetReq.ts || Date.now());
+          isPollingSignaling = false;
+          await triggerFullSessionReset(data.fullResetReq.reason || "partner", data.fullResetReq.targetMode || "");
+          return;
+        }
       }
 
-      if (isCaller && data.reconnectReq && data.reconnectReq.ts > lastHandledReconnectReqTs) {
-        lastHandledReconnectReqTs = data.reconnectReq.ts;
-        if (Date.now() - lastOfferTs > 3000) {
-          lastReconnectAttemptAt = Date.now();
-          await sendOffer(true);
+      if (isCaller && data.reconnectReq && data.reconnectReq.by !== myRole) {
+        const reqKey = String(data.reconnectReq.reqId || data.reconnectReq.ts || "");
+        if (reqKey && !handledReconnectReqIds.has(reqKey)) {
+          handledReconnectReqIds.add(reqKey);
+          lastHandledReconnectReqTs = Number(data.reconnectReq.ts || Date.now());
+          if (Date.now() - lastOfferTs > 3000) {
+            lastReconnectAttemptAt = Date.now();
+            await sendOffer(true);
+          }
         }
       }
 
@@ -23624,10 +23763,20 @@ ${getHonorificRule(myRole)}
       if (otherIce && pc && pc.remoteDescription) {
         for (const [key, cand] of Object.entries(otherIce)) {
           if (processedIceKeys.has(key)) continue;
-          processedIceKeys.add(key);
           try {
             await pc.addIceCandidate(new RTCIceCandidate(cand));
-          } catch {}
+            processedIceKeys.add(key);
+            iceCandidateRetryMap.delete(key);
+          } catch {
+            // iceRestart 직후 새 Offer보다 먼저 도착한 후보는 즉시 버리지 않고 최대 4회까지 재시도
+            const tries = (iceCandidateRetryMap.get(key) || 0) + 1;
+            if (tries >= 4) {
+              processedIceKeys.add(key);
+              iceCandidateRetryMap.delete(key);
+            } else {
+              iceCandidateRetryMap.set(key, tries);
+            }
+          }
         }
       }
     } catch {} finally {
@@ -23642,6 +23791,7 @@ ${getHonorificRule(myRole)}
     if (document.activeElement) document.activeElement.blur();
     if (signalPollTimer) { clearInterval(signalPollTimer); signalPollTimer = null; }
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+    if (callNetChangeTimer) { clearTimeout(callNetChangeTimer); callNetChangeTimer = null; }
     stopMediaWatchdog();
     if (doodleRaf) { cancelAnimationFrame(doodleRaf); doodleRaf = null; }
     activeDoodles = [];
@@ -23675,6 +23825,11 @@ ${getHonorificRule(myRole)}
       pc = null;
     }
     isPollingSignaling = false;
+    isSendingOffer = false;
+    pendingLocalIceCandidates = [];
+    iceCandidateRetryMap.clear();
+    handledReconnectReqIds.clear();
+    handledFullResetReqIds.clear();
     lastFullAutoResetAt = 0;
 
     if (localStream) {
@@ -23933,6 +24088,9 @@ ${getHonorificRule(myRole)}
       trafficBytes: 0,
       callDataBytes: 0,
       videoDataBytes: 0,
+      photoDataBytes: 0,
+      chatDataBytes: 0,
+      appDataStartDay: curDay,
       monthlyCostUsd: 0,
       dayKey: curDay,
       geminiCalls: 0,
@@ -23945,6 +24103,11 @@ ${getHonorificRule(myRole)}
           base.trafficBytes = Number(raw.trafficBytes || 0);
           base.callDataBytes = Number(raw.callDataBytes || 0);
           base.videoDataBytes = Number(raw.videoDataBytes || 0);
+          base.photoDataBytes = Number(raw.photoDataBytes || 0);
+          base.chatDataBytes = Number(raw.chatDataBytes || 0);
+          if (typeof raw.appDataStartDay === "string" && raw.appDataStartDay.startsWith(curMonth)) {
+            base.appDataStartDay = raw.appDataStartDay;
+          }
           base.monthlyCostUsd = Number(raw.monthlyCostUsd || 0);
         }
         if (raw.dayKey === curDay) {
@@ -23980,17 +24143,46 @@ ${getHonorificRule(myRole)}
     }
   }
 
-  async function readJsonAndTrackFirebase(res, overheadBytes = 550) {
+  function estimateWireBytesFromUrl(url, payloadBytes, isBase64Media = false) {
+    const pLen = Math.max(0, Math.round(Number(payloadBytes || 0)));
+    try {
+      if (url && typeof performance !== "undefined" && typeof performance.getEntriesByName === "function") {
+        const entries = performance.getEntriesByName(url);
+        if (entries && entries.length > 0) {
+          const last = entries[entries.length - 1];
+          const ts = Number(last && last.transferSize || 0);
+          if (ts > 0) return Math.round(ts);
+        }
+      }
+    } catch {}
+    if (isBase64Media) {
+      // base64로 감싸진 JPEG/MP4/WebM은 gzip 통과 시 대략 원본 바이너리 크기(약 76%)로 전송
+      return Math.round(pLen * 0.76) + 64;
+    }
+    // 일반 JSON 응답은 gzip 압축 반영(약 28%), 짧은 응답은 비압축 + HTTP/2 헤더(64B)
+    return (pLen >= 256 ? Math.round(pLen * 0.28) : pLen) + 64;
+  }
+
+  async function readJsonAndTrackFirebase(res, overheadBytes = 550, opts = {}) {
     const rawText = await res.text();
     const payloadBytes = calcUtf8ByteLength(rawText);
-    // 실제 응답 바이트 + TLS/HTTP 헤더 오버헤드(약 12% + 고정 550B) 반영
-    trackFirebaseTraffic(Math.round(payloadBytes * 1.12) + overheadBytes);
+    // 1) Firebase 무료 한도(10GB) 추적: 비압축 원문 기준 유지
+    if (!opts.skipFirebaseTrack) {
+      trackFirebaseTraffic(Math.round(payloadBytes * 1.12) + overheadBytes);
+    }
+    // 2) 휴대폰 실사용 데이터 추적: 실제 transferSize 또는 gzip 반영 전송량
+    const appKind = opts.appKind || "chat";
+    if (appKind !== "skip") {
+      const wireBytes = estimateWireBytesFromUrl(res && res.url, payloadBytes, Boolean(opts.isBase64Media));
+      trackAppMediaDataBytes(appKind, wireBytes);
+    }
     if (!rawText) return null;
     return JSON.parse(rawText);
   }
 
   function reconcileLocalUsageFromRoom() {
     const curMonth = getCurrentMonthKey();
+    const curDay = getCurrentDayKey();
     const monthMap = (roomState.monthlyTraffic && roomState.monthlyTraffic[curMonth]) || {};
     const appDataMap = (roomState.monthlyAppData && roomState.monthlyAppData[curMonth]) || {};
     const costMap = (roomState.monthlyCost && roomState.monthlyCost[curMonth]) || {};
@@ -23998,6 +24190,9 @@ ${getHonorificRule(myRole)}
     const serverMyApp = appDataMap[myRole] || {};
     const serverMyCall = Number(serverMyApp.call || 0);
     const serverMyVideo = Number(serverMyApp.video || 0);
+    const serverMyPhoto = Number(serverMyApp.photo || 0);
+    const serverMyChat = Number(serverMyApp.chat || 0);
+    const serverMyStartDay = (typeof serverMyApp.startDay === "string" && serverMyApp.startDay.startsWith(curMonth)) ? serverMyApp.startDay : "";
     const serverMyCost = Number(costMap[myRole] || 0);
     let changed = false;
     if (usageStats.monthKey !== curMonth) {
@@ -24005,10 +24200,13 @@ ${getHonorificRule(myRole)}
       usageStats.trafficBytes = serverMyTraffic;
       usageStats.callDataBytes = serverMyCall;
       usageStats.videoDataBytes = serverMyVideo;
+      usageStats.photoDataBytes = serverMyPhoto;
+      usageStats.chatDataBytes = serverMyChat;
+      usageStats.appDataStartDay = serverMyStartDay || curDay;
       usageStats.monthlyCostUsd = serverMyCost;
       lastSyncedTrafficBytes = serverMyTraffic;
       lastSyncedTrafficMonth = curMonth;
-      lastSyncedAppDataBytes = serverMyCall + serverMyVideo;
+      lastSyncedAppDataBytes = serverMyCall + serverMyVideo + serverMyPhoto + serverMyChat;
       lastSyncedAppDataMonth = curMonth;
       changed = true;
     } else {
@@ -24026,13 +24224,24 @@ ${getHonorificRule(myRole)}
         usageStats.videoDataBytes = serverMyVideo;
         changed = true;
       }
+      if (serverMyPhoto > Number(usageStats.photoDataBytes || 0)) {
+        usageStats.photoDataBytes = serverMyPhoto;
+        changed = true;
+      }
+      if (serverMyChat > Number(usageStats.chatDataBytes || 0)) {
+        usageStats.chatDataBytes = serverMyChat;
+        changed = true;
+      }
+      if (serverMyStartDay && (!usageStats.appDataStartDay || !usageStats.appDataStartDay.startsWith(curMonth) || serverMyStartDay < usageStats.appDataStartDay)) {
+        usageStats.appDataStartDay = serverMyStartDay;
+        changed = true;
+      }
       if (serverMyCost > Number(usageStats.monthlyCostUsd || 0)) {
         usageStats.monthlyCostUsd = serverMyCost;
         changed = true;
       }
     }
 
-    const curDay = getCurrentDayKey();
     const dayMap = (roomState.dailyApiCalls && roomState.dailyApiCalls[curDay]) || {};
     const serverMyDay = dayMap[myRole] || {};
     const serverGem = Number(serverMyDay.gemini || 0);
@@ -24122,17 +24331,24 @@ ${getHonorificRule(myRole)}
     return Math.max(localMy, serverMy) + serverOther;
   }
 
+  function resetUsageMonthBucket(curMonth, curDay) {
+    usageStats.monthKey = curMonth;
+    usageStats.trafficBytes = 0;
+    usageStats.callDataBytes = 0;
+    usageStats.videoDataBytes = 0;
+    usageStats.photoDataBytes = 0;
+    usageStats.chatDataBytes = 0;
+    usageStats.appDataStartDay = curDay;
+    lastSyncedTrafficBytes = 0;
+    lastSyncedAppDataBytes = 0;
+  }
+
   function trackFirebaseTraffic(bytes) {
     const n = Number(bytes || 0);
     if (n <= 0) return;
-    const curMonth = getCurrentMonthKey();
+    const { monthKey: curMonth, dayKey: curDay } = getKstDateParts();
     if (usageStats.monthKey !== curMonth) {
-      usageStats.monthKey = curMonth;
-      usageStats.trafficBytes = 0;
-      usageStats.callDataBytes = 0;
-      usageStats.videoDataBytes = 0;
-      lastSyncedTrafficBytes = 0;
-      lastSyncedAppDataBytes = 0;
+      resetUsageMonthBucket(curMonth, curDay);
     }
     usageStats.trafficBytes += n;
     saveUsageStats();
@@ -24141,65 +24357,81 @@ ${getHonorificRule(myRole)}
 
   function syncMyMonthlyAppDataToRoom(force = false) {
     if (!roomPass) return;
-    const curMonth = getCurrentMonthKey();
-    const myCall = (usageStats && usageStats.monthKey === curMonth) ? Math.round(Number(usageStats.callDataBytes || 0)) : 0;
-    const myVideo = (usageStats && usageStats.monthKey === curMonth) ? Math.round(Number(usageStats.videoDataBytes || 0)) : 0;
-    const curSum = myCall + myVideo;
-    if (!force && lastSyncedAppDataMonth === curMonth && (curSum - lastSyncedAppDataBytes) < 512 * 1024) {
+    const { monthKey: curMonth, dayKey: curDay } = getKstDateParts();
+    const sameM = (usageStats && usageStats.monthKey === curMonth);
+    const myCall = sameM ? Math.round(Number(usageStats.callDataBytes || 0)) : 0;
+    const myVideo = sameM ? Math.round(Number(usageStats.videoDataBytes || 0)) : 0;
+    const myPhoto = sameM ? Math.round(Number(usageStats.photoDataBytes || 0)) : 0;
+    const myChat = sameM ? Math.round(Number(usageStats.chatDataBytes || 0)) : 0;
+    const startDay = (sameM && typeof usageStats.appDataStartDay === "string" && usageStats.appDataStartDay.startsWith(curMonth))
+      ? usageStats.appDataStartDay
+      : curDay;
+    const curSum = myCall + myVideo + myPhoto + myChat;
+    if (!force && lastSyncedAppDataMonth === curMonth && (curSum - lastSyncedAppDataBytes) < 256 * 1024) {
       return;
     }
     lastSyncedAppDataMonth = curMonth;
     lastSyncedAppDataBytes = curSum;
-    patchRoom({ [`monthlyAppData/${curMonth}/${myRole}`]: { call: myCall, video: myVideo } });
+    patchRoom({ [`monthlyAppData/${curMonth}/${myRole}`]: { call: myCall, video: myVideo, photo: myPhoto, chat: myChat, startDay } }, { skipTrack: true });
   }
 
   function trackAppMediaDataBytes(kind, bytes) {
     const n = Math.round(Number(bytes || 0));
     if (n <= 0) return;
-    const curMonth = getCurrentMonthKey();
+    const { monthKey: curMonth, dayKey: curDay } = getKstDateParts();
     if (usageStats.monthKey !== curMonth) {
-      usageStats.monthKey = curMonth;
-      usageStats.trafficBytes = 0;
-      usageStats.callDataBytes = 0;
-      usageStats.videoDataBytes = 0;
-      lastSyncedTrafficBytes = 0;
-      lastSyncedAppDataBytes = 0;
+      resetUsageMonthBucket(curMonth, curDay);
+    }
+    if (!usageStats.appDataStartDay || !usageStats.appDataStartDay.startsWith(curMonth)) {
+      usageStats.appDataStartDay = curDay;
     }
     if (kind === "call") {
       usageStats.callDataBytes = Number(usageStats.callDataBytes || 0) + n;
     } else if (kind === "video") {
       usageStats.videoDataBytes = Number(usageStats.videoDataBytes || 0) + n;
+    } else if (kind === "photo") {
+      usageStats.photoDataBytes = Number(usageStats.photoDataBytes || 0) + n;
+    } else {
+      usageStats.chatDataBytes = Number(usageStats.chatDataBytes || 0) + n;
     }
     saveUsageStats();
-    syncMyMonthlyAppDataToRoom(kind === "video");
+    syncMyMonthlyAppDataToRoom(kind === "video" || kind === "photo");
   }
 
   function getMonthlyTotalDataSummary() {
-    const curMonth = getCurrentMonthKey();
+    const { monthKey: curMonth, dayKey: curDay } = getKstDateParts();
     const [yrStr, moStr] = curMonth.split("-");
     const yr = Number(yrStr || 2026);
     const mo = Number(moStr || 1);
     const lastDay = new Date(yr, mo, 0).getDate();
 
-    const tMap = (roomState.monthlyTraffic && roomState.monthlyTraffic[curMonth]) || {};
     const aMap = (roomState.monthlyAppData && roomState.monthlyAppData[curMonth]) || {};
+    const sameM = (usageStats && usageStats.monthKey === curMonth);
 
-    const localChat = (usageStats && usageStats.monthKey === curMonth) ? Number(usageStats.trafficBytes || 0) : 0;
-    const localCall = (usageStats && usageStats.monthKey === curMonth) ? Number(usageStats.callDataBytes || 0) : 0;
-    const localVideo = (usageStats && usageStats.monthKey === curMonth) ? Number(usageStats.videoDataBytes || 0) : 0;
+    const localCall = sameM ? Number(usageStats.callDataBytes || 0) : 0;
+    const localVideo = sameM ? Number(usageStats.videoDataBytes || 0) : 0;
+    const localPhoto = sameM ? Number(usageStats.photoDataBytes || 0) : 0;
+    const localChat = sameM ? Number(usageStats.chatDataBytes || 0) : 0;
 
     const srvMy = aMap[myRole] || {};
-    const myChat = Math.max(localChat, Number(tMap[myRole] || 0));
     const myCall = Math.max(localCall, Number(srvMy.call || 0));
     const myVideo = Math.max(localVideo, Number(srvMy.video || 0));
+    const myPhoto = Math.max(localPhoto, Number(srvMy.photo || 0));
+    const myChat = Math.max(localChat, Number(srvMy.chat || 0));
+
+    const localStart = (sameM && typeof usageStats.appDataStartDay === "string" && usageStats.appDataStartDay.startsWith(curMonth)) ? usageStats.appDataStartDay : curDay;
+    const srvStart = (typeof srvMy.startDay === "string" && srvMy.startDay.startsWith(curMonth)) ? srvMy.startDay : "";
+    const startDay = (srvStart && srvStart < localStart) ? srvStart : localStart;
 
     return {
       monthNum: mo,
       lastDay,
-      myChat,
+      startDay,
       myCall,
       myVideo,
-      myTotal: myChat + myCall + myVideo
+      myPhoto,
+      myChat,
+      myTotal: myCall + myVideo + myPhoto + myChat
     };
   }
 
@@ -24211,10 +24443,13 @@ ${getHonorificRule(myRole)}
     const totalEl = document.getElementById("settingDataMyTotal");
     const callLbl = document.getElementById("settingDataCallLabel");
     const videoLbl = document.getElementById("settingDataVideoLabel");
+    const photoLbl = document.getElementById("settingDataPhotoLabel");
     const chatLbl = document.getElementById("settingDataChatLabel");
     const callVal = document.getElementById("settingDataCallVal");
     const videoVal = document.getElementById("settingDataVideoVal");
+    const photoVal = document.getElementById("settingDataPhotoVal");
     const chatVal = document.getElementById("settingDataChatVal");
+    const noteEl = document.getElementById("settingDataNote");
     const trBadge = document.getElementById("settingsTranslateBadge");
 
     if (titleEl) titleEl.textContent = text.settingDataTitle;
@@ -24226,10 +24461,22 @@ ${getHonorificRule(myRole)}
     if (totalEl) totalEl.textContent = formatBytesHuman(sum.myTotal);
     if (callLbl) callLbl.textContent = text.settingDataSubCall;
     if (videoLbl) videoLbl.textContent = text.settingDataSubVideo;
+    if (photoLbl) photoLbl.textContent = text.settingDataSubPhoto;
     if (chatLbl) chatLbl.textContent = text.settingDataSubChat;
     if (callVal) callVal.textContent = formatBytesHuman(sum.myCall);
     if (videoVal) videoVal.textContent = formatBytesHuman(sum.myVideo);
+    if (photoVal) photoVal.textContent = formatBytesHuman(sum.myPhoto);
     if (chatVal) chatVal.textContent = formatBytesHuman(sum.myChat);
+    if (noteEl) {
+      const sParts = (sum.startDay || "").split("-");
+      const sDayNum = Number(sParts[2] || 1);
+      if (sDayNum > 1) {
+        const dStr = myRole === "ko" ? `${sum.monthNum}/${sDayNum}` : `${sDayNum}/${sum.monthNum}`;
+        noteEl.textContent = text.settingDataNoteFrom.replace("{d}", dStr);
+      } else {
+        noteEl.textContent = text.settingDataNote;
+      }
+    }
     if (trBadge) {
       const gCnt = (customGlossary || []).length;
       trBadge.textContent = gCnt > 0 ? (myRole === "ko" ? `단어 ${gCnt}` : `${gCnt} từ`) : "";
@@ -25389,7 +25636,7 @@ ${getHonorificRule(myRole)}
       if (!res.ok) {
         return { ok: false, dataUrl: "", confirmedMissing: false };
       }
-      const obj = await readJsonAndTrackFirebase(res);
+      const obj = await readJsonAndTrackFirebase(res, 550, { appKind: "photo", isBase64Media: true });
       if (obj && obj.dataUrl) {
         photoCache[keyTs] = obj.dataUrl;
         recordMediaSize("p", keyTs, obj.dataUrl.length + 24);
@@ -25448,7 +25695,7 @@ ${getHonorificRule(myRole)}
     if (!cached) {
       const res = await fetchWithTimeout(`${getVideoBaseUrl()}/${ts}.json`, { method: "GET" }, 35000);
       if (res.ok) {
-        const obj = await readJsonAndTrackFirebase(res);
+        const obj = await readJsonAndTrackFirebase(res, 550, { appKind: "video", isBase64Media: true });
         if (obj && obj.data) {
           cached = { data: obj.data, mime: obj.mime || "video/mp4" };
           videoCache[ts] = cached;
