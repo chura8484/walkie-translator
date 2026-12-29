@@ -163,6 +163,7 @@
       line-height: 1.25;
     }
     .video-upload-progress-track {
+      position: relative;
       width: 100%;
       height: 5px;
       border-radius: 4px;
@@ -170,11 +171,39 @@
       overflow: hidden;
     }
     .video-upload-progress-fill {
+      position: relative;
       width: 2%;
       height: 100%;
       border-radius: 4px;
       background: linear-gradient(90deg, #4fc3f7, #00e676);
       transition: width 0.25s ease-out;
+      overflow: hidden;
+    }
+    .video-upload-progress-fill.indeterminate {
+      width: 38% !important;
+      background: linear-gradient(90deg, rgba(79, 195, 247, 0.35), #4fc3f7, #00e676, rgba(0, 230, 118, 0.35));
+      animation: videoUploadIndeterminate 1.55s ease-in-out infinite;
+    }
+    .video-upload-progress-fill.shimmer::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.48), transparent);
+      transform: translateX(-100%);
+      animation: videoUploadShimmer 1.6s linear infinite;
+    }
+    @keyframes videoUploadIndeterminate {
+      0% { transform: translateX(-100%); }
+      50% { transform: translateX(165%); }
+      100% { transform: translateX(-100%); }
+    }
+    @keyframes videoUploadShimmer {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(180%); }
+    }
+    @keyframes videoUploadSpin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
     }
 
     #partnerUploadBanner {
@@ -2294,6 +2323,19 @@
     }
     .msg-video-badge.working {
       background: rgba(0, 120, 255, 0.9);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .msg-video-badge.working::before {
+      content: "";
+      width: 10px;
+      height: 10px;
+      flex-shrink: 0;
+      border: 2px solid rgba(255, 255, 255, 0.36);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: videoUploadSpin 0.85s linear infinite;
     }
     .msg-video-badge.failed {
       background: rgba(211, 47, 47, 0.92);
@@ -3470,7 +3512,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 201;
+  const APP_VERSION = 202;
   const VIDEO_PRELOAD_MAX_BYTES = 80 * 1024 * 1024;
   const VIDEO_IDB_CACHE_MAX_BYTES = 150 * 1024 * 1024;
   const VIDEO_DL_STALL_TIMEOUT_MS = 30000;
@@ -3986,6 +4028,15 @@
       videoUploading: "☁️ 업로드 중",
       videoUploadBannerTitle: "☁️ 동영상 업로드 중",
       videoUploadBannerWarn: "⚠️ 완료될 때까지 앱을 나가지 마세요",
+      videoUploadPreparing: "⏳ 서버 연결·준비 중",
+      videoUploadConnectedChunk: "🔗 연결됨 · {cur}/{total}조각 전송 중",
+      videoUploadConnectedSingle: "🔗 연결됨 · 동영상 전송 중",
+      videoUploadBannerSlowHint: "정상 전송 중 · 느린 망은 조각 완료 시 %가 올라갑니다. 취소하지 말고 기다려 주세요",
+      videoUploadElapsed: "⏱ 전송 중 {s}초",
+      videoCancelActiveTitle: "📤 동영상이 정상 전송 중이에요",
+      videoCancelActiveDesc: "지금 서버로 전송 중입니다 ({elapsed}).\n인터넷이 느리면 첫 조각 전송에 30~50초 걸릴 수 있어요.\n취소하면 처음부터 다시 보내야 합니다. 정말 취소할까요?",
+      videoCancelActiveKeep: "📤 계속 전송하기",
+      videoCancelActiveConfirm: "🗑️ 그래도 취소",
       partnerVideoUploading: "📥 상대방 동영상 전송 중",
       partnerVideoPaused: "⏸️ 상대방 동영상 전송 일시정지 (통화 종료 후 이어서 전송)",
       videoUploadEtaSoon: "곧 완료",
@@ -4218,6 +4269,15 @@
       videoUploading: "☁️ Đang tải lên",
       videoUploadBannerTitle: "☁️ Đang tải video",
       videoUploadBannerWarn: "⚠️ Vui lòng không thoát ứng dụng cho đến khi xong",
+      videoUploadPreparing: "⏳ Đang kết nối máy chủ",
+      videoUploadConnectedChunk: "🔗 Đã kết nối · Đang gửi phần {cur}/{total}",
+      videoUploadConnectedSingle: "🔗 Đã kết nối · Đang gửi video",
+      videoUploadBannerSlowHint: "Đang gửi bình thường · Mạng chậm sẽ hiện % sau mỗi phần, đừng hủy hay thoát app",
+      videoUploadElapsed: "⏱ Đang gửi {s}s",
+      videoCancelActiveTitle: "📤 Video đang được gửi bình thường",
+      videoCancelActiveDesc: "Video đang tải lên máy chủ ({elapsed}).\nNếu mạng chậm, phần đầu có thể mất 30–50 giây rồi mới nhảy %.\nHủy bây giờ sẽ phải gửi lại từ đầu. Bạn chắc chắn muốn hủy?",
+      videoCancelActiveKeep: "📤 Tiếp tục gửi",
+      videoCancelActiveConfirm: "🗑️ Vẫn hủy gửi",
       partnerVideoUploading: "📥 Đối phương đang gửi video",
       partnerVideoPaused: "⏸️ Đối phương tạm dừng gửi video (sẽ tiếp tục sau cuộc gọi)",
       videoUploadEtaSoon: "Sắp xong",
@@ -5458,6 +5518,8 @@
     const doneParts = Math.min(totalParts, Math.max(0, Number(st.doneParts !== undefined ? st.doneParts : progInfo.doneParts)));
     const mode = st.mode || (totalParts > 1 ? "x1" : "single");
     const stage = st.stage || (totalParts > 1 ? `chunk ${Math.min(totalParts, doneParts + 1)}/${totalParts}` : "single");
+    const connected = Boolean(st.connected || doneParts > 0 || sentBytes > 0);
+    const elapsedSec = videoUploadJobStartAt > 0 ? Math.max(1, Math.round((Date.now() - videoUploadJobStartAt) / 1000)) : 0;
     return {
       ts: job.ts,
       pct,
@@ -5467,6 +5529,8 @@
       totalParts,
       mode,
       stage,
+      connected,
+      elapsedSec,
       bps,
       queueCount: pendingVideoQueue.length,
       jobRemainSec,
@@ -5603,6 +5667,7 @@
   function openErrorLogsFromBanner() {
     if (myRole !== "ko") return;
     openModelStatsModal();
+    setAppInfoTab("diag");
     setTimeout(() => {
       const box = document.getElementById("koErrorLogBox");
       if (box && typeof box.scrollIntoView === "function") {
@@ -5617,6 +5682,8 @@
     const p = roomState.uploadStatus?.[getOtherRole()];
     if (!roomPass || !p || !p.state || p.state === "done") {
       banner.classList.add("hidden");
+      const pfReset = document.getElementById("partnerUploadProgressFill");
+      if (pfReset) pfReset.classList.remove("indeterminate", "shimmer");
       if (partnerUploadBannerTimer) {
         clearInterval(partnerUploadBannerTimer);
         partnerUploadBannerTimer = null;
@@ -5644,9 +5711,12 @@
     const totalMb = p.totalBytes >= 1024 * 1024 ? Math.max(1, Math.round(p.totalBytes / (1024 * 1024))) : 0;
     const sentMb = totalMb > 0 ? Math.min(totalMb, Math.max(0, Math.round((p.sentBytes || 0) / (1024 * 1024)))) : 0;
     const mbTxt = totalMb > 0 ? `${sentMb}/${totalMb}MB` : formatBytesHuman(p.totalBytes || 0);
+    const totalMbOnly = totalMb > 0 ? `${totalMb}MB` : formatBytesHuman(p.totalBytes || 0);
     const chunkTxt = (p.totalParts || 1) > 1 ? ` · ${p.doneParts || 0}/${p.totalParts}조각` : "";
+    const curChunkNum = Math.min(Math.max(1, p.totalParts || 1), (p.doneParts || 0) + 1);
     const spdTxt = formatUploadSpeedText(p.bps || 0);
     const devNetTxt = [p.dev, p.net].filter(Boolean).join(" · ");
+    const isPartnerIOS = /iPhone|iPad|iOS/i.test(String(p.dev || ""));
 
     banner.classList.remove("state-warn", "state-fail");
     if (etaEl) etaEl.classList.add("hidden");
@@ -5654,15 +5724,24 @@
     if (logBtn) logBtn.classList.add("hidden");
     if (closeBtn) closeBtn.classList.add("hidden");
     if (progWrap) progWrap.classList.add("hidden");
+    if (progFill) progFill.classList.remove("indeterminate", "shimmer");
 
     // 1) 정상 업로드 진행 중 (최근 25초 이내 생존 신호 수신)
     if (p.state === "uploading" && ageMs < 25000) {
       const progressAgeMs = p.progressAt ? Math.max(0, Date.now() - Number(p.progressAt)) : 0;
       const isRetryStage = typeof p.stage === "string" && p.stage.startsWith("retry");
       if (txtEl) {
-        txtEl.textContent = isKo
-          ? `${t().partnerVideoUploading} ${pct}% (${mbTxt}${chunkTxt})`
-          : `${t().partnerVideoUploading} ${pct}% (${mbTxt})`;
+        if (pct <= 0) {
+          txtEl.textContent = isKo
+            ? ((p.totalParts || 1) > 1
+                ? `${t().partnerVideoUploading} · ${curChunkNum}/${p.totalParts}조각 (${totalMbOnly})`
+                : `${t().partnerVideoUploading} (${totalMbOnly})`)
+            : `${t().partnerVideoUploading} (${totalMbOnly})`;
+        } else {
+          txtEl.textContent = isKo
+            ? `${t().partnerVideoUploading} ${pct}% (${mbTxt}${chunkTxt})`
+            : `${t().partnerVideoUploading} ${pct}% (${mbTxt})`;
+        }
       }
       if (etaEl) {
         if (isRetryStage && isKo) {
@@ -5673,21 +5752,36 @@
           etaEl.classList.remove("hidden");
         } else if (progressAgeMs >= 3000) {
           const elSec = Math.round(progressAgeMs / 1000);
-          etaEl.textContent = isKo ? `${elSec}초 전송 중` : `${elSec}s`;
+          etaEl.textContent = isKo ? `⏱ ${elSec}초 전송 중` : `⏱ ${elSec}s`;
           etaEl.classList.remove("hidden");
         }
       }
       if (isKo && detailEl && (spdTxt || devNetTxt || progressAgeMs >= 20000 || isRetryStage || (p.stage && p.stage.includes("fetch")))) {
         const modeTag = (p.mode && p.mode.startsWith("x") && p.mode !== "x1") ? ` · 병렬${p.mode}` : "";
         const stageTag = (p.stage && !isRetryStage && p.stage.includes("fetch")) ? "🔄 대체 전송(fetch)" : "";
-        const waitTag = isRetryStage
-          ? `🔄 네트워크 재연결 중 (${p.stage.replace("retry ", "")})`
-          : (progressAgeMs >= 20000 ? `⏳ ${Math.round(progressAgeMs / 1000)}초간 조각 응답 대기` : "");
+        const waitSec = Math.round(progressAgeMs / 1000);
+        let waitTag = "";
+        if (isRetryStage) {
+          waitTag = `🔄 네트워크 재연결 중 (${p.stage.replace("retry ", "")})`;
+        } else if (progressAgeMs >= 20000) {
+          if (isPartnerIOS && progressAgeMs < 55000) {
+            const iosChunkPart = (p.totalParts || 1) > 1 ? `${curChunkNum}/${p.totalParts}조각 ` : "";
+            waitTag = `📱 iPhone ${iosChunkPart}전송 중 (${waitSec}초 경과 · 느린 망일 수 있음)`;
+          } else {
+            waitTag = `⏳ ${waitSec}초간 조각 응답 대기`;
+          }
+        }
         detailEl.textContent = [waitTag, stageTag, spdTxt ? `⚡ ${spdTxt}${modeTag}` : "", devNetTxt].filter(Boolean).join(" · ");
         detailEl.classList.remove("hidden");
       }
       if (progWrap && progFill) {
-        progFill.style.width = `${Math.max(2, pct)}%`;
+        if (pct <= 0) {
+          progFill.classList.add("indeterminate");
+          progFill.style.width = "";
+        } else {
+          progFill.classList.add("shimmer");
+          progFill.style.width = `${Math.max(4, pct)}%`;
+        }
         progWrap.classList.remove("hidden");
       }
       banner.classList.remove("hidden");
@@ -5788,6 +5882,8 @@
     const snap = computeActiveUploadSnapshot();
     if (!snap) {
       banner.classList.add("hidden");
+      const fillReset = document.getElementById("videoUploadProgressFill");
+      if (fillReset) fillReset.classList.remove("indeterminate", "shimmer");
       stopVideoUploadBannerTick();
       syncWakeLockState();
       return;
@@ -5798,17 +5894,36 @@
     const warnEl = document.getElementById("videoUploadBannerWarn");
     const fillEl = document.getElementById("videoUploadProgressFill");
 
-    const mbPart = snap.totalBytes >= 1024 * 1024
-      ? ` (${Math.min(Math.max(1, Math.round(snap.totalBytes / (1024 * 1024))), Math.max(0, Math.round(snap.sentBytes / (1024 * 1024))))}/${Math.max(1, Math.round(snap.totalBytes / (1024 * 1024)))}MB)`
-      : "";
+    const totalMb = snap.totalBytes >= 1024 * 1024 ? Math.max(1, Math.round(snap.totalBytes / (1024 * 1024))) : 0;
+    const sentMb = totalMb > 0 ? Math.min(totalMb, Math.max(0, Math.round(snap.sentBytes / (1024 * 1024)))) : 0;
+    const mbPart = totalMb > 0 ? ` (${sentMb}/${totalMb}MB)` : "";
+    const totalMbOnly = totalMb > 0 ? ` (${totalMb}MB)` : "";
     const queuePart = snap.queueCount > 1 ? ` [1/${snap.queueCount}]` : "";
-    if (txtEl) txtEl.textContent = `${text.videoUploadBannerTitle} ${snap.pct}%${mbPart}${queuePart}`;
+    const elSec = snap.elapsedSec || 0;
+    const isInitialZero = (snap.pct <= 0);
+    const curChunkNum = Math.min(snap.totalParts, snap.doneParts + 1);
+
+    if (txtEl) {
+      if (isInitialZero) {
+        if (snap.connected) {
+          const connLabel = snap.totalParts > 1
+            ? text.videoUploadConnectedChunk.replace("{cur}", String(curChunkNum)).replace("{total}", String(snap.totalParts))
+            : text.videoUploadConnectedSingle;
+          txtEl.textContent = `${connLabel}${totalMbOnly}${queuePart}`;
+        } else {
+          txtEl.textContent = `${text.videoUploadPreparing}${totalMbOnly}${queuePart}`;
+        }
+      } else {
+        txtEl.textContent = `${text.videoUploadBannerTitle} ${snap.pct}%${mbPart}${queuePart}`;
+      }
+    }
     if (etaEl) {
       if (snap.allRemainSec >= 0) {
         etaEl.textContent = formatVideoUploadEta(snap.allRemainSec, false);
+      } else if (elSec >= 1) {
+        etaEl.textContent = text.videoUploadElapsed.replace("{s}", String(elSec));
       } else {
-        const elSec = videoUploadJobStartAt > 0 ? Math.max(1, Math.round((Date.now() - videoUploadJobStartAt) / 1000)) : 0;
-        etaEl.textContent = elSec >= 2 ? (myRole === "ko" ? `${elSec}초 전송 중` : `${elSec}s`) : (myRole === "ko" ? "전송 중..." : "Đang gửi...");
+        etaEl.textContent = myRole === "ko" ? "전송 중..." : "Đang gửi...";
       }
     }
 
@@ -5823,9 +5938,41 @@
       : "";
     const detailPrefix = [retryTag, spdTxt ? `⚡ ${spdTxt}` : "", chunkMeta].filter(Boolean).join(" · ");
     if (warnEl) {
-      warnEl.textContent = detailPrefix ? `${detailPrefix} · ${text.videoUploadBannerWarn}` : text.videoUploadBannerWarn;
+      if (isInitialZero && !retryTag) {
+        warnEl.textContent = text.videoUploadBannerSlowHint;
+      } else {
+        warnEl.textContent = detailPrefix ? `${detailPrefix} · ${text.videoUploadBannerWarn}` : text.videoUploadBannerWarn;
+      }
     }
-    if (fillEl) fillEl.style.width = `${Math.max(2, Math.min(100, snap.pct))}%`;
+    if (fillEl) {
+      if (isInitialZero) {
+        fillEl.classList.add("indeterminate");
+        fillEl.classList.remove("shimmer");
+        fillEl.style.width = "";
+      } else {
+        fillEl.classList.remove("indeterminate");
+        fillEl.classList.add("shimmer");
+        fillEl.style.width = `${Math.max(4, Math.min(100, snap.pct))}%`;
+      }
+    }
+
+    // 말풍선 내 업로드 배지도 1초마다 실시간 갱신 (0% 구간 정지 착시 방지)
+    const activeBubble = subtitlesEl ? subtitlesEl.querySelector(`.bubble[data-ts="${snap.ts}"]`) : null;
+    if (activeBubble) {
+      const badge = activeBubble.querySelector(".msg-video-badge.working");
+      if (badge) {
+        badge.textContent = formatVideoUploadProgressText(
+          snap.pct,
+          snap.sentBytes,
+          snap.totalBytes,
+          snap.jobRemainSec,
+          snap.doneParts,
+          snap.totalParts,
+          elSec,
+          snap.connected
+        );
+      }
+    }
 
     banner.classList.remove("hidden");
     if (!videoUploadBannerTimer) {
@@ -5851,18 +5998,28 @@
     updateVideoUploadBannerUI();
   }
 
-  function formatVideoUploadProgressText(pct, sentBytes = 0, totalBytes = 0, remainSec = -1, doneParts = 0, totalParts = 1) {
+  function formatVideoUploadProgressText(pct, sentBytes = 0, totalBytes = 0, remainSec = -1, doneParts = 0, totalParts = 1, elapsedSec = 0, isConnected = false) {
     const safePct = Math.max(0, Math.min(99, Math.round(Number(pct || 0))));
     const etaStr = remainSec >= 0 ? ` · ${formatVideoUploadEta(remainSec, true)}` : "";
     const partStr = totalParts > 1 ? ` · ${doneParts}/${totalParts}` : "";
+    if (safePct <= 0) {
+      const secTag = elapsedSec >= 1 ? (myRole === "ko" ? ` (${elapsedSec}초)` : ` (${elapsedSec}s)`) : "";
+      if (totalParts > 1) {
+        const curP = Math.min(totalParts, doneParts + 1);
+        return myRole === "ko"
+          ? `${isConnected ? "전송 중" : "연결 중"} · ${curP}/${totalParts}조각${secTag}`
+          : `${isConnected ? "Đang gửi" : "Đang kết nối"} · ${curP}/${totalParts} phần${secTag}`;
+      }
+      return myRole === "ko"
+        ? `${isConnected ? "전송 중" : "연결 중"}${secTag || "..."}`
+        : `${isConnected ? "Đang gửi" : "Đang kết nối"}${secTag || "..."}`;
+    }
     if (totalBytes >= 1024 * 1024) {
       const totalMb = Math.max(1, Math.round(totalBytes / (1024 * 1024)));
       const sentMb = Math.min(totalMb, Math.max(0, Math.round(sentBytes / (1024 * 1024))));
-      return safePct > 0
-        ? `${t().videoUploading} ${safePct}% (${sentMb}/${totalMb}MB${partStr}${etaStr})`
-        : `${t().videoUploading}... (0/${totalMb}MB${etaStr})`;
+      return `${t().videoUploading} ${safePct}% (${sentMb}/${totalMb}MB${partStr}${etaStr})`;
     }
-    return safePct > 0 ? `${t().videoUploading} ${safePct}%${etaStr}` : `${t().videoUploading}...`;
+    return `${t().videoUploading} ${safePct}%${etaStr}`;
   }
 
   function updateVideoProgressBadgeOnly(ts, pct, sentBytes = 0, totalBytes = 0, meta = null) {
@@ -5877,6 +6034,7 @@
       if (meta.totalParts !== undefined) videoJobStatusMap[ts].totalParts = meta.totalParts;
       if (meta.mode) videoJobStatusMap[ts].mode = meta.mode;
       if (meta.stage) videoJobStatusMap[ts].stage = meta.stage;
+      if (meta.connected !== undefined) videoJobStatusMap[ts].connected = Boolean(meta.connected);
     }
     const curSent = videoJobStatusMap[ts].sentBytes || 0;
     const curTotal = videoJobStatusMap[ts].totalBytes || 0;
@@ -5906,7 +6064,11 @@
     if (!bubble) return;
     const badge = bubble.querySelector(".msg-video-badge.working");
     if (badge) {
-      badge.textContent = formatVideoUploadProgressText(pct, curSent, curTotal, remainSec, curDoneParts, curTotalParts);
+      const elSec = (pendingVideoQueue[0] && pendingVideoQueue[0].ts === ts && videoUploadJobStartAt > 0)
+        ? Math.max(1, Math.round((Date.now() - videoUploadJobStartAt) / 1000))
+        : 0;
+      const isConn = Boolean(videoJobStatusMap[ts].connected || curDoneParts > 0 || curSent > 0);
+      badge.textContent = formatVideoUploadProgressText(pct, curSent, curTotal, remainSec, curDoneParts, curTotalParts, elSec, isConn);
     }
   }
 
@@ -6993,8 +7155,8 @@
       if (videoQueuePaused || callState !== "idle") throw new Error("video_paused_for_call");
       const useFetch = (attempt === 1);
       const stageLabel = useFetch ? "single (fetch)" : "single";
-      if (useFetch && onPct) {
-        onPct(Math.max(0, lastPct), 0, totalSize, { doneParts: 0, totalParts: 1, mode: "single", stage: stageLabel, forceReport: true });
+      if (onPct) {
+        onPct(Math.max(0, lastPct), 0, totalSize, { doneParts: 0, totalParts: 1, mode: "single", stage: stageLabel, connected: true, forceReport: useFetch });
       }
       try {
         const res = useFetch
@@ -7002,14 +7164,14 @@
               const pct = Math.min(99, Math.max(0, Math.round((loaded / total) * 100)));
               if (pct > lastPct) {
                 lastPct = pct;
-                if (onPct) onPct(pct, loaded, totalSize, { doneParts: 0, totalParts: 1, mode: "single", stage: stageLabel });
+                if (onPct) onPct(pct, loaded, totalSize, { doneParts: 0, totalParts: 1, mode: "single", stage: stageLabel, connected: true });
               }
             }, 120000)
           : await xhrPutBinary(url, payloadBlob, hdrs, (loaded, total) => {
               const pct = Math.min(99, Math.max(0, Math.round((loaded / total) * 100)));
               if (pct > lastPct) {
                 lastPct = pct;
-                if (onPct) onPct(pct, loaded, totalSize, { doneParts: 0, totalParts: 1, mode: "single", stage: stageLabel });
+                if (onPct) onPct(pct, loaded, totalSize, { doneParts: 0, totalParts: 1, mode: "single", stage: stageLabel, connected: true });
               }
             });
         if (res && res.ok !== false) return true;
@@ -7414,6 +7576,7 @@
           totalParts: totalChunks,
           mode,
           stage,
+          connected: true,
           forceReport
         });
       }
@@ -11635,13 +11798,59 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
     }
     if (!canDeleteItem(target)) return false;
 
-    const confirmText = target.hasPhoto
-      ? t().deletePhotoConfirm
-      : ((target.hasVideo || target.videoExpired) ? t().deleteVideoConfirm : t().deleteConfirm);
-    if (!confirm(confirmText)) return false;
+    const isLocalPendingVideo = Boolean(target.hasVideo && target.localOnly && !target.videoReady);
+    const activeJobBeforeConfirm = isLocalPendingVideo ? pendingVideoQueue.find(q => q.ts === msgTs) : null;
+    const jobStBeforeConfirm = isLocalPendingVideo ? videoJobStatusMap[msgTs] : null;
+    const isActivelyUploading = Boolean(
+      isLocalPendingVideo &&
+      activeJobBeforeConfirm &&
+      (!jobStBeforeConfirm || jobStBeforeConfirm.state === "uploading" || jobStBeforeConfirm.state === "paused")
+    );
 
+    if (isActivelyUploading) {
+      const text = t();
+      const isHeadJob = Boolean(pendingVideoQueue[0] && pendingVideoQueue[0].ts === msgTs);
+      const elSec = (isHeadJob && videoUploadJobStartAt > 0)
+        ? Math.max(1, Math.round((Date.now() - videoUploadJobStartAt) / 1000))
+        : 0;
+      const elapsedText = elSec > 0
+        ? (myRole === "ko" ? `${elSec}초 경과` : `đã ${elSec} giây`)
+        : (myRole === "ko" ? "전송 준비 중" : "đang chuẩn bị gửi");
+      const progInfo = getJobUploadProgressInfo(activeJobBeforeConfirm);
+      const curPct = (jobStBeforeConfirm && jobStBeforeConfirm.progress !== undefined)
+        ? Math.max(0, Math.min(99, Math.round(Number(jobStBeforeConfirm.progress || 0))))
+        : 0;
+      const totalMbTxt = progInfo.totalBytes >= 1024 * 1024
+        ? `${Math.max(1, Math.round(progInfo.totalBytes / (1024 * 1024)))}MB`
+        : formatBytesHuman(progInfo.totalBytes || target.videoSize || 0);
+      const partTxt = progInfo.totalParts > 1
+        ? (myRole === "ko" ? `${progInfo.doneParts}/${progInfo.totalParts}조각` : `${progInfo.doneParts}/${progInfo.totalParts} phần`)
+        : "";
+      const metaLine = [totalMbTxt, partTxt, curPct > 0 ? `${curPct}%` : elapsedText].filter(Boolean).join(" · ");
+
+      const choice = await showVideoUploadConfirmModal({
+        mode: "cancel_active",
+        title: text.videoCancelActiveTitle,
+        thumbDataUrl: target.videoThumb || activeJobBeforeConfirm.thumbDataUrl || "",
+        durationSec: target.videoDuration || activeJobBeforeConfirm.durationSec || 0,
+        metaText: metaLine,
+        desc: text.videoCancelActiveDesc.replace("{elapsed}", elapsedText),
+        primaryLabel: text.videoCancelActiveKeep,
+        primaryDanger: false,
+        secondaryLabel: text.videoCancelActiveConfirm,
+        secondaryDanger: true
+      });
+      if (choice !== "secondary") return false;
+    } else {
+      const confirmText = target.hasPhoto
+        ? t().deletePhotoConfirm
+        : ((target.hasVideo || target.videoExpired) ? t().deleteVideoConfirm : t().deleteConfirm);
+      if (!confirm(confirmText)) return false;
+    }
+
+    const liveTarget = findMediaItemByTs(msgTs) || target;
     if (currentPlayingTs === msgTs) stopCurrentAudio();
-    if (target.hasAudio) {
+    if (liveTarget.hasAudio) {
       pendingCallAudios = pendingCallAudios.filter(a => a.ts !== msgTs);
       delete audioCache[msgTs];
       evictVoiceProcessedCacheEntry(msgTs);
@@ -11650,7 +11859,7 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
       fetch(`${getAudioBaseUrl()}/${msgTs}.json`, { method: "DELETE" }).catch(() => {});
       fetch(`${getMediaSizesBaseUrl()}/a/${msgTs}.json?print=silent`, { method: "DELETE" }).catch(() => {});
     }
-    if (target.hasPhoto) {
+    if (liveTarget.hasPhoto) {
       delete photoCache[msgTs];
       delete photoTranslatedCache[`${msgTs}_ko`];
       delete photoTranslatedCache[`${msgTs}_vi`];
@@ -11661,10 +11870,27 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
       if (roomState.mediaKeep) delete roomState.mediaKeep[String(msgTs)];
       removePhotoFromAlbum(msgTs);
     }
-    const wasLocalOnlyVideo = Boolean(target.hasVideo && target.localOnly && !target.videoReady);
-    if (target.hasVideo || target.videoExpired) {
+    const wasLocalOnlyVideo = Boolean(liveTarget.hasVideo && liveTarget.localOnly && !liveTarget.videoReady);
+    if (liveTarget.hasVideo || liveTarget.videoExpired) {
       const queuedJob = pendingVideoQueue.find(q => q.ts === msgTs);
       const isCurrentActiveJob = Boolean(pendingVideoQueue[0] && pendingVideoQueue[0].ts === msgTs);
+      if (queuedJob || wasLocalOnlyVideo) {
+        const cancelSnap = isCurrentActiveJob ? computeActiveUploadSnapshot() : null;
+        const cancelSt = videoJobStatusMap[msgTs] || null;
+        const cancelElSec = (isCurrentActiveJob && videoUploadJobStartAt > 0)
+          ? Math.max(0, Math.round((Date.now() - videoUploadJobStartAt) / 1000))
+          : 0;
+        const cancelReason = cancelElSec > 0 ? `user_cancel_${cancelElSec}s` : "user_cancel";
+        logAppError(
+          "video_upload_cancel",
+          buildVideoUploadDiagMsg(
+            queuedJob || { ts: msgTs, size: liveTarget.videoSize || 0, mime: liveTarget.videoMime || "video/mp4" },
+            cancelReason,
+            (cancelSnap && cancelSnap.stage) || (cancelSt && cancelSt.stage) || "",
+            cancelSnap
+          )
+        );
+      }
       pendingVideoQueue = pendingVideoQueue.filter(q => q.ts !== msgTs);
       if (isCurrentActiveJob) {
         clearVideoRetryDelayTimer();
@@ -11687,8 +11913,8 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
       delete videoCache[msgTs];
       idbDelete("videos", msgTs);
       idbDelete("video_queue", msgTs);
-      if (target.videoStorage === "r2" && target.videoKey) {
-        deleteR2VideoObject(target.videoKey);
+      if (liveTarget.videoStorage === "r2" && liveTarget.videoKey) {
+        deleteR2VideoObject(liveTarget.videoKey);
       } else if (!wasLocalOnlyVideo) {
         fetch(`${getVideoBaseUrl()}/${msgTs}.json`, { method: "DELETE" }).catch(() => {});
         fetch(`${getMediaSizesBaseUrl()}/v/${msgTs}.json?print=silent`, { method: "DELETE" }).catch(() => {});
@@ -19466,13 +19692,19 @@ ${getHonorificRule(msgLang)}
               const bSent = jobSt.sentBytes || 0;
               const bBps = getActiveUploadBps(bSent);
               const bRemainSec = (bTotal > 0 && bBps > 0) ? Math.ceil(Math.max(0, bTotal - bSent) / bBps) : -1;
+              const bElapsedSec = (pendingVideoQueue[0] && pendingVideoQueue[0].ts === m.ts && videoUploadJobStartAt > 0)
+                ? Math.max(1, Math.round((Date.now() - videoUploadJobStartAt) / 1000))
+                : 0;
+              const bConnected = Boolean(jobSt.connected || (jobSt.doneParts || 0) > 0 || bSent > 0);
               stBadge.textContent = formatVideoUploadProgressText(
                 jobSt.progress || 0,
                 bSent,
                 bTotal,
                 bRemainSec,
                 jobSt.doneParts || 0,
-                jobSt.totalParts || 1
+                jobSt.totalParts || 1,
+                bElapsedSec,
+                bConnected
               );
             }
           } else {
@@ -25770,6 +26002,7 @@ ${getHonorificRule(msgLang)}
     const catMap = {
       video_upload: "동영상 업로드",
       video_upload_bg: "동영상 업로드 중단",
+      video_upload_cancel: "동영상 전송 취소",
       video_play: "동영상 재생",
       video_play_cld: "변환 영상 재생",
       video_play_fb: "이전 영상 재생",
@@ -25786,6 +26019,18 @@ ${getHonorificRule(msgLang)}
       promise_err: "백그라운드 작업"
     };
     const catLabel = catMap[cat] || (cat || "기타 오류");
+
+    // 0) 사용자가 업로드 중 직접 취소한 기록
+    if (cat === "video_upload_cancel" || /user_cancel/i.test(low)) {
+      return {
+        known: true,
+        sevClass: "error-sev-warn",
+        badge: "🚫 사용자 직접 취소",
+        catLabel,
+        summary: "동영상 업로드가 진행 중일 때 사용자가 직접 삭제(취소)를 눌러 중단했습니다. 앱이나 서버 오류가 아닙니다.",
+        action: "느린 망에서는 첫 조각 전송에 30~50초 걸릴 수 있으므로 취소하지 않고 기다리면 정상 전송됩니다."
+      };
+    }
 
     // 1) 외부 인앱 브라우저(잘로·카톡·위챗 등) 자체 주입 스크립트 오류 -> 무시 가능
     if (/zaloj[a-z0-9_]*|weixinjsbridge|kakaotalk|__gcrweb|webkit\.messagehandlers|script error\.?/i.test(raw)) {
