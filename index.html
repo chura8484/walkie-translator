@@ -1319,16 +1319,26 @@
     #partnerSubtitleStack {
       position: absolute;
       bottom: 66px;
-      left: 16px;
+      left: 6px;
+      padding: 2px 4px 4px 10px;
+      box-sizing: border-box;
       width: auto;
-      max-width: min(calc(100% - 116px), 380px);
+      max-width: min(calc(100% - 106px), 394px);
+      max-height: 25dvh;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: none;
       display: flex;
       flex-direction: column;
       align-items: flex-start;
-      gap: 8px;
+      gap: 5px;
       z-index: 9;
       pointer-events: none;
-      transition: bottom 0.2s ease;
+      transition: bottom 0.2s ease, max-width 0.2s ease;
+    }
+    #partnerSubtitleStack::-webkit-scrollbar { display: none; }
+    #videoSection.sub-wide #partnerSubtitleStack {
+      max-width: min(calc(100% - 22px), 474px);
     }
     body.in-video-call.video-fullscreen #partnerSubtitleStack { bottom: 112px; }
     body.in-video-call.video-fullscreen.video-menu-open #partnerSubtitleStack { bottom: 208px; }
@@ -1336,16 +1346,24 @@
     .partner-sub-item {
       position: relative;
       max-width: 100%;
-      padding: 9px 14px;
-      border-radius: 18px 18px 18px 4px;
-      background: rgba(124, 52, 6, 0.92);
-      border: 1.5px solid #ffb74d;
+      flex-shrink: 0;
+      padding: 7px 12px;
+      border-radius: 16px 16px 16px 4px;
+      background: rgba(24, 16, 10, 0.62);
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+      border: 1.5px solid rgba(255, 183, 77, 0.78);
       color: #fff;
       text-align: left;
       word-break: break-word;
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+      box-shadow: 0 3px 12px rgba(0, 0, 0, 0.42);
       transform-origin: bottom left;
       animation: bubblePopIn 0.24s cubic-bezier(0.22, 1.28, 0.36, 1);
+    }
+    .partner-sub-item:not(:last-child) {
+      opacity: 0.62;
+      padding: 4px 10px;
+      border-color: rgba(255, 183, 77, 0.42);
     }
     .partner-sub-item::before {
       content: "";
@@ -1355,7 +1373,7 @@
       width: 0;
       height: 0;
       border-top: 9px solid transparent;
-      border-right: 8px solid rgba(255, 152, 0, 0.78);
+      border-right: 8px solid rgba(255, 152, 0, 0.72);
       border-bottom: 0 solid transparent;
     }
     .partner-sub-item::after {
@@ -1366,31 +1384,53 @@
       width: 0;
       height: 0;
       border-top: 7px solid transparent;
-      border-right: 6px solid rgba(18, 20, 26, 0.92);
+      border-right: 6px solid rgba(24, 16, 10, 0.62);
       border-bottom: 0 solid transparent;
     }
     .partner-sub-item.test-preview { border-color: rgba(38, 198, 218, 0.82); }
     .partner-sub-item.test-preview::before { border-right-color: rgba(38, 198, 218, 0.82); }
-    .partner-sub-item.is-draft { border-style: dashed; opacity: 0.94; }
+    .partner-sub-item.is-draft { border-style: dashed; opacity: 0.92; }
     .partner-sub-item.is-streaming { border-color: #64b5f6; }
     .partner-sub-trans {
-      font-size: 18.5px;
+      font-size: 17.5px;
       font-weight: bold;
-      line-height: 1.38;
-      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+      line-height: 1.35;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92);
+    }
+    .partner-sub-item.is-long .partner-sub-trans {
+      font-size: 15.5px;
+      line-height: 1.32;
+    }
+    .partner-sub-item.is-very-long .partner-sub-trans {
+      font-size: 14px;
+      line-height: 1.28;
+    }
+    .partner-sub-item:not(:last-child) .partner-sub-trans {
+      font-size: 13px;
+      line-height: 1.25;
+      display: -webkit-box;
+      -webkit-line-clamp: 1;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
     }
     .partner-sub-trans.translating-hint {
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 600;
       color: #ffe082;
       opacity: 0.92;
     }
     .partner-sub-orig {
-      font-size: 12px;
-      color: rgba(255,255,255,0.78);
-      margin-top: 3px;
-      line-height: 1.32;
+      font-size: 11.5px;
+      color: rgba(255,255,255,0.8);
+      margin-top: 2px;
+      line-height: 1.28;
+      display: -webkit-box;
+      -webkit-line-clamp: 1;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
     }
+    .partner-sub-item:not(:last-child) .partner-sub-orig { display: none; }
     @keyframes bubblePopIn {
       0% { opacity: 0; transform: scale(0.84) translateY(6px); }
       100% { opacity: 1; transform: scale(1) translateY(0); }
@@ -3240,7 +3280,7 @@
   <div id="videoSubtitleOverlay"></div>
   <div id="partnerSubtitleStack"></div>
 
-  <div id="localVideoWrap" class="pos-br" onclick="cyclePipPosition()">
+  <div id="localVideoWrap" class="pos-tr" onclick="cyclePipPosition()">
     <video id="localVideo" class="mirrored" autoplay playsinline muted></video>
     <div id="localCamOffMask" class="hidden">📷</div>
   </div>
@@ -3339,7 +3379,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 196;
+  const APP_VERSION = 198;
   const VIDEO_PRELOAD_MAX_BYTES = 80 * 1024 * 1024;
   const VIDEO_IDB_CACHE_MAX_BYTES = 150 * 1024 * 1024;
   const VIDEO_DL_STALL_TIMEOUT_MS = 30000;
@@ -3386,16 +3426,19 @@
   const LIVE_SUBTITLE_TTL_MS = 9000;
   const LIVE_SUBTITLE_MAX_LINES = 2;
   const LIVE_CONTEXT_MAX_ITEMS = 6;
+  const LIVE_CONTEXT_PROMPT_MAX_ITEMS = 3;
+  const LIVE_CONTEXT_TTL_MS = 45 * 1000;
   const LIVE_STT_WS_MODEL = "gemini-transcribe-live-1";
   const LIVE_STT_WS_IDLE_CLOSE_MS = 85 * 1000;
   const LIVE_STT_WS_MAX_AGE_MS = 510 * 1000;
   const LIVE_STT_WS_FINAL_WAIT_MS = 950;
   const LIVE_STT_WS_SETTLE_MS = 250;
+  const LIVE_STT_WS_COOLDOWN_MS = 45 * 1000;
   const LIVE_SPEC_TRIGGER_MS = 350;
   const LIVE_SPEC_STABLE_MS = 140;
   const LIVE_TRANSLATE_PRIMARY_MODEL = "gemini-3.5-flash-lite";
   const LIVE_TRANSLATE_FALLBACK_MODEL = "gemini-3.1-flash-lite";
-  const LIVE_TRANSLATE_COOLDOWN_MS = 3 * 60 * 1000;
+  const LIVE_TRANSLATE_COOLDOWN_MS = 60 * 1000;
   const MONTHLY_CREDIT_USD = 10.0;
   const FIREBASE_DB_URL = "https://my-translator-402a8-default-rtdb.asia-southeast1.firebasedatabase.app";
   const GROQ_STT_MODEL = "whisper-large-v3";
@@ -5069,7 +5112,7 @@
   }
 
   function isTransientVideoFailReason(reason) {
-    return /stall_timeout|network_error|offline|timeout|bg_interrupted|upload_fail|failed to fetch|load failed|http_5\d\d/i.test(String(reason || ""));
+    return /stall_timeout|network_error|network|connection was lost|offline|timeout|bg_interrupted|^bg_|upload_fail|failed to fetch|load failed|cancelled|canceled|aborted|http_(?:408|429|5\d\d)|(?:ck|mp)_(?:start|merge|complete|p\d+)_?(?:g\d+_)?(?:408|429|5\d\d)/i.test(String(reason || ""));
   }
 
   function clearVideoRetryDelayTimer() {
@@ -6518,19 +6561,17 @@
       }
     }
 
-    // 백그라운드 복귀 후 좀비 소켓 워치독 (iOS는 6초 이상 이탈 시 OS가 소켓을 끊으므로 6초만 확인 후 즉시 새 연결로 재개)
+    // 백그라운드 복귀 후 좀비 소켓 워치독 (짧은 이탈도 iOS 2초/Android 3초 이상이면 감시해 죽은 소켓 즉시 재개)
     if (isProcessingVideoQueue && pendingVideoQueue.length > 0 && videoUploadWasHiddenDuringJob) {
       const hiddenMs = lastHiddenDurationMs;
-      videoUploadWasHiddenDuringJob = false;
-      const minHiddenTriggerMs = isIOSDevice() ? 6000 : 8000;
+      const minHiddenTriggerMs = isIOSDevice() ? 2000 : 3000;
       if (hiddenMs >= minHiddenTriggerMs) {
+        videoUploadWasHiddenDuringJob = false;
         const watchJobTs = pendingVideoQueue[0].ts;
         const watchEventAt = lastRealVideoUploadEventAt;
         const waitMs = isIOSDevice()
           ? 6000
-          : (lastVideoChunkHasMidProgress
-              ? 15000
-              : Math.max(25000, Math.min(60000, Math.ceil((R2_PART_SIZE / Math.max(150000, estimatedUploadBps)) * 2.2) * 1000)));
+          : (lastVideoChunkHasMidProgress ? 10000 : 14000);
         if (videoReturnWatchdogTimer) clearTimeout(videoReturnWatchdogTimer);
         videoReturnWatchdogTimer = setTimeout(() => {
           videoReturnWatchdogTimer = null;
@@ -6704,15 +6745,15 @@
       });
 
       // 가짜 진행률 보간 타이머 제거: 실제 브라우저 onprogress 또는 조각 완료 응답만 정직하게 반영
-      // 무응답 감지 타임아웃: 1MB 조각은 40~65초, 5MB 조각은 95~180초로 크기 비례 적용
+      // 무응답 감지 타임아웃: 느린 망(15~25KB/s)에서도 1MB 조각이 끊기지 않도록 45~120초 동적 허용
       const isSmallChunk = chunkTotal <= (1.5 * 1024 * 1024);
-      const minNoProgMs = isSmallChunk ? 40000 : 95000;
-      const maxNoProgMs = isSmallChunk ? 65000 : 180000;
+      const minNoProgMs = isSmallChunk ? 45000 : 95000;
+      const maxNoProgMs = isSmallChunk ? 120000 : 180000;
       const stallTimer = setInterval(() => {
         if (finished) return;
         const limitMs = hasReliableMidProgress
           ? 35000
-          : Math.max(minNoProgMs, Math.min(maxNoProgMs, Math.ceil((chunkTotal / Math.max(55000, estimatedUploadBps)) * 2.8) * 1000));
+          : Math.max(minNoProgMs, Math.min(maxNoProgMs, Math.ceil((chunkTotal / Math.max(20000, estimatedUploadBps)) * 2.8) * 1000));
         if ((Date.now() - lastActivityAt) >= limitMs) {
           stalledBySelf = true;
           try { xhr.abort(); } catch {}
@@ -7308,7 +7349,12 @@
         if (videoQueuePaused || callState !== "idle") throw new Error("video_paused_for_call");
         inFlightLoaded.set(chunkNumber, 0);
         // iOS는 fetch PUT 우선(XHR 멈춤 회피), Android/PC는 XHR 우선 후 실패 시 fetch PUT 전환
+        // 느린 망(15~25KB/s)에서도 1MB 조각이 완료되도록 실측 속도 기반 75~150초 동적 타임아웃 적용
         const useFetch = preferFetchFirst ? (attempt === 0) : (attempt === 1);
+        const dynamicFetchTimeoutMs = Math.max(
+          75000,
+          Math.min(150000, Math.ceil((chunkLen / Math.max(18000, estimatedUploadBps)) * 3.0) * 1000)
+        );
         try {
           res = useFetch
             ? await fetchPutBinary(
@@ -7319,7 +7365,7 @@
                   inFlightLoaded.set(chunkNumber, Math.min(chunkLen, loaded));
                   emitProgress(false);
                 },
-                45000
+                dynamicFetchTimeoutMs
               )
             : await xhrPutBinary(
                 partUrl,
@@ -7690,6 +7736,13 @@
           resumePendingVideosOnReturn(true);
         }
       }, 300);
+    } else if (isTransientVideoFailReason(reason) && callState === "idle" && roomPass) {
+      // 6회 재시도 후 일시적 망 오류로 멈춘 경우에도 신호가 돌아오면 35초 뒤 자동 재스캔해 이어올리기 시도
+      setTimeout(() => {
+        if (!document.hidden && navigator.onLine !== false && callState === "idle" && roomPass && !isProcessingVideoQueue && pendingVideoQueue.length === 0) {
+          resumePendingVideosOnReturn(true);
+        }
+      }, 35000);
     }
   }
 
@@ -7787,14 +7840,15 @@
         });
       } else {
         const isTransientNet = isTransientVideoFailReason(errMsg);
+        const isPermanentErr = /empty_|http_40[13]|r2_verify_|notfounderror|object can not be found/i.test(errMsg);
         const wasBgInterrupted = document.hidden || videoUploadWasHiddenDuringJob || (lastAppHiddenAt > 0 && (Date.now() - lastAppHiddenAt) < 15000);
         const isOfflineNow = (navigator.onLine === false || errMsg === "offline");
-        if (document.hidden && isTransientNet) {
+        if (document.hidden && !isPermanentErr) {
           await markVideoJobRetryableFail(job, "bg_interrupted", true);
         } else if (isOfflineNow) {
           // 오프라인 상태에서는 재시도 횟수를 소모하지 않고 온라인 복구 시 자동 재개 대기
           await markVideoJobRetryableFail(job, "offline", true);
-        } else if (isTransientNet && (job.bgRetries || 0) < 6) {
+        } else if ((isTransientNet || wasBgInterrupted) && !isPermanentErr && (job.bgRetries || 0) < 6) {
           job.bgRetries = (job.bgRetries || 0) + 1;
           const backoffTable = [1500, 3000, 6000, 10000, 15000, 20000];
           nextScheduleDelayMs = backoffTable[Math.min(backoffTable.length - 1, job.bgRetries - 1)];
@@ -7828,7 +7882,8 @@
             progressAt: lastRealVideoUploadEventAt
           }, { force: true });
         } else {
-          await markVideoJobRetryableFail(job, wasBgInterrupted ? `bg_${errMsg}` : errMsg, false);
+          const shouldAutoResume = Boolean((wasBgInterrupted || isTransientNet) && !isPermanentErr);
+          await markVideoJobRetryableFail(job, wasBgInterrupted ? `bg_${errMsg}` : errMsg, shouldAutoResume);
         }
       }
     } finally {
@@ -8141,6 +8196,10 @@
   let liveWsSetupMode = 0;
   let liveWsConsecFails = 0;
   let liveWsDisabledForCall = false;
+  let liveWsCooldownUntil = 0;
+  let liveWsAwaitingServerDone = false;
+  let liveWsDirtyTurn = false;
+  let liveWsDirtyRecycleTimer = null;
   let liveWsPendingQueue = [];
   let liveWsPcmAccum = [];
   let liveWsPcmAccumSamples = 0;
@@ -8156,18 +8215,19 @@
   let liveWsTurnStartedOnSocket = false;
   let liveWsLastTextChangeAt = 0;
   let liveWsLastMergedText = "";
-  let liveWsNextTurnQueue = [];
   let liveWsSmoothGain = 1.0;
   let liveLastCommittedOrig = "";
+  let liveLastCommittedRawOrig = "";
   let liveLastCommittedAt = 0;
   let liveTestAudioPlaying = false;
   let liveTestAudioCooldownUntil = 0;
   let liveSpecJob = null;
   const liveTranslateCooldownMap = {};
+  const liveTranslateFailStreakMap = {};
 
   let subtitleDataChannel = null;
   let pipPosIndex = 0;
-  const PIP_CLASSES = ["pos-br", "pos-tr", "pos-tl", "pos-bl"];
+  const PIP_CLASSES = ["pos-tr", "pos-br", "pos-bl", "pos-tl"];
   let signalPollTimer = null;
   let processedIceKeys = new Set();
   let iceCandidateRetryMap = new Map();
@@ -8670,7 +8730,6 @@
     ).join("");
   }
 
-  // 시계 숫자 8 -> 6 -> 2 -> 5 -> 3 -> 4 순서로 한 번씩 터치하여 잠금 해제 (암호 862534)
   const UNLOCK_PIN_SEQ = ["8", "6", "2", "5", "3", "4"];
   const iwcClockCanvas = document.getElementById("iwcClockCanvas");
   let iwcClockRaf = null;
@@ -10702,11 +10761,11 @@
   async function sendHeartbeat() {
     if (!roomPass) return;
     try {
-      await fetch(`${getRoomBaseUrl()}/presence.json?print=silent`, {
+      await fetchWithTimeout(`${getRoomBaseUrl()}/presence.json?print=silent`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ [myRole]: Date.now() })
-      });
+      }, 5000);
       trackFirebaseTraffic(260);
     } catch {}
   }
@@ -12062,8 +12121,10 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
         sendPushToPartner("photo");
       }
       if (sentVideos > 0 && pendingVideoQueue.length > 0) {
-        // 동영상은 완료 후 공개되므로 마지막 대기 동영상 완료 시 푸시 발송
-        pendingVideoQueue[pendingVideoQueue.length - 1].skipPush = false;
+        // 동영상은 완료 후 공개되므로 마지막 대기 동영상 완료 시 푸시 발송 (체크포인트에도 즉시 반영)
+        const lastVideoJob = pendingVideoQueue[pendingVideoQueue.length - 1];
+        lastVideoJob.skipPush = false;
+        persistVideoQueueCheckpoint(lastVideoJob).catch(() => {});
       }
     } finally {
       processingCustomLabel = "";
@@ -16697,7 +16758,7 @@ Quy tắc:
     doodlePointerId = null;
 
     if (doodleTotalDist < 14) {
-      if (liveAudioCtx && liveAudioCtx.state === "suspended") {
+      if (liveAudioCtx && (liveAudioCtx.state === "suspended" || liveAudioCtx.state === "interrupted")) {
         liveAudioCtx.resume().catch(() => {});
       }
       wakeRemoteVideoAudio();
@@ -16859,7 +16920,7 @@ Quy tắc:
       if (!liveAudioCtx || liveAudioCtx.state === "closed") {
         liveAudioCtx = new AudioContextClass();
       }
-      if (liveAudioCtx.state === "suspended") {
+      if (liveAudioCtx.state === "suspended" || liveAudioCtx.state === "interrupted") {
         liveAudioCtx.resume().catch(() => {});
       }
     } catch {}
@@ -16928,7 +16989,8 @@ Quy tắc:
     liveContextHistory.push({
       role: role || myRole,
       orig: cleanOrig.slice(0, 140),
-      trans: (cleanTrans || cleanOrig).slice(0, 140)
+      trans: (cleanTrans || cleanOrig).slice(0, 140),
+      ts: Date.now()
     });
     if (liveContextHistory.length > LIVE_CONTEXT_MAX_ITEMS) {
       liveContextHistory = liveContextHistory.slice(-LIVE_CONTEXT_MAX_ITEMS);
@@ -16937,11 +16999,17 @@ Quy tắc:
 
   function buildLiveContextText() {
     if (!liveContextHistory || liveContextHistory.length === 0) return "";
-    const lines = liveContextHistory.map(item => {
+    const now = Date.now();
+    // 최근 45초 이내의 최근 3개 발화만 참고 문맥으로 넣어 오래된 말이 새 발화에 섞여 번역되는 현상 방지
+    const recent = liveContextHistory
+      .filter(item => item && (!item.ts || (now - item.ts) <= LIVE_CONTEXT_TTL_MS))
+      .slice(-LIVE_CONTEXT_PROMPT_MAX_ITEMS);
+    if (recent.length === 0) return "";
+    const lines = recent.map(item => {
       const tag = item.role === "ko" ? "한→베" : "베→한";
       return `- (${tag}) ${item.orig} / ${item.trans}`;
     });
-    return `[영상통화 직전 대화 문맥]\n${lines.join("\n")}\n\n`;
+    return `[참고용 직전 대화 - 절대 번역 금지]\n${lines.join("\n")}\n\n`;
   }
 
   function showLiveNetSlowNotice() {
@@ -17220,11 +17288,13 @@ Quy tắc:
         resolveLiveWsTurnWaiter(mergeLiveTranscriptPiece(liveWsFinalText, liveWsInterimText));
       } else if (liveWsBusyTurn) {
         liveWsBusyTurn = false;
+        liveWsAwaitingServerDone = true;
+        liveWsDirtyTurn = true;
         liveWsFinalText = "";
         liveWsInterimText = "";
         liveWsLastMergedText = "";
         liveWsLastTextChangeAt = 0;
-        flushQueuedNextLiveWsTurn();
+        scheduleDirtyLiveWsRecycle(1200);
       }
     }, Math.max(250, ms));
   }
@@ -17239,26 +17309,83 @@ Quy tắc:
     }
   }
 
+  function isLiveWsCurrentlyAllowed() {
+    return !liveWsDisabledForCall && Date.now() >= liveWsCooldownUntil;
+  }
+
+  function stripRepeatedPrevLivePrefix(text) {
+    const cur = String(text || "").trim();
+    const prev = String(liveLastCommittedRawOrig || "").trim();
+    if (!cur || !prev || prev.length < 2) return cur;
+    if (!liveLastCommittedAt || (Date.now() - liveLastCommittedAt) > 120000) return cur;
+    if (cur.length <= prev.length + 1) return cur;
+
+    const lowerCur = cur.toLowerCase();
+    const lowerPrev = prev.toLowerCase();
+    if (lowerCur.startsWith(lowerPrev)) {
+      const rest = cur.slice(prev.length).replace(/^[\s,.:;!?~…·\-]+/, "").trim();
+      if (rest.length >= 2) return rest;
+    }
+    const prevBare = prev.replace(/[.!?~…]+$/g, "").trim();
+    if (prevBare.length >= 2 && lowerCur.startsWith(prevBare.toLowerCase())) {
+      const nextCh = cur[prevBare.length] || "";
+      if (!nextCh || /[\s,.:;!?~…·\-]/.test(nextCh)) {
+        const rest = cur.slice(prevBare.length).replace(/^[\s,.:;!?~…·\-]+/, "").trim();
+        if (rest.length >= 2) return rest;
+      }
+    }
+    return cur;
+  }
+
+  function clearLiveWsDirtyRecycleTimer() {
+    if (liveWsDirtyRecycleTimer) {
+      clearTimeout(liveWsDirtyRecycleTimer);
+      liveWsDirtyRecycleTimer = null;
+    }
+  }
+
+  function scheduleDirtyLiveWsRecycle(delayMs = 1400) {
+    clearLiveWsDirtyRecycleTimer();
+    liveWsDirtyRecycleTimer = setTimeout(() => {
+      liveWsDirtyRecycleTimer = null;
+      if (!liveVadActive || !isLiveWsCurrentlyAllowed()) return;
+      if (liveSpeaking || liveWsTurnWaiter) return;
+      if (!liveWsDirtyTurn && !liveWsAwaitingServerDone) return;
+      // turnComplete 없이 끝난 비정상 턴은 조용할 때 백그라운드에서 소켓을 미리 교체해 다음 발화 지연 0ms 유지
+      closeLiveSttWebSocket(false);
+      openLiveSttWebSocket();
+    }, Math.max(200, delayMs));
+  }
+
   function isLiveTranslateModelInCooldown(model) {
     return Date.now() < Number(liveTranslateCooldownMap[model] || 0);
   }
 
   function markLiveTranslateModelCooldown(model) {
     if (!model) return;
-    liveTranslateCooldownMap[model] = Date.now() + LIVE_TRANSLATE_COOLDOWN_MS;
+    const nextStreak = Number(liveTranslateFailStreakMap[model] || 0) + 1;
+    if (nextStreak >= 2) {
+      liveTranslateFailStreakMap[model] = 0;
+      liveTranslateCooldownMap[model] = Date.now() + LIVE_TRANSLATE_COOLDOWN_MS;
+    } else {
+      liveTranslateFailStreakMap[model] = nextStreak;
+    }
   }
 
   function clearLiveTranslateModelCooldown(model) {
     if (model && liveTranslateCooldownMap[model]) {
       delete liveTranslateCooldownMap[model];
     }
+    if (model && liveTranslateFailStreakMap[model]) {
+      delete liveTranslateFailStreakMap[model];
+    }
   }
 
   function maybeStartLiveSpecTranslation(now) {
     if (!apiKey || !roomPass || !liveSpeaking || !liveActiveUtteranceId) return;
-    if (liveWsDisabledForCall || liveWsBusyTurn) return;
+    if (!isLiveWsCurrentlyAllowed() || liveWsBusyTurn || liveWsAwaitingServerDone || !liveWsTurnStartedOnSocket) return;
     const mergedRaw = mergeLiveTranscriptPiece(liveWsFinalText, liveWsInterimText);
-    const cleaned = cleanWhisperText(mergedRaw, { strictNoSpeech: false });
+    const cleaned = stripRepeatedPrevLivePrefix(cleanWhisperText(mergedRaw, { strictNoSpeech: false }));
     if (!cleaned || cleaned.length < 2 || isYoutubeHallucinationText(cleaned)) return;
     if (!liveWsLastTextChangeAt || (now - liveWsLastTextChangeAt) < LIVE_SPEC_STABLE_MS) return;
 
@@ -17315,25 +17442,7 @@ Quy tắc:
     });
   }
 
-  function flushQueuedNextLiveWsTurn() {
-    if (liveWsBusyTurn || liveWsNextTurnQueue.length === 0) return;
-    if (liveWsDisabledForCall || !liveWs || liveWsState !== "ready") {
-      liveWsNextTurnQueue = [];
-      return;
-    }
-    const queued = liveWsNextTurnQueue.slice();
-    liveWsNextTurnQueue = [];
-    liveWsFinalText = "";
-    liveWsInterimText = "";
-    liveWsLastMergedText = "";
-    liveWsLastTextChangeAt = 0;
-    liveWsLatestUsageMeta = null;
-    for (let i = 0; i < queued.length; i++) {
-      sendOrQueueLiveWsJson(queued[i], true);
-    }
-  }
-
-  function resolveLiveWsTurnWaiter(textVal) {
+  function resolveLiveWsTurnWaiter(textVal, fromExplicitFinish = false) {
     clearLiveWsBusyUnlockTimer();
     if (!liveWsTurnWaiter) return;
     const w = liveWsTurnWaiter;
@@ -17345,21 +17454,28 @@ Quy tắc:
       liveWsLatestUsageMeta = null;
     }
     liveWsBusyTurn = false;
+    if (fromExplicitFinish) {
+      liveWsAwaitingServerDone = false;
+      liveWsDirtyTurn = false;
+      clearLiveWsDirtyRecycleTimer();
+    } else if (liveWs && liveWsState === "ready") {
+      // settleTimer/타임아웃으로 조기 완료된 경우, 서버의 실제 turnComplete 전 잔여 텍스트가 다음 말에 섞이지 않게 차단
+      liveWsAwaitingServerDone = true;
+      liveWsDirtyTurn = true;
+      scheduleDirtyLiveWsRecycle(1400);
+    }
     const finalOut = String(textVal || "").trim();
     liveWsFinalText = "";
     liveWsInterimText = "";
     liveWsLastMergedText = "";
     liveWsLastTextChangeAt = 0;
     try { w.resolve(finalOut); } catch {}
-    flushQueuedNextLiveWsTurn();
   }
 
   function sendOrQueueLiveWsJson(obj, bypassBusyQueue = false) {
-    if (liveWsDisabledForCall || !apiKey) return false;
-    if (!bypassBusyQueue && liveWsBusyTurn) {
-      liveWsNextTurnQueue.push(obj);
-      if (liveWsNextTurnQueue.length > 80) liveWsNextTurnQueue.shift();
-      return true;
+    if (!isLiveWsCurrentlyAllowed() || !apiKey) return false;
+    if (!bypassBusyQueue && (liveWsBusyTurn || liveWsAwaitingServerDone)) {
+      return false;
     }
     const raw = JSON.stringify(obj);
     if (liveWs && liveWs.readyState === WebSocket.OPEN && liveWsState === "ready") {
@@ -17374,7 +17490,12 @@ Quy tắc:
     if (liveWsState === "connecting") {
       liveWsPendingQueue.push(raw);
       if (liveWsPendingQueue.length > 60) {
-        liveWsPendingQueue.shift();
+        // 맨 앞 activityStart 표식이 밀려 삭제되면 서버 프로토콜 오류가 나므로 2번째(오래된 오디오 청크)만 정리
+        if (liveWsPendingQueue[0] && liveWsPendingQueue[0].includes("activityStart")) {
+          liveWsPendingQueue.splice(1, 1);
+        } else {
+          liveWsPendingQueue.shift();
+        }
       }
       return true;
     }
@@ -17396,12 +17517,14 @@ Quy tắc:
 
   function closeLiveSttWebSocket(resolveWaiter = true) {
     clearLiveWsBusyUnlockTimer();
+    clearLiveWsDirtyRecycleTimer();
     if (liveWsIdleTimer) { clearInterval(liveWsIdleTimer); liveWsIdleTimer = null; }
     liveWsPendingQueue = [];
-    liveWsNextTurnQueue = [];
     liveWsPcmAccum = [];
     liveWsPcmAccumSamples = 0;
     liveWsBusyTurn = false;
+    liveWsAwaitingServerDone = false;
+    liveWsDirtyTurn = false;
     liveWsTurnStartedOnSocket = false;
     if (liveWs) {
       const wsRef = liveWs;
@@ -17419,7 +17542,7 @@ Quy tắc:
     liveWsState = "closed";
     if (resolveWaiter) {
       const snap = mergeLiveTranscriptPiece(liveWsFinalText, liveWsInterimText);
-      resolveLiveWsTurnWaiter(snap);
+      resolveLiveWsTurnWaiter(snap, true);
     } else {
       liveWsFinalText = "";
       liveWsInterimText = "";
@@ -17436,6 +17559,8 @@ Quy tắc:
       liveWsConnectedAt = Date.now();
       liveWsLastSendAt = Date.now();
       liveWsConsecFails = 0;
+      liveWsAwaitingServerDone = false;
+      liveWsDirtyTurn = false;
       flushLiveWsPendingQueue();
       refreshLiveCallBoxState();
       if (liveWsIdleTimer) clearInterval(liveWsIdleTimer);
@@ -17461,6 +17586,20 @@ Quy tắc:
 
     const isExplicitFinish = Boolean(sc.generationComplete || sc.generation_complete || sc.turnComplete || sc.turn_complete);
 
+    // 이전 턴이 settleTimer로 이미 확정된 뒤 뒤늦게 도착한 잔여 텍스트는 무시하고 turnComplete만 소비
+    if (liveWsAwaitingServerDone && !liveWsTurnWaiter) {
+      if (isExplicitFinish) {
+        liveWsAwaitingServerDone = false;
+        liveWsDirtyTurn = false;
+        clearLiveWsDirtyRecycleTimer();
+        liveWsFinalText = "";
+        liveWsInterimText = "";
+        liveWsLastMergedText = "";
+        liveWsLastTextChangeAt = 0;
+      }
+      return;
+    }
+
     if (!liveSpeaking && !liveWsTurnWaiter && !liveWsBusyTurn) {
       return;
     }
@@ -17476,7 +17615,7 @@ Quy tắc:
       liveWsInterimText = interimObj.text.trim();
     }
 
-    const activeDraft = mergeLiveTranscriptPiece(liveWsFinalText, liveWsInterimText);
+    const activeDraft = stripRepeatedPrevLivePrefix(mergeLiveTranscriptPiece(liveWsFinalText, liveWsInterimText));
     const now = Date.now();
     if (activeDraft && activeDraft !== liveWsLastMergedText) {
       liveWsLastMergedText = activeDraft;
@@ -17494,10 +17633,10 @@ Quy tắc:
         if (!isExplicitFinish && liveWsTurnWaiter) {
           if (liveWsTurnWaiter.settleTimer) clearTimeout(liveWsTurnWaiter.settleTimer);
           liveWsTurnWaiter.settleTimer = setTimeout(() => {
-            resolveLiveWsTurnWaiter(mergeLiveTranscriptPiece(liveWsFinalText, liveWsInterimText));
+            resolveLiveWsTurnWaiter(mergeLiveTranscriptPiece(liveWsFinalText, liveWsInterimText), false);
           }, LIVE_STT_WS_SETTLE_MS);
         }
-      } else if (liveSpeaking && !liveWsBusyTurn) {
+      } else if (liveSpeaking && !liveWsBusyTurn && liveWsTurnStartedOnSocket) {
         liveInterimText = activeDraft;
         liveMyText.textContent = activeDraft;
         liveMyTrans.textContent = "🌐 ...";
@@ -17512,21 +17651,23 @@ Quy tắc:
 
     if (isExplicitFinish) {
       if (liveWsTurnWaiter) {
-        resolveLiveWsTurnWaiter(mergeLiveTranscriptPiece(liveWsFinalText, liveWsInterimText));
+        resolveLiveWsTurnWaiter(mergeLiveTranscriptPiece(liveWsFinalText, liveWsInterimText), true);
       } else if (liveWsBusyTurn) {
         clearLiveWsBusyUnlockTimer();
         liveWsBusyTurn = false;
+        liveWsAwaitingServerDone = false;
+        liveWsDirtyTurn = false;
+        clearLiveWsDirtyRecycleTimer();
         liveWsFinalText = "";
         liveWsInterimText = "";
         liveWsLastMergedText = "";
         liveWsLastTextChangeAt = 0;
-        flushQueuedNextLiveWsTurn();
       }
     }
   }
 
   function openLiveSttWebSocket() {
-    if (!apiKey || liveWsDisabledForCall || !liveVadActive) return false;
+    if (!apiKey || !isLiveWsCurrentlyAllowed() || !liveVadActive) return false;
     if (callState !== "active" && callState !== "test") return false;
     if (liveWs && (liveWs.readyState === WebSocket.OPEN || liveWs.readyState === WebSocket.CONNECTING)) {
       return true;
@@ -17584,13 +17725,15 @@ Quy tắc:
         liveWs = null;
         liveWsState = "closed";
         liveWsBusyTurn = false;
+        liveWsAwaitingServerDone = false;
+        liveWsDirtyTurn = false;
         liveWsTurnStartedOnSocket = false;
-        liveWsNextTurnQueue = [];
         clearLiveWsBusyUnlockTimer();
+        clearLiveWsDirtyRecycleTimer();
         if (liveWsIdleTimer) { clearInterval(liveWsIdleTimer); liveWsIdleTimer = null; }
 
         if (liveWsTurnWaiter) {
-          resolveLiveWsTurnWaiter(mergeLiveTranscriptPiece(liveWsFinalText, liveWsInterimText));
+          resolveLiveWsTurnWaiter(mergeLiveTranscriptPiece(liveWsFinalText, liveWsInterimText), true);
         }
 
         if (code === 1000 || myEngineToken !== liveEngineToken || !liveVadActive) return;
@@ -17603,8 +17746,10 @@ Quy tắc:
 
         liveWsConsecFails++;
         if (liveWsConsecFails >= 2) {
-          liveWsDisabledForCall = true;
-          logAppError("live_stt_ws", `실시간 음성 연결 우회 (code=${code}${reason ? `, ${reason}` : ""})`);
+          // 통화 끝까지 영구 차단하지 않고 45초 쿨다운 후 자동 복구해 저지연 스트리밍 유지
+          liveWsConsecFails = 0;
+          liveWsCooldownUntil = Date.now() + LIVE_STT_WS_COOLDOWN_MS;
+          logAppError("live_stt_ws", `실시간 음성 45초 우회 후 복구 (code=${code}${reason ? `, ${reason}` : ""})`);
           refreshLiveCallBoxState();
         }
       };
@@ -17614,14 +17759,15 @@ Quy tắc:
       liveWsState = "closed";
       liveWsConsecFails++;
       if (liveWsConsecFails >= 2) {
-        liveWsDisabledForCall = true;
+        liveWsConsecFails = 0;
+        liveWsCooldownUntil = Date.now() + LIVE_STT_WS_COOLDOWN_MS;
       }
       return false;
     }
   }
 
   function flushLiveWsPcmBuffer(force = false) {
-    if (liveWsDisabledForCall || !liveWs || liveWsPcmAccum.length === 0) return;
+    if (!isLiveWsCurrentlyAllowed() || !liveWs || !liveWsTurnStartedOnSocket || liveWsPcmAccum.length === 0) return;
     const minSamples = Math.round(liveSampleRate * 0.10);
     if (!force && liveWsPcmAccumSamples < minSamples) return;
     const chunks = liveWsPcmAccum.slice();
@@ -17668,7 +17814,7 @@ Quy tắc:
     const sentDraftCopy = liveActiveUtteranceSentDraft;
     const wsStartedCopy = liveWsTurnStartedOnSocket;
     const isDiscarded = Boolean(discard || durMs < LIVE_MIN_SPEECH_MS || voicedMsCopy < LIVE_MIN_VOICED_MS || chunksCopy.length === 0);
-    const wsActiveCopy = !liveWsDisabledForCall && !liveWsBusyTurn && wsStartedCopy && Boolean(liveWs && (liveWsState === "ready" || liveWsState === "connecting"));
+    const wsActiveCopy = isLiveWsCurrentlyAllowed() && wsStartedCopy && Boolean(liveWs && (liveWsState === "ready" || liveWsState === "connecting"));
 
     let handedSpecJob = null;
     if (!isDiscarded && liveSpecJob && liveSpecJob.utterId === utterId) {
@@ -17884,27 +18030,28 @@ Quy tắc:
           liveWsSmoothGain = 1.0;
           liveWsTurnStartedOnSocket = false;
 
-          if (!liveWsDisabledForCall) {
-            if (!liveWsBusyTurn) {
-              liveWsFinalText = "";
-              liveWsInterimText = "";
-              liveWsLastMergedText = "";
-              liveWsLastTextChangeAt = 0;
-              liveWsLatestUsageMeta = null;
+          if (isLiveWsCurrentlyAllowed() && !liveWsBusyTurn && !liveWsAwaitingServerDone) {
+            liveWsFinalText = "";
+            liveWsInterimText = "";
+            liveWsLastMergedText = "";
+            liveWsLastTextChangeAt = 0;
+            liveWsLatestUsageMeta = null;
+            if (liveWsDirtyTurn) {
+              closeLiveSttWebSocket(false);
             }
             if (!liveWs || (liveWs.readyState !== WebSocket.OPEN && liveWs.readyState !== WebSocket.CONNECTING)) {
               openLiveSttWebSocket();
             }
             if (sendOrQueueLiveWsJson({ realtimeInput: { activityStart: {} } })) {
               liveWsTurnStartedOnSocket = true;
-            }
-            const preRollB64 = float32ChunksToPcm16Base64(liveSpeechPcmChunks, liveSampleRate, LIVE_WAV_SAMPLE_RATE);
-            if (preRollB64) {
-              sendOrQueueLiveWsJson({
-                realtimeInput: {
-                  audio: { mimeType: "audio/pcm;rate=16000", data: preRollB64 }
-                }
-              });
+              const preRollB64 = float32ChunksToPcm16Base64(liveSpeechPcmChunks, liveSampleRate, LIVE_WAV_SAMPLE_RATE);
+              if (preRollB64) {
+                sendOrQueueLiveWsJson({
+                  realtimeInput: {
+                    audio: { mimeType: "audio/pcm;rate=16000", data: preRollB64 }
+                  }
+                });
+              }
             }
           }
           refreshLiveCallBoxState();
@@ -17914,7 +18061,7 @@ Quy tắc:
       }
     } else {
       liveSpeechPcmChunks.push(chunkCopy);
-      if (!liveWsDisabledForCall && liveWs) {
+      if (isLiveWsCurrentlyAllowed() && liveWs && liveWsTurnStartedOnSocket) {
         liveWsPcmAccum.push(chunkCopy);
         liveWsPcmAccumSamples += chunkCopy.length;
         flushLiveWsPcmBuffer(false);
@@ -17956,16 +18103,20 @@ Quy tắc:
     const myToken = ++liveEngineToken;
     liveVadActive = true;
     liveWsDisabledForCall = false;
+    liveWsCooldownUntil = 0;
+    liveWsAwaitingServerDone = false;
+    liveWsDirtyTurn = false;
     liveWsConsecFails = 0;
     liveWsSetupMode = 0;
     liveWsBusyTurn = false;
     liveWsTurnStartedOnSocket = false;
     liveWsLastTextChangeAt = 0;
     liveWsLastMergedText = "";
-    liveWsNextTurnQueue = [];
     liveLastCommittedOrig = "";
+    liveLastCommittedRawOrig = "";
     liveLastCommittedAt = 0;
     clearLiveWsBusyUnlockTimer();
+    clearLiveWsDirtyRecycleTimer();
     cancelLiveSpecJob();
 
     try {
@@ -17977,7 +18128,7 @@ Quy tắc:
       if (!liveAudioCtx || liveAudioCtx.state === "closed") {
         liveAudioCtx = new AudioContextClass();
       }
-      if (liveAudioCtx.state === "suspended") {
+      if (liveAudioCtx.state === "suspended" || liveAudioCtx.state === "interrupted") {
         liveAudioCtx.resume().catch(() => {});
       }
       liveSampleRate = liveAudioCtx.sampleRate || 48000;
@@ -18080,7 +18231,7 @@ Quy tắc:
 
       if (liveResumeTimer) clearInterval(liveResumeTimer);
       liveResumeTimer = setInterval(() => {
-        if (liveVadActive && liveAudioCtx && liveAudioCtx.state === "suspended") {
+        if (liveVadActive && liveAudioCtx && (liveAudioCtx.state === "suspended" || liveAudioCtx.state === "interrupted")) {
           liveAudioCtx.resume().catch(() => {});
         }
       }, 1500);
@@ -18123,6 +18274,7 @@ Quy tắc:
     liveRemoteAudioLevel = 0;
     cancelLiveSpecJob();
     clearLiveWsBusyUnlockTimer();
+    clearLiveWsDirtyRecycleTimer();
     if (liveResumeTimer) { clearInterval(liveResumeTimer); liveResumeTimer = null; }
     if (liveRemoteAudioTimer) { clearInterval(liveRemoteAudioTimer); liveRemoteAudioTimer = null; }
     if (liveNetSlowTimer) { clearTimeout(liveNetSlowTimer); liveNetSlowTimer = null; }
@@ -18335,9 +18487,9 @@ Quy tắc:
 [규칙]
 ${getHonorificRule(msgLang)}
 - 음성 인식으로 받아쓴 ${sourceLang} 구어체 문장이므로, 의미 없는 말더듬·추임새('어, 음, 그니까' 등)만 자연스럽게 정리하고 원문의 뜻을 바꾸거나 없는 말을 덧붙이지 마.
-- 원문과 같은 문장 수·비슷한 길이의 간결하고 자연스러운 구어체 ${targetLang} 번역문 1가지만 바로 출력해. (원문 반복·부연 설명·따옴표 금지)
-- 직전 대화 문맥과 현재 상황은 생략된 주어나 호칭을 파악할 때만 참고해.`;
-    const userPrompt = `${boardSection}${liveCtxText}${glossaryNote}[${sourceLang} → ${targetLang} 실시간 통역]
+- 위 [참고용 직전 대화]는 생략된 주어나 호칭을 파악할 때만 참고하고, 절대 다시 번역하거나 이번 발화에 합치지 마.
+- 오직 아래 [이번에 번역할 발화] 1문장만 같은 문장 수·비슷한 길이의 간결하고 자연스러운 구어체 ${targetLang}로 바로 출력해. (원문 반복·부연 설명·따옴표 금지)`;
+    const userPrompt = `${boardSection}${liveCtxText}${glossaryNote}[이번에 번역할 발화 (${sourceLang} → ${targetLang})]
 ${recognizedText}`;
 
     const emitCleanPartial = (rawPartial) => {
@@ -18347,8 +18499,8 @@ ${recognizedText}`;
     };
 
     const sseCandidates = [
-      { model: LIVE_TRANSLATE_PRIMARY_MODEL, timeoutMs: 2800 },
-      { model: LIVE_TRANSLATE_FALLBACK_MODEL, timeoutMs: 3000 }
+      { model: LIVE_TRANSLATE_PRIMARY_MODEL, timeoutMs: 3500 },
+      { model: LIVE_TRANSLATE_FALLBACK_MODEL, timeoutMs: 3800 }
     ];
     for (let i = 0; i < sseCandidates.length; i++) {
       const c = sseCandidates[i];
@@ -18432,7 +18584,7 @@ ${recognizedText}`;
 
       if (meta.wsActive) {
         const wsRaw = await waitForLiveWsFinalTranscript(myUtterId, LIVE_STT_WS_FINAL_WAIT_MS);
-        const wsClean = cleanWhisperText(wsRaw, { strictNoSpeech: false });
+        const wsClean = stripRepeatedPrevLivePrefix(cleanWhisperText(wsRaw, { strictNoSpeech: false }));
         if (wsClean) {
           orig = wsClean;
           liveWsConsecFails = 0;
@@ -18468,6 +18620,7 @@ ${recognizedText}`;
           return;
         }
         liveLastCommittedOrig = dedupKey;
+        liveLastCommittedRawOrig = orig;
         liveLastCommittedAt = Date.now();
 
         const specMatches = Boolean(
@@ -18747,10 +18900,15 @@ ${getHonorificRule(myRole)}
   }
 
   function updatePartnerSubtitleBubbleDom(div, it) {
+    const displayText = String(it.trans || it.orig || "");
+    const isVeryLong = displayText.length >= 75;
+    const isLong = !isVeryLong && displayText.length >= 36;
     div.className = "partner-sub-item"
       + (it.isTest ? " test-preview" : "")
       + (it.status === "draft" ? " is-draft" : "")
-      + (it.status === "streaming" ? " is-streaming" : "");
+      + (it.status === "streaming" ? " is-streaming" : "")
+      + (isLong ? " is-long" : "")
+      + (isVeryLong ? " is-very-long" : "");
 
     let transEl = div.querySelector(".partner-sub-trans");
     if (!transEl) {
@@ -18763,7 +18921,7 @@ ${getHonorificRule(myRole)}
       transEl.textContent = "🌐 ...";
     } else {
       transEl.className = "partner-sub-trans";
-      transEl.textContent = it.trans || it.orig || "";
+      transEl.textContent = displayText;
     }
 
     let origEl = div.querySelector(".partner-sub-orig");
@@ -18782,7 +18940,9 @@ ${getHonorificRule(myRole)}
 
   function upsertPartnerSubtitleItem(item) {
     if (!item || !item.id) return;
-    const ttl = item.status === "final" ? LIVE_SUBTITLE_TTL_MS : 15000;
+    const textLen = String(item.trans || item.orig || "").length;
+    const finalTtl = textLen <= 15 ? 5500 : (textLen <= 35 ? 7200 : LIVE_SUBTITLE_TTL_MS);
+    const ttl = item.status === "final" ? finalTtl : 15000;
     const expiresAt = Date.now() + ttl;
     const existIdx = partnerSubtitleQueue.findIndex(x => x && x.id === item.id);
 
@@ -18797,6 +18957,7 @@ ${getHonorificRule(myRole)}
       const existingDom = partnerSubtitleStack.querySelector(`.partner-sub-item[data-sub-id="${safeId}"]`);
       if (existingDom) {
         updatePartnerSubtitleBubbleDom(existingDom, partnerSubtitleQueue[existIdx]);
+        partnerSubtitleStack.scrollTop = partnerSubtitleStack.scrollHeight;
         schedulePartnerSubtitlePrune();
         return;
       }
@@ -18836,6 +18997,7 @@ ${getHonorificRule(myRole)}
       updatePartnerSubtitleBubbleDom(div, it);
       partnerSubtitleStack.appendChild(div);
     });
+    partnerSubtitleStack.scrollTop = partnerSubtitleStack.scrollHeight;
   }
 
   function schedulePartnerSubtitlePrune() {
@@ -19448,7 +19610,8 @@ ${getHonorificRule(myRole)}
     }
   }
 
-  // 번역 API에 보내기 전 원문에서 이모티콘을 코드 레벨로 정확히 분리 (이모티콘은 번역하지 않고 원본 그대로 보존)
+  // 번역 API에 보내기 전 원문에서 이모티콘을 코드 레벨로 정확히 분리
+  // 앞·뒤 이모티콘은 원위치에 결정론적 재부착, 문장 중간 이모티콘은 [[E1]] 자리 표식으로 위치를 보존
   function splitSourceTextAndEmojis(rawText) {
     const original = String(rawText || "").trim();
     const empty = {
@@ -19456,6 +19619,7 @@ ${getHonorificRule(myRole)}
       cleanText: original,
       leading: "",
       middle: "",
+      middleSlots: [],
       trailing: "",
       allEmojis: [],
       hasEmojis: false,
@@ -19490,19 +19654,51 @@ ${getHonorificRule(myRole)}
 
     const middleList = rest ? (rest.match(rx) || []) : [];
     const middle = middleList.join("");
-    const cleanText = rest
-      ? rest.replace(rx, " ").replace(/\s{2,}/g, " ").replace(/\s+([.,!?~])/g, "$1").trim()
+    const textWithoutEmojis = rest
+      ? rest.replace(rx, " ").replace(/[ \t]{2,}/g, " ").replace(/[ \t]+([.,!?~])/g, "$1").trim()
       : "";
-    const isEmojiOnly = !hasTranslatableLetterOrDigit(cleanText);
-    const toneHint = (!isEmojiOnly && allEmojis.length > 0)
-      ? `\n(참고: 화자가 문장에 함께 쓴 이모티콘은 "${allEmojis.join("")}" 이므로 이 감정·분위기만 반영하고, translated에는 이모티콘을 절대 넣지 말 것)`
-      : "";
+    const isEmojiOnly = !hasTranslatableLetterOrDigit(textWithoutEmojis);
+
+    const middleSlots = [];
+    let cleanText = textWithoutEmojis;
+    if (!isEmojiOnly && rest && middleList.length > 0) {
+      let groupRe = rx;
+      try {
+        // 공백 없이 또는 가로 공백만으로 이어진 연속 이모티콘은 하나의 자리 표식([[E1]])으로 묶어 위치 분산 방지
+        groupRe = new RegExp(`(?:${EMOJI_UNIT_PATTERN}(?:[ \\t]*${EMOJI_UNIT_PATTERN})*)`, "gu");
+      } catch {}
+      let slotIdx = 0;
+      cleanText = rest
+        .replace(groupRe, (m) => {
+          const em = String(m || "").trim();
+          if (!em) return " ";
+          slotIdx++;
+          const token = `[[E${slotIdx}]]`;
+          middleSlots.push({ idx: slotIdx, token, emoji: em });
+          return ` ${token} `;
+        })
+        .replace(/[ \t]{2,}/g, " ")
+        .replace(/[ \t]+([.,!?~])/g, "$1")
+        .trim();
+    }
+
+    let toneHint = "";
+    if (!isEmojiOnly && allEmojis.length > 0) {
+      if (middleSlots.length > 0) {
+        const slotDesc = middleSlots.map(s => `${s.token}=${s.emoji}`).join(", ");
+        const tokenList = middleSlots.map(s => s.token).join(", ");
+        toneHint = `\n(참고: 화자가 쓴 이모티콘은 "${allEmojis.join("")}"이며, 문장 속 자리 표식(${slotDesc})은 그 위치의 이모티콘을 뜻하므로 절대 삭제·번역·변형하지 말고 번역문의 자연스러운 대응 위치에 ${tokenList} 그대로 유지해. 단, 자리 표식 외의 실제 이모티콘 문자는 translated에 절대 넣지 말 것)`;
+      } else {
+        toneHint = `\n(참고: 화자가 문장에 함께 쓴 이모티콘은 "${allEmojis.join("")}" 이므로 이 감정·분위기만 반영하고, translated에는 이모티콘을 절대 넣지 말 것)`;
+      }
+    }
 
     return {
       original,
       cleanText,
       leading,
       middle,
+      middleSlots,
       trailing,
       allEmojis,
       hasEmojis: true,
@@ -19511,17 +19707,63 @@ ${getHonorificRule(myRole)}
     };
   }
 
-  // 번역 완료된 순수 텍스트에 원문의 이모티콘을 원래 위치(앞/뒤) 그대로 결정론적으로 재부착
+  // 번역 완료된 순수 텍스트에 원문의 이모티콘을 원래 위치(앞/중간 표식/뒤) 그대로 복원
   function reattachOriginalEmojis(cleanTranslated, emojiSplit) {
-    const base = String(cleanTranslated || "").trim();
+    let base = String(cleanTranslated || "").trim();
     if (!emojiSplit || !emojiSplit.hasEmojis) return base;
     if (emojiSplit.isEmojiOnly) return emojiSplit.original;
     if (!base) return emojiSplit.original;
 
+    const slots = Array.isArray(emojiSplit.middleSlots) ? emojiSplit.middleSlots : [];
+    const placedIdx = new Set();
+
+    if (slots.length > 0) {
+      const slotByIdx = new Map();
+      slots.forEach(s => { slotByIdx.set(s.idx, s); });
+
+      // 1차: 표준 표식 [[E1]] (공백/소문자 변형 포함) 우선 복원
+      base = base.replace(/\[\[\s*E(\d+)\s*\]\]/gi, (_, numStr) => {
+        const idx = Number(numStr);
+        const slot = slotByIdx.get(idx);
+        if (slot && !placedIdx.has(idx)) {
+          placedIdx.add(idx);
+          return ` ${slot.emoji} `;
+        }
+        return " ";
+      });
+
+      // 2차: 폴백 번역기가 대괄호를 한 겹만 남긴 [E1] 변형 보정 (미복원 슬롯만 대상)
+      if (placedIdx.size < slots.length) {
+        base = base.replace(/\[\s*E(\d+)\s*\]/gi, (m, numStr) => {
+          const idx = Number(numStr);
+          const slot = slotByIdx.get(idx);
+          if (slot && !placedIdx.has(idx)) {
+            placedIdx.add(idx);
+            return ` ${slot.emoji} `;
+          }
+          return m;
+        });
+      }
+
+      base = base
+        .replace(/[ \t]{2,}/g, " ")
+        .replace(/[ \t]+\n/g, "\n")
+        .replace(/\n[ \t]+/g, "\n")
+        .replace(/[ \t]+([.,!?~])/g, "$1")
+        .trim();
+    } else {
+      // 혹시 모를 잔여 표식 정리
+      base = base.replace(/\[\[\s*E\d+\s*\]\]/gi, "").replace(/[ \t]{2,}/g, " ").trim();
+    }
+
+    const missingMiddle = slots.length > 0
+      ? slots.filter(s => !placedIdx.has(s.idx)).map(s => s.emoji).join(" ").trim()
+      : (emojiSplit.middle || "");
+
     const parts = [];
     if (emojiSplit.leading) parts.push(emojiSplit.leading);
-    parts.push(base);
-    const tailCombined = [emojiSplit.middle, emojiSplit.trailing].filter(Boolean).join(" ").trim();
+    if (base) parts.push(base);
+    const tailCombined = [missingMiddle, emojiSplit.trailing].filter(Boolean).join(" ").trim();
     if (tailCombined) parts.push(tailCombined);
     return parts.join(" ").trim();
   }
@@ -19576,7 +19818,7 @@ ${getHonorificRule(myRole)}
   function buildPureTranslateOutputInstruction(targetLang) {
     return `- 반드시 아래 JSON 형식으로만 응답해. (설명·코드블록 금지)
 {"translated": "간결하고 자연스러운 구어체 ${targetLang} 번역문"}
-- "translated"에는 어떤 이모티콘이나 답장·위로 문구(힘내요, 힘들었겠다 등)도 절대 넣지 말고 오직 순수 텍스트 번역문만 넣어. (원문 이모티콘은 시스템이 자동 부착함)`;
+- "translated"에는 어떤 실제 이모티콘 문자나 답장·위로 문구(힘내요, 힘들었겠다 등)도 절대 넣지 말고 오직 순수 텍스트 번역문만 넣어. (단, 원문에 [[E1]] 같은 자리 표식이 있으면 삭제·변형하지 말고 번역문의 자연스러운 위치에 그대로 유지)`;
   }
 
   function extractSanitizedReplyEmojis(rawInput, maxCount = 6) {
@@ -21985,7 +22227,7 @@ ${getHonorificRule(myRole)}
 
     isPollingNow = true;
     try {
-      const res = await fetch(`${getRoomBaseUrl()}.json`);
+      const res = await fetchWithTimeout(`${getRoomBaseUrl()}.json`, { method: "GET" }, 6000);
       if (res.ok) {
         const data = await readJsonAndTrackFirebase(res);
         if (data) {
@@ -22031,8 +22273,9 @@ ${getHonorificRule(myRole)}
           roomState.callMeta = data.callMeta || null;
           roomState.pushSubs = data.pushSubs || {};
           if (!didResyncPushOnEnter) {
-            didResyncPushOnEnter = true;
-            resyncMyPushSubIfEnabled(false);
+            resyncMyPushSubIfEnabled(false).then((ok) => {
+              if (ok) didResyncPushOnEnter = true;
+            });
           }
           roomState.monthlyTraffic = data.monthlyTraffic || {};
           roomState.monthlyAppData = data.monthlyAppData || {};
@@ -22303,6 +22546,7 @@ ${getHonorificRule(myRole)}
       hideVideoSubtitle();
     }
     remoteVideo.classList.toggle("fit-contain", isVideoContain);
+    syncSubtitleWidthForPip();
     updateVideoControlButtons();
     updateLiveCallUI();
   }
@@ -22353,6 +22597,7 @@ ${getHonorificRule(myRole)}
       }
       localStream = stream;
       localVideoWrap.classList.remove("hidden");
+      syncSubtitleWidthForPip();
       syncLocalVideoPreview();
       startMediaWatchdog();
       remoteVideo.srcObject = localStream;
@@ -22787,7 +23032,7 @@ ${getHonorificRule(myRole)}
     }, 450);
   }
 
-  // 네트워크 전환 감지(Wi-Fi 복귀 시 안전모드 기억 자동 해제 + 통화 중 즉시 재협상 유도)
+  // 네트워크 전환 감지(Wi-Fi 복귀 시 안전모드 기억 해제 + 통화 중 즉시 재협상 + 대기 중 영상 자동 재개)
   try {
     const connObj = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
     if (connObj && typeof connObj.addEventListener === "function") {
@@ -22796,6 +23041,8 @@ ${getHonorificRule(myRole)}
         if (!mem) updateCallDiagPrefsUI();
         if (roomPass && callState === "active") {
           scheduleActiveCallNetChangeRecovery("net_change");
+        } else if (roomPass && callState === "idle" && !document.hidden && navigator.onLine !== false) {
+          triggerReturnVideoResumeThrottled();
         }
       });
     }
@@ -23870,10 +24117,11 @@ ${getHonorificRule(myRole)}
     isVideoMenuOpen = false;
     isVideoContain = false;
     pipPosIndex = 0;
-    localVideoWrap.className = "pos-br";
+    localVideoWrap.className = "pos-tr";
     localVideoWrap.classList.remove("hidden");
     showPipBtn.classList.add("hidden");
     localCamOffMask.classList.add("hidden");
+    syncSubtitleWidthForPip();
 
     applyVideoLayout();
     if (resetRemote) patchRoom({ "callMeta/status": "idle" });
@@ -23998,6 +24246,7 @@ ${getHonorificRule(myRole)}
     if (!isCamOff) {
       localVideoWrap.classList.remove("hidden");
       showPipBtn.classList.add("hidden");
+      syncSubtitleWidthForPip();
       syncLocalVideoPreview();
     }
     updateVideoControlButtons();
@@ -24040,6 +24289,13 @@ ${getHonorificRule(myRole)}
     }
   }
 
+  function syncSubtitleWidthForPip() {
+    if (!videoSection || !localVideoWrap) return;
+    const pipHidden = localVideoWrap.classList.contains("hidden");
+    const pipAtTop = localVideoWrap.classList.contains("pos-tr") || localVideoWrap.classList.contains("pos-tl");
+    videoSection.classList.toggle("sub-wide", pipHidden || pipAtTop);
+  }
+
   function cyclePipPosition() {
     pipPosIndex = (pipPosIndex + 1) % 5;
     if (pipPosIndex === 4) {
@@ -24049,6 +24305,7 @@ ${getHonorificRule(myRole)}
       localVideoWrap.classList.remove(...PIP_CLASSES);
       localVideoWrap.classList.add(PIP_CLASSES[pipPosIndex]);
     }
+    syncSubtitleWidthForPip();
   }
 
   function restorePip() {
@@ -24056,6 +24313,7 @@ ${getHonorificRule(myRole)}
     localVideoWrap.classList.remove(...PIP_CLASSES, "hidden");
     localVideoWrap.classList.add(PIP_CLASSES[0]);
     showPipBtn.classList.add("hidden");
+    syncSubtitleWidthForPip();
   }
 
   /* ================= Groq Whisper STT & Gemini API 2모델 자동 순위 조절 ================= */
@@ -25127,6 +25385,8 @@ ${getHonorificRule(myRole)}
       video_convert: "MP4 변환",
       photo_send: "사진 전송",
       webrtc_freeze: "영상통화 멈춤/전환",
+      push_send: "푸시 알림 발송",
+      live_stt_ws: "실시간 자막 연결",
       diag: "기기/권한 상태",
       js_error: "화면 스크립트",
       promise_err: "백그라운드 작업"
@@ -25238,6 +25498,23 @@ ${getHonorificRule(myRole)}
         catLabel,
         summary: "영상통화 중 화면·소리 멈춤이 감지되어 TCP 443 안전모드로 자동 전환했습니다.",
         action: "자동으로 새 통로(TCP 443)로 복구됩니다. 반복되면 통화 중 경로 표시로 현재 망 상태를 확인해 보세요."
+      };
+    }
+
+    // 3-6) 푸시 알림 발송 실패
+    if (cat === "push_send") {
+      const isExpired = /http_404|http_410/i.test(low);
+      return {
+        known: true,
+        sevClass: "error-sev-warn",
+        badge: isExpired ? "🔔 푸시 구독 만료" : "🔔 푸시 발송 지연",
+        catLabel,
+        summary: isExpired
+          ? "상대방 기기의 푸시 구독 토큰이 만료되어 알림이 전달되지 않았습니다."
+          : "푸시 중계 서버 통신이 일시적으로 지연되어 알림 전송에 실패했습니다.",
+        action: isExpired
+          ? "상대방이 앱을 한 번 열거나 설정에서 푸시 알림을 껐다 켜면 새 토큰이 자동 등록됩니다."
+          : "일시적 네트워크 지연이며, 반복되면 상대방 기기의 배터리 절전/알림 설정을 확인해 주세요."
       };
     }
 
@@ -25420,7 +25697,10 @@ ${getHonorificRule(myRole)}
       + keptVideos.reduce((acc, m) => acc + estimateR2VideoBytes(m), 0);
 
     const pInfo = roomState.clientInfo?.[getOtherRole()];
-    const partnerDevStr = pInfo ? `v${pInfo.v || "?"} · ${pInfo.dev || ""}` : "정보 없음";
+    const rawPartnerDevStr = pInfo ? `v${pInfo.v || "?"} · ${pInfo.dev || ""}` : "정보 없음";
+    const partnerDevStr = String(rawPartnerDevStr).replace(/[&<>"']/g, ch => (
+      ch === "&" ? "&amp;" : (ch === "<" ? "&lt;" : (ch === ">" ? "&gt;" : (ch === "\"" ? "&quot;" : "&#39;")))
+    ));
     const usedCostUsd = getCombinedMonthlyCostUsd();
     const remainCreditUsd = Math.max(0, MONTHLY_CREDIT_USD - usedCostUsd);
     const remainCreditPct = ((remainCreditUsd / MONTHLY_CREDIT_USD) * 100).toFixed(1);
@@ -26307,7 +26587,9 @@ ${getHonorificRule(myRole)}
     if (!out) return "";
     const src = String(sourceText || "");
     // 원문에 아라비아 숫자가 없는데 한국어 번역문 한글 음절 사이에 혼자 끼어든 오타 숫자(예: 그렇3지 -> 그렇지) 자동 제거
-    if (targetLangCode === "ko" && !/\d/.test(src)) {
+    // 단, 중간 이모티콘 자리 표식([[E1]])의 숫자는 원문 숫자 판정에서 제외
+    const srcNoTokens = src.replace(/\[\[\s*E\d+\s*\]\]/gi, "");
+    if (targetLangCode === "ko" && !/\d/.test(srcNoTokens)) {
       let prev = "";
       let guard = 0;
       while (out !== prev && guard < 6) {
@@ -28580,7 +28862,7 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
   }
 
   async function syncMyPushSubToFirebase(subscriptionObj) {
-    if (!roomPass) return;
+    if (!roomPass) return false;
     const payload = {
       enabled: pushEnabled,
       start: pushStartTime,
@@ -28591,7 +28873,17 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
       updatedAt: Date.now()
     };
     roomState.pushSubs = { ...(roomState.pushSubs || {}), [myRole]: payload };
-    await patchRoom({ [`pushSubs/${myRole}`]: payload });
+    try {
+      const res = await fetchWithTimeout(`${getRoomBaseUrl()}.json?print=silent`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ [`pushSubs/${myRole}`]: payload })
+      }, 5000);
+      trackFirebaseTraffic(280);
+      return Boolean(res && res.ok);
+    } catch {
+      return false;
+    }
   }
 
   async function togglePushEnabled() {
@@ -28669,11 +28961,13 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
         timeZone: tz,
         hour: "2-digit",
         minute: "2-digit",
-        hour12: false
+        hour12: false,
+        hourCycle: "h23"
       }).format(new Date());
       const toMin = (s) => {
         const [h, m] = String(s).split(":").map(Number);
-        return (h || 0) * 60 + (m || 0);
+        // 일부 브라우저에서 자정이 "24:xx"로 포맷되는 버그 방지
+        return (((h || 0) % 24) * 60) + (m || 0);
       };
       const cur = toMin(nowStr);
       const st = toMin(startStr);
@@ -28688,9 +28982,10 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
   async function resyncMyPushSubIfEnabled(force = false) {
     try {
       lastPushResyncAt = Date.now();
-      if (!roomPass || !pushEnabled) return;
-      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return;
-      if (Notification.permission !== "granted") return;
+      if (!roomPass) return false;
+      if (!pushEnabled) return true;
+      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return true;
+      if (Notification.permission !== "granted") return true;
 
       const reg = await navigator.serviceWorker.ready;
       let sub = await reg.pushManager.getSubscription();
@@ -28700,22 +28995,29 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
           applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
         });
       }
-      if (!sub) return;
+      if (!sub) return false;
       const subJson = sub.toJSON();
       const srv = roomState.pushSubs?.[myRole];
+      const srvKeys = (srv && srv.subscription && srv.subscription.keys) || {};
+      const curKeys = (subJson && subJson.keys) || {};
       const needsSync = force
         || !srv
         || !srv.enabled
         || !srv.subscription
         || srv.subscription.endpoint !== subJson.endpoint
+        || String(srvKeys.p256dh || "") !== String(curKeys.p256dh || "")
+        || String(srvKeys.auth || "") !== String(curKeys.auth || "")
         || srv.start !== pushStartTime
         || srv.end !== pushEndTime
         || Boolean(srv.vibrate) !== Boolean(pushVibrate);
 
       if (needsSync) {
-        await syncMyPushSubToFirebase(subJson);
+        return await syncMyPushSubToFirebase(subJson);
       }
-    } catch {}
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   function canPushCallPartner() {
@@ -28733,18 +29035,24 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
       const relay = getMediaRelayUrl();
       if (!relay) return;
       const otherRole = getOtherRole();
-      let target = roomState.pushSubs?.[otherRole];
-      if (!target && roomPass) {
+      const fetchFreshPartnerSub = async () => {
+        if (!roomPass) return null;
         try {
           const r = await fetchWithTimeout(`${getRoomBaseUrl()}/pushSubs/${otherRole}.json`, { method: "GET" }, 3500);
           if (r.ok) {
             const fetched = await r.json();
             if (fetched && typeof fetched === "object") {
-              target = fetched;
               roomState.pushSubs = { ...(roomState.pushSubs || {}), [otherRole]: fetched };
+              return fetched;
             }
           }
         } catch {}
+        return null;
+      };
+
+      let target = roomState.pushSubs?.[otherRole];
+      if (!target) {
+        target = await fetchFreshPartnerSub();
       }
       if (!target || !target.enabled || !target.subscription || !target.subscription.endpoint) return;
       if (!isWithinPushTimeWindow(target.start, target.end, otherRole)) return;
@@ -28764,26 +29072,63 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
         else body = "💬 Tin nhắn mới";
       }
 
-      fetch(relay, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        keepalive: true,
-        body: JSON.stringify({
-          subscription: target.subscription,
-          urgency: "high",
-          payload: {
-            title,
-            body,
-            icon,
-            badge,
-            role: otherRole,
-            kind,
-            vibrate: target.vibrate !== false,
-            sentAt: Date.now(),
-            url: "./"
+      const postPushOnce = async (subObj, useKeepalive) => {
+        return await fetchWithTimeout(relay, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          ...(useKeepalive ? { keepalive: true } : {}),
+          body: JSON.stringify({
+            subscription: subObj,
+            urgency: "high",
+            payload: {
+              title,
+              body,
+              icon,
+              badge,
+              role: otherRole,
+              kind,
+              vibrate: target.vibrate !== false,
+              sentAt: Date.now(),
+              url: "./"
+            }
+          })
+        }, 6000);
+      };
+
+      let lastErr = "";
+      let refreshedSub = false;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const res = await postPushOnce(target.subscription, attempt === 0);
+          if (res.ok) return;
+          lastErr = `http_${res.status}`;
+          // 구독 만료(404/410) 시 Firebase에서 상대방 최신 구독을 1회 재조회해 갱신된 토큰이 있으면 재발송
+          if ((res.status === 404 || res.status === 410) && !refreshedSub) {
+            refreshedSub = true;
+            const prevEndpoint = target.subscription.endpoint;
+            const prevAuth = target.subscription.keys && target.subscription.keys.auth;
+            const fresh = await fetchFreshPartnerSub();
+            if (
+              fresh &&
+              fresh.enabled &&
+              fresh.subscription &&
+              fresh.subscription.endpoint &&
+              (fresh.subscription.endpoint !== prevEndpoint || (fresh.subscription.keys && fresh.subscription.keys.auth) !== prevAuth)
+            ) {
+              target = fresh;
+              continue;
+            }
+            break;
           }
-        })
-      }).catch(() => {});
+          if (res.status < 500 && res.status !== 408 && res.status !== 429) break;
+        } catch (e) {
+          lastErr = (e && e.name === "AbortError") ? "timeout" : ((e && e.message) ? String(e.message) : "network_error");
+        }
+        if (attempt === 0) await sleepMs(1200);
+      }
+      if (lastErr) {
+        logAppError("push_send", `${kind} -> ${otherRole} | ${lastErr} | ${getCompactNetInfo()}`);
+      }
     } catch {}
   }
 
