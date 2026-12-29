@@ -3379,7 +3379,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 198;
+  const APP_VERSION = 199;
   const VIDEO_PRELOAD_MAX_BYTES = 80 * 1024 * 1024;
   const VIDEO_IDB_CACHE_MAX_BYTES = 150 * 1024 * 1024;
   const VIDEO_DL_STALL_TIMEOUT_MS = 30000;
@@ -3439,6 +3439,8 @@
   const LIVE_TRANSLATE_PRIMARY_MODEL = "gemini-3.5-flash-lite";
   const LIVE_TRANSLATE_FALLBACK_MODEL = "gemini-3.1-flash-lite";
   const LIVE_TRANSLATE_COOLDOWN_MS = 60 * 1000;
+  const LIVE_REFINE_MIN_ORIG_LEN = 18;
+  const LIVE_REFINE_MAX_WAIT_MS = 4500;
   const MONTHLY_CREDIT_USD = 10.0;
   const FIREBASE_DB_URL = "https://my-translator-402a8-default-rtdb.asia-southeast1.firebasedatabase.app";
   const GROQ_STT_MODEL = "whisper-large-v3";
@@ -3450,17 +3452,22 @@
   const GROQ_COOLDOWN_MS = 10 * 60 * 1000;
   const GROQ_MASK = "anhem_stt_v47_mask";
   const GROQ_ENC_BYTES = [6,29,3,58,93,106,3,25,64,25,38,80,109,16,56,42,69,26,13,91,90,93,93,13,36,51,16,38,20,7,113,6,88,86,71,46,87,59,50,36,0,53,23,68,53,109,71,85,126,28,3,25,43,63,83,39];
+  const MODEL_HELIUM = "gemini-helium";
+  const MODEL_38_FLASH = "gemini-3.8-flash";
+  const MODEL_TRANSCRIBE_1 = "gemini-transcribe-1";
   const MODEL_35_LITE = "gemini-3.5-flash-lite";
   const MODEL_31_LITE = "gemini-3.1-flash-lite";
   const MODEL_25_LITE = "gemini-2.5-flash-lite";
-  const CONTEXT_BOARD_GEMINI_MODELS = [MODEL_25_LITE, MODEL_31_LITE];
+  const CONTEXT_BOARD_GEMINI_MODELS = [MODEL_HELIUM, MODEL_35_LITE, MODEL_31_LITE];
+  const BG_REFINE_MIN_TEXT_LEN = 12;
+  const TRANSCRIBE1_COOLDOWN_MS = 3 * 60 * 1000;
   const CONTEXT_BOARD_SENDER_DEBOUNCE_MS = 3000;
   const CONTEXT_BOARD_RECEIVER_BACKUP_MS = 6500;
   const CONTEXT_BOARD_MAX_CHAT_LINES = 10;
   const VOICE_TAIL_BUFFER_MS = 150;
   const GLOSSARY_STORAGE_KEY = "wt_custom_glossary_v1";
   const GLOSSARY_META_KEY = "wt_glossary_meta_v1";
-  const GLOSSARY_MAX_ITEMS = 20;
+  const GLOSSARY_MAX_ITEMS = 80;
   const MAX_CONTEXT_MSGS = 8;
   const CONTEXT_BOARD_STORAGE_KEY = "wt_context_board_v1";
   const CONTEXT_BOARD_WORK_TTL_MS = 13 * 60 * 60 * 1000;
@@ -17245,10 +17252,7 @@ Quy tắc:
 
   function buildLiveWsSetupPayload(mode) {
     const langCode = myRole === "ko" ? "ko-KR" : "vi-VN";
-    const vocabList = (customGlossary || [])
-      .map(w => String(w || "").trim())
-      .filter(w => w.length >= 2)
-      .slice(0, 80);
+    const vocabList = buildGeminiCustomVocabulary(myRole === "ko" ? "ko" : "vi");
 
     // gemini-transcribe-live-1 공식 스펙: generationConfig.responseModalities=["TEXT"] + inputAudioTranscription 필수
     const transcriptionCfg = {
@@ -18746,6 +18750,11 @@ ${getHonorificRule(myRole)}
           isTest: true
         });
       }
+
+      // 길고 복잡한 통화 발화(18자 이상)만 백그라운드에서 gemini-helium이 조용히 검수해 오역·호칭 오류만 제자리 교정 (초기 자막 지연 0ms)
+      if (!geminiDirectOk && orig.length >= LIVE_REFINE_MIN_ORIG_LEN && (callState === "active" || callState === "test")) {
+        scheduleBackgroundLiveSubtitleRefine(myUtterId, orig, finalTrans, myRole, liveCtxText);
+      }
     } catch {
       abortHandedSpec();
       if (sentDraftToPartner) broadcastLiveSubtitleCancel(myUtterId);
@@ -18754,6 +18763,112 @@ ${getHonorificRule(myRole)}
       liveInFlightCount = Math.max(0, liveInFlightCount - 1);
       refreshLiveCallBoxState();
     }
+  }
+
+  function updateLiveContextTranslation(role, orig, nextTrans) {
+    if (!orig || !nextTrans || !Array.isArray(liveContextHistory)) return;
+    const cleanOrig = String(orig).trim().slice(0, 140);
+    const cleanTrans = String(nextTrans).trim().slice(0, 140);
+    for (let i = liveContextHistory.length - 1; i >= 0; i--) {
+      const it = liveContextHistory[i];
+      if (it && it.role === role && it.orig === cleanOrig) {
+        it.trans = cleanTrans;
+        break;
+      }
+    }
+  }
+
+  function broadcastLiveSubtitleRefine(id, orig, refinedTrans) {
+    if (!id || !orig || !refinedTrans) return;
+    if (callState === "test") {
+      const stillVisible = partnerSubtitleQueue.some(it => it && it.id === id);
+      if (stillVisible) {
+        upsertPartnerSubtitleItem({ id, orig, trans: refinedTrans, status: "final", isTest: true });
+      }
+      return;
+    }
+    if (!roomPass || callState !== "active") return;
+    const now = Date.now();
+    if (subtitleDataChannel && subtitleDataChannel.readyState === "open") {
+      try {
+        subtitleDataChannel.send(JSON.stringify({ type: "live_sub_refine", id, orig, trans: refinedTrans, ts: now }));
+      } catch {}
+    }
+    const evIdx = myLiveSubEvents.findIndex(e => e && e.id === id);
+    if (evIdx !== -1) {
+      myLiveSubEvents[evIdx] = { ...myLiveSubEvents[evIdx], orig, trans: refinedTrans, rev: 2, ts: now };
+      patchRoom({ [`liveSubtitles/${myRole}`]: myLiveSubEvents });
+    }
+  }
+
+  function scheduleBackgroundLiveSubtitleRefine(utterId, orig, firstTrans, msgLang, liveCtxText) {
+    if (!apiKey || !utterId || !orig || !firstTrans) return;
+    const startedAt = Date.now();
+    void (async () => {
+      try {
+        const sourceLang = msgLang === "ko" ? "한국어" : "베트남어";
+        const targetLang = msgLang === "ko" ? "베트남어" : "한국어";
+        const tlCode = msgLang === "ko" ? "vi" : "ko";
+        const boardSection = buildContextBoardPromptSection(Date.now());
+        const glossaryNote = buildGlossaryPromptNote();
+
+        const systemInstruction = `너는 한국어와 베트남어 실시간 영상통화 자막 검수자야.
+[규칙]
+${getHonorificRule(msgLang)}
+- [발화 원문]과 [1차 자막]을 비교해 명백한 오역·주어/호칭 오류(anh/em·반말)·어색한 직역이 있을 때만 changed: true로 간결한 구어체 ${targetLang} 수정본을 반환해.
+- 1차 자막이 이미 자연스럽고 의미가 맞으면 반드시 {"changed": false, "translated": ""}를 반환해. (사소한 어미/동의어 바꾸기 금지)
+- 반드시 JSON으로만 응답해.`;
+        const userPrompt = `${boardSection}${liveCtxText}${glossaryNote}[발화 원문 (${sourceLang})]: ${orig}\n[1차 자막 (${targetLang})]: ${firstTrans}`;
+
+        const data = await callGeminiWithFallback({
+          system_instruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+          generationConfig: {
+            temperature: 0.05,
+            maxOutputTokens: 360,
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: "OBJECT",
+              properties: {
+                changed: { type: "BOOLEAN" },
+                translated: { type: "STRING" }
+              },
+              required: ["changed", "translated"]
+            }
+          }
+        }, {
+          preferredModels: QUALITY_UPGRADE_MODELS,
+          onlyPreferredModels: true,
+          thinkingLevel: "minimal",
+          baseTimeoutMs: 3500,
+          fallbackTimeoutMs: 4200
+        });
+
+        if (callState !== "active" && callState !== "test") return;
+        if ((Date.now() - startedAt) > LIVE_REFINE_MAX_WAIT_MS) return;
+
+        const parts = data.candidates?.[0]?.content?.parts || [];
+        let rawJson = "";
+        for (const p of parts) {
+          if (p.thought) continue;
+          if (p.text && p.text.trim()) {
+            rawJson = p.text.trim();
+            break;
+          }
+        }
+        const parsed = parseSafeJsonObject(rawJson);
+        if (!parsed || parsed.changed !== true) return;
+
+        const refined = sanitizeTranslatedText(String(parsed.translated || "").trim(), orig, tlCode);
+        if (!refined || !isMeaningfulTranslationDiff(firstTrans, refined)) return;
+
+        updateLiveContextTranslation(msgLang, orig, refined);
+        if (liveMyText && liveMyText.textContent === orig) {
+          showMyLiveResult(orig, refined);
+        }
+        broadcastLiveSubtitleRefine(utterId, orig, refined);
+      } catch {}
+    })();
   }
 
   function attachSubtitleDataChannel(dc) {
@@ -18772,6 +18887,26 @@ ${getHonorificRule(myRole)}
         if (callState !== "active") return;
         const msg = JSON.parse(event.data || "{}");
         if (!msg || !msg.id) return;
+
+        // 백그라운드 고품질 교정 자막은 이미 최종 확정된 ID라도 화면에 남아 있을 때만 제자리 갱신
+        if (msg.type === "live_sub_refine") {
+          const refineKey = `${msg.id}:r2`;
+          if (seenLiveSubIds.has(refineKey)) return;
+          seenLiveSubIds.add(refineKey);
+          const nextOrig = msg.orig || "";
+          const nextTrans = msg.trans || nextOrig;
+          updateLiveContextTranslation(getOtherRole(), nextOrig, nextTrans);
+          if (partnerSubtitleQueue.some(it => it && it.id === msg.id)) {
+            upsertPartnerSubtitleItem({
+              id: msg.id,
+              orig: nextOrig,
+              trans: nextTrans,
+              status: "final"
+            });
+          }
+          return;
+        }
+
         // 이미 최종 확정된 발화 ID에 대한 지연 초안/스트림은 무시 (역전 방지)
         if (seenLiveSubIds.has(msg.id)) return;
 
@@ -18887,7 +19022,7 @@ ${getHonorificRule(myRole)}
 
     // 2순위 이중화: 최종 확정본만 Firebase에 백업 1회 기록 (수신측 seenLiveSubIds로 중복 자동 제거)
     myLiveSubEvents = myLiveSubEvents.filter(e => now - e.ts < 25000);
-    myLiveSubEvents.push({ id, orig, trans, ts: now });
+    myLiveSubEvents.push({ id, orig, trans, rev: 1, ts: now });
     if (myLiveSubEvents.length > 5) myLiveSubEvents = myLiveSubEvents.slice(-5);
 
     patchRoom({ [`liveSubtitles/${myRole}`]: myLiveSubEvents });
@@ -19028,23 +19163,44 @@ ${getHonorificRule(myRole)}
     const now = Date.now();
 
     if (!liveSubInitialized) {
-      otherList.forEach(ev => { if (ev && ev.id) seenLiveSubIds.add(ev.id); });
+      otherList.forEach(ev => {
+        if (ev && ev.id) {
+          seenLiveSubIds.add(ev.id);
+          if (Number(ev.rev || 1) >= 2) seenLiveSubIds.add(`${ev.id}:r2`);
+        }
+      });
       liveSubInitialized = true;
       return;
     }
 
     if (callState !== "active") return;
 
-    const fresh = otherList.filter(ev => ev && ev.id && !seenLiveSubIds.has(ev.id) && (now - ev.ts < 25000));
-    fresh.forEach(ev => {
-      seenLiveSubIds.add(ev.id);
-      pushLiveContext(getOtherRole(), ev.orig || "", ev.trans || ev.orig || "");
-      upsertPartnerSubtitleItem({
-        id: ev.id,
-        orig: ev.orig || "",
-        trans: ev.trans || ev.orig || "",
-        status: "final"
-      });
+    otherList.forEach(ev => {
+      if (!ev || !ev.id || (now - ev.ts >= 25000)) return;
+      if (!seenLiveSubIds.has(ev.id)) {
+        seenLiveSubIds.add(ev.id);
+        if (Number(ev.rev || 1) >= 2) seenLiveSubIds.add(`${ev.id}:r2`);
+        pushLiveContext(getOtherRole(), ev.orig || "", ev.trans || ev.orig || "");
+        upsertPartnerSubtitleItem({
+          id: ev.id,
+          orig: ev.orig || "",
+          trans: ev.trans || ev.orig || "",
+          status: "final"
+        });
+      } else if (Number(ev.rev || 1) >= 2 && !seenLiveSubIds.has(`${ev.id}:r2`)) {
+        seenLiveSubIds.add(`${ev.id}:r2`);
+        const nextOrig = ev.orig || "";
+        const nextTrans = ev.trans || nextOrig;
+        updateLiveContextTranslation(getOtherRole(), nextOrig, nextTrans);
+        if (partnerSubtitleQueue.some(it => it && it.id === ev.id)) {
+          upsertPartnerSubtitleItem({
+            id: ev.id,
+            orig: nextOrig,
+            trans: nextTrans,
+            status: "final"
+          });
+        }
+      }
     });
 
     if (seenLiveSubIds.size > 100) {
@@ -24788,6 +24944,17 @@ ${getHonorificRule(myRole)}
       outPerM = 15.00;
       defaultIn = 100;  // ~4초 발화 (25 tok/s)
       defaultOut = 18;
+    } else if (m.includes("transcribe")) {
+      // gemini-transcribe-1 공식 단가 (~$0.0032/분)
+      inPerM = 1.25;
+      outPerM = 7.50;
+      defaultIn = 125;  // ~5초 음성 (25 tok/s)
+      defaultOut = 20;
+    } else if (m.includes("helium")) {
+      inPerM = 1.50;
+      outPerM = 7.50;
+      defaultIn = 750;
+      defaultOut = 140;
     } else if (m.includes("4-hydrogen") || m.includes("3.8")) {
       inPerM = 1.50;
       outPerM = 7.50;
@@ -25109,6 +25276,99 @@ ${getHonorificRule(myRole)}
     if (m.includes("ogg")) return "audio.ogg";
     if (m.includes("wav")) return "audio.wav";
     return "audio.m4a";
+  }
+
+  let transcribe1CooldownUntil = 0;
+  let transcribe1ConsecFails = 0;
+
+  function isTranscribe1InCooldown() {
+    return Date.now() < transcribe1CooldownUntil;
+  }
+
+  async function transcribeWithGemini1(base64Audio, cleanMime, langCode, opts = {}) {
+    if (!apiKey || !base64Audio || isTranscribe1InCooldown()) {
+      return { ok: false, skipped: true, text: "" };
+    }
+    const audioMime = normalizeGeminiAudioMime(cleanMime);
+    const langBcp47 = langCode === "vi" ? "vi-VN" : "ko-KR";
+    const vocab = buildGeminiCustomVocabulary(langCode);
+    const timeoutMs = Number(opts.timeoutMs || (langCode === "vi" ? 6000 : 5200));
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_TRANSCRIBE_1}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+    const postTranscribe = async (useSmart, useVocab) => {
+      const cfg = {
+        languageCodes: [langBcp47],
+        mode: useSmart ? "SMART" : "VERBATIM"
+      };
+      if (useVocab && vocab.length > 0) {
+        cfg.customVocabulary = vocab;
+      }
+      return await fetchWithTimeout(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{
+            role: "user",
+            parts: [{
+              inline_data: { mime_type: audioMime, data: base64Audio }
+            }]
+          }],
+          generationConfig: {
+            audioTranscriptionConfig: cfg
+          }
+        })
+      }, timeoutMs);
+    };
+
+    try {
+      let res = await postTranscribe(true, true);
+      if (res.status === 400) {
+        res = await postTranscribe(false, false);
+      }
+
+      if (res.ok) {
+        const json = await res.json();
+        trackDailyApiCall("gemini");
+        trackGeminiUsageCost(MODEL_TRANSCRIBE_1, json && json.usageMetadata);
+        transcribe1ConsecFails = 0;
+        transcribe1CooldownUntil = 0;
+
+        const parts = json?.candidates?.[0]?.content?.parts || [];
+        const joined = parts
+          .map(p => {
+            if (!p || p.thought) return "";
+            if (p.audioTranscription && typeof p.audioTranscription.text === "string") return p.audioTranscription.text;
+            if (p.audio_transcription && typeof p.audio_transcription.text === "string") return p.audio_transcription.text;
+            return typeof p.text === "string" ? p.text : "";
+          })
+          .map(s => s.trim())
+          .filter(Boolean)
+          .join(" ")
+          .trim();
+
+        const cleaned = cleanWhisperText(joined, { strictNoSpeech: false });
+        const hallucinationBlocked = Boolean(joined && !cleaned && isYoutubeHallucinationText(joined));
+        return {
+          ok: true,
+          skipped: false,
+          provider: MODEL_TRANSCRIBE_1,
+          text: cleaned,
+          hallucinationBlocked
+        };
+      }
+
+      transcribe1ConsecFails++;
+      if (res.status === 401 || res.status === 403 || res.status === 404 || res.status === 429 || transcribe1ConsecFails >= 3) {
+        transcribe1CooldownUntil = Date.now() + TRANSCRIBE1_COOLDOWN_MS;
+      }
+      return { ok: false, skipped: false, text: "" };
+    } catch {
+      transcribe1ConsecFails++;
+      if (transcribe1ConsecFails >= 3) {
+        transcribe1CooldownUntil = Date.now() + TRANSCRIBE1_COOLDOWN_MS;
+      }
+      return { ok: false, skipped: false, text: "" };
+    }
   }
 
   async function transcribeWithGroq(audioBlob, cleanMime, langCode, opts = {}) {
@@ -26707,9 +26967,30 @@ ${getHonorificRule(myRole)}
   }
 
   function buildGlossaryPromptNote() {
-    const list = customGlossary || [];
+    const list = (customGlossary || []).slice(0, 30);
     if (list.length === 0) return "";
     return `[자주 쓰는 고유명사·애칭·지명 참고: ${list.join(", ")}]\n`;
+  }
+
+  function buildGeminiCustomVocabulary(langCode = "") {
+    const out = [];
+    const seen = new Set();
+    const pushTerm = (raw) => {
+      const w = String(raw || "").trim();
+      if (w.length < 2) return;
+      const key = w.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push(w);
+    };
+    if ((!langCode || langCode === "ko") && koPartnerHonorific) {
+      pushTerm(koPartnerHonorific);
+    }
+    const list = customGlossary || [];
+    for (let i = 0; i < list.length && out.length < 1000; i++) {
+      pushTerm(list[i]);
+    }
+    return out;
   }
 
   async function learnGlossaryFromCorrection(prevOrig, editedOrig) {
@@ -26732,10 +27013,15 @@ ${getHonorificRule(myRole)}
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         generationConfig: {
           temperature: 0.1,
-          maxOutputTokens: 160,
+          maxOutputTokens: 200,
           responseMimeType: "application/json"
         }
-      }, { baseTimeoutMs: 5500, fallbackTimeoutMs: 6500 });
+      }, {
+        preferredModels: QUALITY_UPGRADE_MODELS,
+        thinkingLevel: "minimal",
+        baseTimeoutMs: 6500,
+        fallbackTimeoutMs: 7500
+      });
       const parts = data.candidates?.[0]?.content?.parts || [];
       let rawJson = "{}";
       for (const p of parts) {
@@ -26792,10 +27078,15 @@ ${lines.join("\n")}`;
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         generationConfig: {
           temperature: 0.1,
-          maxOutputTokens: 220,
+          maxOutputTokens: 260,
           responseMimeType: "application/json"
         }
-      }, { baseTimeoutMs: 6500, fallbackTimeoutMs: 7500 });
+      }, {
+        preferredModels: QUALITY_UPGRADE_MODELS,
+        thinkingLevel: "minimal",
+        baseTimeoutMs: 7500,
+        fallbackTimeoutMs: 8500
+      });
 
       const parts = data.candidates?.[0]?.content?.parts || [];
       let rawJson = "{}";
@@ -26839,7 +27130,8 @@ ${lines.join("\n")}`;
     }
   }
 
-  const MEDIA_VISION_MODELS = ["gemini-3.8-flash"];
+  const MEDIA_VISION_MODELS = [MODEL_HELIUM, MODEL_38_FLASH];
+  const QUALITY_UPGRADE_MODELS = [MODEL_HELIUM, MODEL_38_FLASH];
 
   async function callGeminiWithFallback(bodyObj, opts = {}) {
     const baseTimeout = opts.baseTimeoutMs || 4500;
@@ -26870,18 +27162,24 @@ ${lines.join("\n")}`;
       }
 
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const isHeliumModel = model.includes("helium");
       const is38Model = model.includes("3.8");
       let injectedThinking = false;
       let reqBody = bodyObj;
-      if (is38Model) {
+      if (isHeliumModel || is38Model) {
         const genCfg = { ...(bodyObj.generationConfig || {}) };
         if (!genCfg.thinkingConfig) {
-          genCfg.thinkingConfig = { thinkingLevel: opts.thinkingLevel || "low" };
+          // gemini-helium은 기본값이 high이므로 속도와 토큰 효율을 위해 기본 minimal(또는 요청값) 지정
+          // gemini-3.8-flash는 minimal 미지원이므로 minimal 요청 시 low로 안전 보정
+          const reqLevel = opts.thinkingLevel || (isHeliumModel ? "minimal" : "low");
+          const safeLevel = (is38Model && reqLevel === "minimal") ? "low" : reqLevel;
+          genCfg.thinkingConfig = { thinkingLevel: safeLevel };
           injectedThinking = true;
         }
-        // thinking 토큰이 maxOutputTokens에 포함되므로 짧은 JSON이 잘리지 않도록 최소 1024 보장
-        if (genCfg.maxOutputTokens && Number(genCfg.maxOutputTokens) < 1024) {
-          genCfg.maxOutputTokens = 1024;
+        // thinking 토큰이 maxOutputTokens에 포함되므로 짧은 JSON이 잘리지 않도록 최소 한도 보장
+        const minOutTokens = (genCfg.thinkingConfig && genCfg.thinkingConfig.thinkingLevel === "minimal") ? 512 : 1024;
+        if (genCfg.maxOutputTokens && Number(genCfg.maxOutputTokens) < minOutTokens) {
+          genCfg.maxOutputTokens = minOutTokens;
         }
         reqBody = { ...bodyObj, generationConfig: genCfg };
       }
@@ -28171,7 +28469,7 @@ ${newMsgs.map(formatBoardLine).join("\n")}
 [가장 마지막 메시지 (답장 이모티콘 기준)]
 - ${lastSpeakerLabel}: ${lastBody}`;
 
-      // 1순위: 한-베 문맥 파악이 안정적이고 저렴한 Gemini 2.5-flash-lite (-> 3.1-flash-lite, 3.5/3.8 미호출)
+      // 1순위: 백그라운드 문맥 파악 정확도를 높인 Gemini Helium (minimal) -> 3.5-flash-lite -> 3.1-flash-lite
       let parsed = null;
       try {
         const data = await callGeminiWithFallback({
@@ -28179,13 +28477,14 @@ ${newMsgs.map(formatBoardLine).join("\n")}
           contents: [{ role: "user", parts: [{ text: userPrompt }] }],
           generationConfig: {
             temperature: 0.1,
-            maxOutputTokens: 200,
+            maxOutputTokens: 260,
             responseMimeType: "application/json",
             responseSchema: CONTEXT_BOARD_SCHEMA
           }
         }, {
           preferredModels: CONTEXT_BOARD_GEMINI_MODELS,
           onlyPreferredModels: true,
+          thinkingLevel: "minimal",
           baseTimeoutMs: 6500,
           fallbackTimeoutMs: 7500
         });
@@ -28201,11 +28500,11 @@ ${newMsgs.map(formatBoardLine).join("\n")}
         }
         parsed = parseContextBoardJsonString(rawJson);
         if (parsed) {
-          lastContextBoardProvider = "Gemini 2.5-lite";
+          lastContextBoardProvider = "Gemini Helium";
         }
       } catch {}
 
-      // 2순위 폴백: Gemini 2.5/3.1 장애 시 무료 Groq API로 백업
+      // 2순위 폴백: Gemini 장애 시 무료 Groq API로 백업
       if (!parsed) {
         parsed = await callGroqForContextBoard(systemInstruction, userPrompt);
       }
@@ -28506,24 +28805,51 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
         }
       };
 
-      // 1단계: 원본 압축 오디오를 base64 변환과 동시에 Groq whisper-large-v3로 직송 (WAV 변환 생략으로 속도·용량 최적화)
-      const [base64Audio, groqRes] = await Promise.all([
-        blobToBase64(audioBlob),
-        transcribeWithGroq(audioBlob, cleanMime, slCode, {
-          prompt: buildGlossaryWhisperHint(slCode)
-        })
-      ]);
-      const whisperDraft = (groqRes && groqRes.ok && groqRes.text) ? groqRes.text : "";
+      // 1단계: base64 변환 후 전용 STT 모델(gemini-transcribe-1, SMART+단어장) 우선 인식, 장애·빈결과 시 Groq Whisper 자동 폴백
+      const base64Audio = await blobToBase64(audioBlob);
+      let sttProvider = "";
+      let groqRes = null;
+      let sttDraft = "";
+      let skipAudioCrossCheck = (!audioBlob || audioBlob.size < 1024);
+
+      if (!skipAudioCrossCheck) {
+        const g1Res = await transcribeWithGemini1(base64Audio, cleanMime, slCode);
+        if (g1Res && g1Res.ok && g1Res.text) {
+          sttDraft = g1Res.text;
+          sttProvider = MODEL_TRANSCRIBE_1;
+        } else if (g1Res && g1Res.hallucinationBlocked) {
+          skipAudioCrossCheck = true;
+        } else {
+          // gemini-transcribe-1 실패·타임아웃·무음 판정 시(충분한 길이 녹음 포함) Groq Whisper로 안전 폴백
+          const shouldTryGroq = !(g1Res && g1Res.ok) || (audioBlob.size >= 4096 && durationSec >= 1.2);
+          if (shouldTryGroq) {
+            groqRes = await transcribeWithGroq(audioBlob, cleanMime, slCode, {
+              prompt: buildGlossaryWhisperHint(slCode)
+            });
+            if (groqRes && groqRes.hallucinationBlocked) {
+              skipAudioCrossCheck = true;
+            } else if (groqRes && groqRes.ok && groqRes.text) {
+              sttDraft = groqRes.text;
+              sttProvider = "groq";
+            }
+          } else {
+            skipAudioCrossCheck = true;
+          }
+        }
+      }
+      const whisperDraft = sttDraft;
 
       let orig = "";
       let trans = "";
       let replyEmojis = [];
       let isUntranslated = false;
+      let usedDirectAudioCrossCheck = false;
 
-      // 2단계: Whisper 확신도 기반 자동 분기 (평소에는 빠른 3.5-flash-lite 직행, 뭉개진 발음·실패 시만 3.8-flash(low) 교차 검증)
-      const useCrossCheck38 = shouldEscalateVoiceTo38(groqRes, durationSec);
+      // 2단계: gemini-transcribe-1 성공 시 즉시 초고속 3.5-flash-lite 직행 (폴백 Whisper만 확신도 낮을 때 gemini-helium 교차검증)
+      const useCrossCheck38 = !skipAudioCrossCheck && (sttProvider !== MODEL_TRANSCRIBE_1) && shouldEscalateVoiceTo38(groqRes, durationSec);
 
       if (useCrossCheck38) {
+        usedDirectAudioCrossCheck = true;
         setProcessingStage("translating");
         try {
           const crossRes = await runGeminiAudioCrossCheck(
@@ -28541,23 +28867,26 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
           orig = "";
           trans = "";
           replyEmojis = [];
+          usedDirectAudioCrossCheck = false;
         }
 
-        // 3.8 교차 검증이 실패하거나 비었더라도 Whisper 초안이 있으면 안전하게 텍스트 번역으로 구제
+        // 교차 검증이 실패하거나 비었더라도 1차 초안이 있으면 안전하게 텍스트 번역으로 구제
         if (!orig && (whisperDraft || fallbackText)) {
           orig = whisperDraft || fallbackText;
           const tr = await runTextTranslation(orig);
           trans = tr.trans;
           replyEmojis = tr.replyEmojis || [];
           isUntranslated = tr.isUntranslated;
+          usedDirectAudioCrossCheck = false;
         } else if (orig && !trans) {
           const tr = await runTextTranslation(orig);
           trans = tr.trans;
           if (tr.replyEmojis && tr.replyEmojis.length > 0) replyEmojis = tr.replyEmojis;
           isUntranslated = tr.isUntranslated;
+          usedDirectAudioCrossCheck = false;
         }
       } else {
-        // Whisper 확신도가 매우 높은 문장(1월 이후): 초고속 3.5-flash-lite 텍스트 번역
+        // 1차 STT(gemini-transcribe-1 또는 고신뢰 Whisper) 성공: 초고속 3.5-flash-lite 텍스트 번역 직행
         orig = whisperDraft || fallbackText;
         if (orig) {
           const tr = await runTextTranslation(orig);
@@ -28619,6 +28948,21 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
         idbPut("audio_queue", { ts: msgTs, data: base64Audio, mime: cleanMime, tries: 0, lastTryAt: 0 });
         pendingCallAudios.push({ ts: msgTs, data: base64Audio, mime: cleanMime });
       }
+
+      // 백그라운드 고품질 검수 (전송 지연 0ms): 1차에서 직접 오디오 교차검증을 하지 않은 음성만 gemini-helium이 뒤에서 교정
+      if (!isUntranslated && !usedDirectAudioCrossCheck && orig && orig.length >= 4) {
+        scheduleBackgroundMessageRefine({
+          msgTs,
+          msgLang: myRole,
+          sentOrig: orig,
+          sentTrans: newMsg.translated,
+          hasAudio: true,
+          base64Audio,
+          cleanMime,
+          contextText,
+          glossaryNote
+        });
+      }
     } catch (err) {
       if (msgTs) {
         roomState.messages = (roomState.messages || []).filter(m => m.ts !== msgTs);
@@ -28631,6 +28975,173 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
       alert(isNetErr ? t().errNetworkSend : t().errTranslateFail);
       await finishTurnLock();
     }
+  }
+
+  function isMeaningfulTranslationDiff(prevText, nextText) {
+    const norm = (s) => String(s || "")
+      .toLowerCase()
+      .replace(/[\s.,!?~…·'"`“”‘’]+/g, "")
+      .trim();
+    const a = norm(prevText);
+    const b = norm(nextText);
+    return Boolean(b && a !== b);
+  }
+
+  function scheduleBackgroundMessageRefine(opts = {}) {
+    const {
+      msgTs,
+      msgLang,
+      sentOrig,
+      sentTrans,
+      hasAudio = false,
+      base64Audio = "",
+      cleanMime = "",
+      contextText = "",
+      glossaryNote = "",
+      urlInfo = null,
+      emojiSplit = null,
+      firstCleanTrans = ""
+    } = opts;
+    if (!apiKey || !roomPass || !msgTs || !sentOrig || !sentTrans) return;
+
+    const srcForAi = (!hasAudio && emojiSplit) ? (emojiSplit.cleanText || emojiSplit.original || sentOrig) : sentOrig;
+    if (!hasAudio && String(srcForAi || "").trim().length < BG_REFINE_MIN_TEXT_LEN) return;
+    if (hasAudio && String(sentOrig || "").trim().length < 4) return;
+
+    void (async () => {
+      try {
+        const sourceLang = msgLang === "ko" ? "한국어" : "베트남어";
+        const targetLang = msgLang === "ko" ? "베트남어" : "한국어";
+        const tlCode = msgLang === "ko" ? "vi" : "ko";
+        const useAudio = Boolean(hasAudio && base64Audio);
+
+        let reqBody = null;
+        if (useAudio) {
+          const systemInstruction = `너는 한국어와 베트남어 연인 대화 전문 통역 검수자야.
+[규칙]
+${getHonorificRule(msgLang)}
+- 오디오를 직접 듣고 [1차 원문]과 [1차 번역]을 검수해.
+- 1차 원문·번역이 이미 정확하고 자연스러운 구어체라면 반드시 {"changed": false, "original": "", "translated": ""}를 반환해. (사소한 동의어·문장부호 바꾸기 절대 금지)
+- 실제 오인식(틀린 단어·받침·베트남어 성조·고유명사)이나 명백한 오역·어색한 직역·호칭 오류(anh/em·반말)가 있을 때만 changed: true로 최소 수정해.
+- 원문에 없는 내용을 덧붙이지 말고 반드시 JSON으로만 응답해.`;
+          const userText = `${contextText}${glossaryNote}[1차 원문 (${sourceLang})]: ${sentOrig}\n[1차 번역 (${targetLang})]: ${sentTrans}\n[오디오 대조 검수]`;
+          reqBody = {
+            system_instruction: { parts: [{ text: systemInstruction }] },
+            contents: [{
+              role: "user",
+              parts: [
+                { text: userText },
+                { inline_data: { mime_type: normalizeGeminiAudioMime(cleanMime), data: base64Audio } }
+              ]
+            }],
+            generationConfig: {
+              temperature: 0.05,
+              maxOutputTokens: 512,
+              responseMimeType: "application/json",
+              responseSchema: {
+                type: "OBJECT",
+                properties: {
+                  changed: { type: "BOOLEAN" },
+                  original: { type: "STRING" },
+                  translated: { type: "STRING" }
+                },
+                required: ["changed", "original", "translated"]
+              }
+            }
+          };
+        } else {
+          const baseFirstTrans = firstCleanTrans || sentTrans;
+          const systemInstruction = `너는 한국어와 베트남어 연인 대화 전문 통역 검수자야.
+[규칙]
+${getHonorificRule(msgLang)}
+- [원문]과 [1차 번역]을 비교 검수해.
+- 1차 번역이 원문 뜻과 친근한 반말 말투를 이미 자연스럽게 전달하면 반드시 {"changed": false, "translated": ""}를 반환해. (사소한 동의어·어미 바꾸기 금지)
+- 명백한 오역·부자연스러운 직역·호칭 오류(anh/em·반말)·문맥 오해가 있을 때만 changed: true로 간결하고 자연스러운 구어체 ${targetLang} 수정본을 반환해.
+- 원문에 [[E1]], [[E2]] 같은 이모티콘 자리 표식이 있으면 번역문에도 그 표식을 그대로 유지해.
+- 반드시 JSON으로만 응답해.`;
+          const toneHint = emojiSplit && emojiSplit.toneHint ? emojiSplit.toneHint : "";
+          const userText = `${contextText}${glossaryNote}[원문 (${sourceLang})]: ${srcForAi}${toneHint}\n[1차 번역 (${targetLang})]: ${baseFirstTrans}`;
+          reqBody = {
+            system_instruction: { parts: [{ text: systemInstruction }] },
+            contents: [{ role: "user", parts: [{ text: userText }] }],
+            generationConfig: {
+              temperature: 0.05,
+              maxOutputTokens: 512,
+              responseMimeType: "application/json",
+              responseSchema: {
+                type: "OBJECT",
+                properties: {
+                  changed: { type: "BOOLEAN" },
+                  translated: { type: "STRING" }
+                },
+                required: ["changed", "translated"]
+              }
+            }
+          };
+        }
+
+        const data = await callGeminiWithFallback(reqBody, {
+          preferredModels: QUALITY_UPGRADE_MODELS,
+          onlyPreferredModels: true,
+          thinkingLevel: "minimal",
+          baseTimeoutMs: useAudio ? 8500 : 5500,
+          fallbackTimeoutMs: useAudio ? 9500 : 6500
+        });
+
+        const parts = data.candidates?.[0]?.content?.parts || [];
+        let rawJson = "";
+        for (const p of parts) {
+          if (p.thought) continue;
+          if (p.text && p.text.trim()) {
+            rawJson = p.text.trim();
+            break;
+          }
+        }
+        const parsed = parseSafeJsonObject(rawJson);
+        if (!parsed || parsed.changed !== true) return;
+
+        let nextOrig = sentOrig;
+        let nextTrans = "";
+        if (useAudio) {
+          const candOrig = stripAllEmojisFromTranslation(String(parsed.original || "").trim(), []).text;
+          if (candOrig && isMeaningfulTranslationDiff(sentOrig, candOrig)) {
+            nextOrig = candOrig;
+          }
+          const candTransRaw = stripAllEmojisFromTranslation(String(parsed.translated || "").trim(), []).text;
+          nextTrans = sanitizeTranslatedText(candTransRaw, nextOrig, tlCode);
+        } else {
+          const candClean = stripAllEmojisFromTranslation(String(parsed.translated || "").trim(), []).text;
+          const sanitized = sanitizeTranslatedText(candClean, srcForAi, tlCode);
+          if (!sanitized) return;
+          nextTrans = (emojiSplit && urlInfo)
+            ? reattachUrlsToTranslation(reattachOriginalEmojis(sanitized, emojiSplit), urlInfo)
+            : sanitized;
+        }
+        if (!nextTrans) return;
+
+        const origChanged = isMeaningfulTranslationDiff(sentOrig, nextOrig);
+        const transChanged = isMeaningfulTranslationDiff(sentTrans, nextTrans);
+        if (!origChanged && !transChanged) return;
+
+        // 사용자가 이미 수정·재번역·삭제한 메시지는 덮어쓰지 않음
+        const curIdx = (roomState.messages || []).findIndex(m => m && m.ts === msgTs);
+        if (curIdx === -1) return;
+        const curMsg = roomState.messages[curIdx];
+        if (!curMsg || curMsg.lang !== msgLang) return;
+        if (curMsg.original !== sentOrig || curMsg.translated !== sentTrans) return;
+
+        const updated = roomState.messages.map((m, i) =>
+          i === curIdx ? { ...m, original: nextOrig, translated: nextTrans } : m
+        );
+        roomState.messages = updated;
+        lastRenderSig = "";
+        renderMessages(true);
+
+        const syncTs = Date.now();
+        loadedMsgSyncTs = syncTs;
+        await saveMessagesToDb(updated, syncTs, { upsertMsg: updated[curIdx] });
+      } catch {}
+    })();
   }
 
   async function sendTextMessage() {
@@ -28650,6 +29161,9 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
       let translated = "";
       let replyEmojis = [];
       let isUntranslated = false;
+      let refineContextText = "";
+      let refineGlossaryNote = "";
+      let refineFirstCleanTrans = "";
 
       const urlInfo = splitTextAndUrls(spokenText);
       const emojiSplit = splitSourceTextAndEmojis(urlInfo.hasUrls ? urlInfo.cleanText : spokenText);
@@ -28677,6 +29191,8 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
 
         const contextText = buildContextReference();
         const glossaryNote = buildGlossaryPromptNote();
+        refineContextText = contextText;
+        refineGlossaryNote = glossaryNote;
         const userPrompt = `${contextText}${glossaryNote}[${sourceLang} → ${targetLang} 번역]\n${srcForAi}${emojiSplit.toneHint}`;
         const contents = [
           {
@@ -28745,6 +29261,7 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
         }
 
         if (translatedClean && !isUntranslated) {
+          refineFirstCleanTrans = translatedClean;
           translated = reattachUrlsToTranslation(reattachOriginalEmojis(translatedClean, emojiSplit), urlInfo);
         }
       }
@@ -28777,6 +29294,22 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
           scheduleContextStateBoardUpdate(CONTEXT_BOARD_SENDER_DEBOUNCE_MS, msgTs, true);
         }
         maybeLearnGlossaryFromRecentChats(false);
+
+        // 백그라운드 고품질 검수 (전송 지연 0ms): 12자 이상 텍스트만 gemini-helium이 뒤에서 오역·호칭 검수
+        if (!isUntranslated && !urlInfo.isUrlOnly && !emojiSplit.isEmojiOnly && refineFirstCleanTrans) {
+          scheduleBackgroundMessageRefine({
+            msgTs,
+            msgLang: myRole,
+            sentOrig: spokenText,
+            sentTrans: newMsg.translated,
+            hasAudio: false,
+            contextText: refineContextText,
+            glossaryNote: refineGlossaryNote,
+            urlInfo,
+            emojiSplit,
+            firstCleanTrans: refineFirstCleanTrans
+          });
+        }
       } catch (saveErr) {
         roomState.messages = (roomState.messages || []).filter(m => m.ts !== msgTs);
         lastRenderSig = "";
