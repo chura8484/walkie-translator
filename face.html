@@ -704,8 +704,14 @@
 
 <script>
   /* ================= 상수 & 내부 난독화 키 ================= */
-  const APP_VERSION = 6;
+  const APP_VERSION = 7;
   const DEFAULT_SYNC_DB_URL = "https://my-translator-402a8-default-rtdb.asia-southeast1.firebasedatabase.app";
+
+  const FB_AUTH_MASK = "anhem_fb_v193_";
+  const FB_AUTH_ENC_BYTES = [26,76,3,71,87,125,39,43,37,23,98,64,114,29,15,102,86,70,91,114,17,58,36,43,14,102,84,0,15,15,87,111,124,51,108,27,103,94,98,70,27,38,14,60,93,125,74,64,58,84,11,27,82,49,80,83,95,117,65,91,14,3,70,9,2,60,7,14,125,90,19,73,17,101,26,14,4,7,6,7,85,93,90,84,79,34];
+  const FB_AUTH_STORAGE_KEY = "wt_fb_auth_v1";
+  const DIAG_LOG_KEY = "ft_diag_errors_v1";
+  const DIAG_LOG_MAX = 30;
 
   const GEMINI_MASK = "ft_v2_gemini_internal_mask_2026";
   const GEMINI_ENC_BYTES = [
@@ -721,7 +727,9 @@
 
   const ENC_V1_HEADER = "AITRANS_ENC_V1:";
   const ENC_V2_HEADER = "AITRANS_ENC_V2:";
-  const MAX_TURN_MESSAGES = 10; // 직전 10개 메시지 (5왕복) 유지
+  const MAX_TURN_MESSAGES = 10; // 세션 저장용 직전 10개 메시지 (5왕복) 유지
+  const CONTEXT_TTL_MS = 45000; // 번역 참고 문맥 유효 시간: 최근 45초 이내
+  const CONTEXT_MAX_PAIRS = 3;  // 번역 참고 문맥 최대 개수: 최근 3왕복(6메시지)
   const VOICE_TAIL_BUFFER_MS = 150;
   const GLOSSARY_STORAGE_KEY = "ft_custom_glossary_v1";
   const GLOSSARY_MAX_ITEMS = 30;
@@ -1121,9 +1129,45 @@
     const d = new Date();
     const mm = String(d.getMonth() + 1).padStart(2, "0");
     const dd = String(d.getDate()).padStart(2, "0");
-    const hh = String(d.getHours()).padStart(2, "0");
+    // 일부 브라우저에서 자정이 "24:xx"로 포맷되는 버그 방지
+    let h = d.getHours();
+    if (h === 24) h = 0;
+    const hh = String(h).padStart(2, "0");
     const mi = String(d.getMinutes()).padStart(2, "0");
     return `${mm}/${dd} ${hh}:${mi}`;
+  }
+
+  function formatDiagTime(ts) {
+    const d = new Date(ts || Date.now());
+    let h = d.getHours();
+    if (h === 24) h = 0;
+    return `${String(h).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  }
+
+  function getDiagErrors() {
+    try {
+      const list = JSON.parse(localStorage.getItem(DIAG_LOG_KEY) || "[]");
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function recordDiagError(category, detail = "") {
+    try {
+      const list = getDiagErrors();
+      list.unshift({
+        ts: Date.now(),
+        cat: String(category || "error").slice(0, 32),
+        detail: String(detail || "").replace(/\s+/g, " ").trim().slice(0, 140)
+      });
+      if (list.length > DIAG_LOG_MAX) list.length = DIAG_LOG_MAX;
+      localStorage.setItem(DIAG_LOG_KEY, JSON.stringify(list));
+    } catch {}
+  }
+
+  function clearDiagErrors() {
+    try { localStorage.removeItem(DIAG_LOG_KEY); } catch {}
   }
 
   function newGuid() {
@@ -1507,8 +1551,9 @@
 
   function appendChatTurn(userText, modelText, rawKoreanInput = "") {
     if (!Array.isArray(currentSession.ChatTurns)) currentSession.ChatTurns = [];
-    currentSession.ChatTurns.push({ Role: "user", Text: userText, RawKoreanInput: rawKoreanInput });
-    currentSession.ChatTurns.push({ Role: "model", Text: modelText, RawKoreanInput: "" });
+    const nowTs = Date.now();
+    currentSession.ChatTurns.push({ Role: "user", Text: userText, RawKoreanInput: rawKoreanInput, Ts: nowTs });
+    currentSession.ChatTurns.push({ Role: "model", Text: modelText, RawKoreanInput: "", Ts: nowTs });
     while (currentSession.ChatTurns.length > MAX_TURN_MESSAGES) {
       currentSession.ChatTurns.splice(0, 2);
     }
@@ -1761,7 +1806,12 @@
   function getRecentTaggedTurns() {
     const targetLang = currentSession.TargetLanguage || "베트남어";
     const turns = Array.isArray(currentSession.ChatTurns) ? currentSession.ChatTurns : [];
-    return turns.slice(-MAX_TURN_MESSAGES).map(t => {
+    const now = Date.now();
+    // 최근 45초 이내의 최근 3왕복(6메시지)만 참고 문맥으로 넣어 오래된 말이 새 발화에 섞여 번역되는 현상 방지
+    const freshTurns = turns
+      .filter(t => t && Number(t.Ts || 0) > 0 && (now - Number(t.Ts)) <= CONTEXT_TTL_MS)
+      .slice(-(CONTEXT_MAX_PAIRS * 2));
+    return freshTurns.map(t => {
       if (t.Role === "user") {
         const isMine = Boolean(t.RawKoreanInput) || containsKoreanChar(t.Text);
         const speakerTag = isMine ? "[나(한국어)]" : `[상대(${targetLang})]`;
@@ -1829,10 +1879,12 @@
       }
       const isHard = (res.status === 429 || res.status === 401 || res.status === 403);
       recordGroqBucket("groqTrans", false, performance.now() - t0, isHard);
+      recordDiagError("groq-trans", `HTTP ${res.status}`);
       throw new Error(`Groq HTTP ${res.status}`);
     } catch (err) {
       if (!(err && String(err.message || "").startsWith("Groq HTTP"))) {
         recordGroqBucket("groqTrans", false, performance.now() - t0, false);
+        recordDiagError("groq-trans", err && err.name === "AbortError" ? "timeout" : (err?.message || "network"));
       }
       throw err;
     }
@@ -1941,9 +1993,11 @@
           throw new Error("빈 응답");
         }
         recordGeminiResult(m.id, false, performance.now() - t0);
+        recordDiagError(`gemini:${m.short}`, `HTTP ${res.status}`);
         lastErr = new Error(`API 오류 (${res.status})`);
       } catch (err) {
         recordGeminiResult(m.id, false, performance.now() - t0);
+        recordDiagError(`gemini:${m.short}`, err && err.name === "AbortError" ? "timeout" : (err?.message || "error"));
         lastErr = err;
       }
       if (i < ordered.length - 1) await sleepMs(150);
@@ -2051,9 +2105,11 @@
       }
       const isHard = (res.status === 429 || res.status === 401 || res.status === 403);
       recordGroqBucket("groqStt", false, performance.now() - t0, isHard);
+      recordDiagError("groq-stt", `HTTP ${res.status}`);
       return { ok: false, skipped: false, text: "" };
-    } catch {
+    } catch (err) {
       recordGroqBucket("groqStt", false, performance.now() - t0, false);
+      recordDiagError("groq-stt", err && err.name === "AbortError" ? "timeout" : (err?.message || "network"));
       return { ok: false, skipped: false, text: "" };
     }
   }
@@ -2964,6 +3020,255 @@
     }
   }
 
+  /* ================= Firebase Auth 자동 인증 (메인앱 wt_fb_auth_v1 토큰 공유) ================= */
+  const _nativeFetch = window.fetch.bind(window);
+  let fbAuthCreds = null;
+  let fbIdToken = "";
+  let fbRefreshToken = "";
+  let fbTokenExpAt = 0;
+  let fbAuthPromise = null;
+  let fbAuthLastFailAt = 0;
+  let fbAuthRefreshTimer = null;
+
+  function decodeFirebaseAuthConfig(pass) {
+    if (!pass) return null;
+    try {
+      const k = `${FB_AUTH_MASK}${pass}`;
+      const raw = FB_AUTH_ENC_BYTES.map((b, i) =>
+        String.fromCharCode(b ^ k.charCodeAt(i % k.length))
+      ).join("");
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.k && parsed.e && parsed.p) return parsed;
+    } catch {}
+    return null;
+  }
+
+  function loadCachedFirebaseAuth() {
+    try {
+      const raw = localStorage.getItem(FB_AUTH_STORAGE_KEY);
+      if (!raw) return;
+      const obj = JSON.parse(raw);
+      if (obj && typeof obj.refreshToken === "string") {
+        fbRefreshToken = obj.refreshToken;
+      }
+      if (obj && typeof obj.idToken === "string" && Number(obj.expAt || 0) > Date.now() + 30000) {
+        fbIdToken = obj.idToken;
+        fbTokenExpAt = Number(obj.expAt);
+      }
+    } catch {}
+  }
+
+  function saveCachedFirebaseAuth(idToken, refreshToken, expiresInSec) {
+    fbIdToken = String(idToken || "");
+    if (refreshToken) fbRefreshToken = String(refreshToken);
+    const ttlMs = Math.max(300, Number(expiresInSec || 3600)) * 1000;
+    fbTokenExpAt = Date.now() + ttlMs;
+    try {
+      localStorage.setItem(FB_AUTH_STORAGE_KEY, JSON.stringify({
+        idToken: fbIdToken,
+        refreshToken: fbRefreshToken,
+        expAt: fbTokenExpAt
+      }));
+    } catch {}
+    scheduleFirebaseAuthRefresh();
+  }
+
+  function scheduleFirebaseAuthRefresh() {
+    if (fbAuthRefreshTimer) {
+      clearTimeout(fbAuthRefreshTimer);
+      fbAuthRefreshTimer = null;
+    }
+    if (!fbAuthCreds || !fbTokenExpAt) return;
+    const waitMs = Math.max(60000, Math.min(48 * 60 * 1000, fbTokenExpAt - Date.now() - 8 * 60 * 1000));
+    fbAuthRefreshTimer = setTimeout(() => {
+      fbAuthRefreshTimer = null;
+      if (fbAuthCreds && !document.hidden) {
+        ensureFirebaseAuth(true).catch(() => {});
+      }
+    }, waitMs);
+  }
+
+  function resetLocalFirebaseAuthRefs() {
+    if (fbAuthRefreshTimer) {
+      clearTimeout(fbAuthRefreshTimer);
+      fbAuthRefreshTimer = null;
+    }
+    fbAuthCreds = null;
+    fbAuthPromise = null;
+    fbAuthLastFailAt = 0;
+  }
+
+  function initFirebaseAuthForRoom(pass) {
+    const decoded = decodeFirebaseAuthConfig(pass);
+    if (decoded) fbAuthCreds = decoded;
+    loadCachedFirebaseAuth();
+    if (!fbAuthCreds) return false;
+    if (!fbIdToken || Date.now() >= (fbTokenExpAt - 5 * 60 * 1000)) {
+      ensureFirebaseAuth(false).catch(() => {});
+    } else {
+      scheduleFirebaseAuthRefresh();
+    }
+    return true;
+  }
+
+  async function fbAuthNativePost(url, contentType, bodyStr, timeoutMs = 8000) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      return await _nativeFetch(url, {
+        method: "POST",
+        headers: { "Content-Type": contentType },
+        body: bodyStr,
+        signal: ctrl.signal
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function ensureFirebaseAuth(forceRefresh = false) {
+    const roomPass = getSyncRoomCode();
+    if (!fbAuthCreds && roomPass) {
+      fbAuthCreds = decodeFirebaseAuthConfig(roomPass);
+    }
+    if (!fbAuthCreds) {
+      loadCachedFirebaseAuth();
+      return fbIdToken || "";
+    }
+
+    const now = Date.now();
+    if (!forceRefresh && fbIdToken && now < (fbTokenExpAt - 120000)) {
+      return fbIdToken;
+    }
+    if (fbAuthPromise) return fbAuthPromise;
+    if (!forceRefresh && (now - fbAuthLastFailAt) < 4000) {
+      return fbIdToken || "";
+    }
+
+    fbAuthPromise = (async () => {
+      const creds = fbAuthCreds;
+      if (!creds) return "";
+      try {
+        // 1) 저장된 refreshToken이 있으면 가볍게 토큰 갱신 우선 시도
+        if (fbRefreshToken) {
+          try {
+            const rRes = await fbAuthNativePost(
+              `https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(creds.k)}`,
+              "application/x-www-form-urlencoded",
+              `grant_type=refresh_token&refresh_token=${encodeURIComponent(fbRefreshToken)}`,
+              8000
+            );
+            if (rRes.ok) {
+              const rData = await rRes.json();
+              if (rData && rData.id_token) {
+                saveCachedFirebaseAuth(rData.id_token, rData.refresh_token || fbRefreshToken, Number(rData.expires_in || 3600));
+                return fbIdToken;
+              }
+            } else if (rRes.status === 400 || rRes.status === 401) {
+              fbRefreshToken = "";
+            } else {
+              recordDiagError("fb-auth-refresh", `HTTP ${rRes.status}`);
+            }
+          } catch (err) {
+            recordDiagError("fb-auth-refresh", err?.message || "network");
+          }
+        }
+
+        // 2) 최초 진입 또는 refreshToken 만료 시 이메일/비밀번호 자동 로그인
+        const sRes = await fbAuthNativePost(
+          `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(creds.k)}`,
+          "application/json",
+          JSON.stringify({ email: creds.e, password: creds.p, returnSecureToken: true }),
+          8000
+        );
+        if (sRes.ok) {
+          const sData = await sRes.json();
+          if (sData && sData.idToken) {
+            saveCachedFirebaseAuth(sData.idToken, sData.refreshToken || "", Number(sData.expiresIn || 3600));
+            return fbIdToken;
+          }
+        }
+        recordDiagError("fb-auth-login", `HTTP ${sRes.status}`);
+        fbAuthLastFailAt = Date.now();
+        return fbIdToken || "";
+      } catch (err) {
+        recordDiagError("fb-auth-login", err?.message || "network");
+        fbAuthLastFailAt = Date.now();
+        return fbIdToken || "";
+      } finally {
+        fbAuthPromise = null;
+      }
+    })();
+    return fbAuthPromise;
+  }
+
+  function appendFirebaseAuthParam(url, token) {
+    if (!url || !token) return url;
+    if (/[?&]auth=/.test(url)) {
+      return url.replace(/([?&]auth=)[^&]*/i, `$1${encodeURIComponent(token)}`);
+    }
+    return `${url}${url.includes("?") ? "&" : "?"}auth=${encodeURIComponent(token)}`;
+  }
+
+  function isFirebaseDbUrl(urlStr) {
+    if (!urlStr) return false;
+    const configured = getSyncDbUrl();
+    return urlStr.startsWith(DEFAULT_SYNC_DB_URL) || (configured && urlStr.startsWith(configured));
+  }
+
+  function getFirebaseAuthStatusLabel() {
+    if (fbIdToken && Date.now() < fbTokenExpAt - 60000) {
+      return fbAuthCreds ? "인증됨 🟢" : "토큰 공유됨 🟢";
+    }
+    if (fbAuthCreds) return "자동 로그인 대기 🟡";
+    return "미인증 (메인앱 암호와 같거나 메인앱 선로그인 필요)";
+  }
+
+  function installFirebaseAuthFetchProxy() {
+    if (window.__ftFbAuthFetchWrapped) return;
+    window.__ftFbAuthFetchWrapped = true;
+    window.fetch = async function(input, init) {
+      const isStr = (typeof input === "string");
+      const urlStr = isStr ? input : (input && typeof input.url === "string" ? input.url : "");
+      if (!isFirebaseDbUrl(urlStr)) {
+        return _nativeFetch(input, init);
+      }
+
+      const isKeepalive = Boolean(init && init.keepalive);
+      if (isKeepalive) {
+        const authUrl = appendFirebaseAuthParam(urlStr, fbIdToken || "");
+        return _nativeFetch(isStr ? authUrl : new Request(authUrl, input), init);
+      }
+
+      let token = "";
+      const now = Date.now();
+      if (fbIdToken && now < (fbTokenExpAt - 60000)) {
+        token = fbIdToken;
+        if (now >= (fbTokenExpAt - 8 * 60 * 1000)) {
+          ensureFirebaseAuth(true).catch(() => {});
+        }
+      } else if (fbAuthCreds || getSyncRoomCode()) {
+        token = await ensureFirebaseAuth(false);
+      } else {
+        loadCachedFirebaseAuth();
+        token = fbIdToken || "";
+      }
+
+      const reqUrl1 = appendFirebaseAuthParam(urlStr, token);
+      let res = await _nativeFetch(isStr ? reqUrl1 : new Request(reqUrl1, input), init);
+
+      if (res.status === 401 && !(init && init.signal && init.signal.aborted)) {
+        const freshToken = await ensureFirebaseAuth(true);
+        if (freshToken && freshToken !== token) {
+          const reqUrl2 = appendFirebaseAuthParam(urlStr, freshToken);
+          res = await _nativeFetch(isStr ? reqUrl2 : new Request(reqUrl2, input), init);
+        }
+      }
+      return res;
+    };
+  }
+  installFirebaseAuthFetchProxy();
+
   /* ================= Firebase 동기화 (MAUI AES-256-CBC + PBKDF2-SHA256 100% 호환) ================= */
   function isRealtimeSyncEnabled() { return localStorage.getItem("ft_sync_enabled") === "1"; }
   function getSyncDbUrl() { return (localStorage.getItem("ft_sync_db_url") || DEFAULT_SYNC_DB_URL).trim().replace(/\/+$/, ""); }
@@ -3067,14 +3372,20 @@
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload)
     }, 8000);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) {
+      recordDiagError("fb-sync-push", `HTTP ${res.status}`);
+      throw new Error(`HTTP ${res.status}`);
+    }
   }
 
   async function pullSessionsFromCloud(forceApply = false) {
     const endpoint = buildFirebaseRoomEndpoint();
     if (!endpoint) return false;
     const res = await fetchWithTimeout(endpoint, { method: "GET" }, 8000);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) {
+      recordDiagError("fb-sync-pull", `HTTP ${res.status}`);
+      throw new Error(`HTTP ${res.status}`);
+    }
     const payload = await res.json();
     if (!payload) return false;
     if (!payload.EncryptedData && (!Array.isArray(payload.Sessions) || payload.Sessions.length === 0)) return false;
@@ -3437,6 +3748,10 @@
     const autoActive = preferredModelIndex === -1;
     const gst = modelStats.groqStt || {};
     const gtr = modelStats.groqTrans || {};
+    const diagErrors = getDiagErrors();
+    const diagPreview = diagErrors.length > 0
+      ? `<br>• 최근 오류 (${diagErrors.length}건): <b>${escapeHtml(diagErrors[0].cat)}</b> (${escapeHtml(diagErrors[0].detail || "-")}, ${formatDiagTime(diagErrors[0].ts)})`
+      : `<br>• 최근 오류: 없음`;
     openModal(`
       <h3>⚡ AI 모델 선택 · 속도 측정</h3>
       <div class="modal-list">
@@ -3449,10 +3764,11 @@
       <div class="modal-sub">
         • 양쪽 음성 STT: <b>${GROQ_STT_MODEL}</b> + <b>3.8-Flash</b> 자동 교정 (성공 ${gst.ok || 0} / 실패 ${gst.fail || 0})<br>
         • 번역 백업: <b>${GROQ_TRANSLATE_MODEL}</b> (성공 ${gtr.ok || 0} / 실패 ${gtr.fail || 0})<br>
-        • 문맥 유지: 직전 <b>${MAX_TURN_MESSAGES}개 메시지(5왕복)</b> · 고유명사 ${customGlossary.length}개
+        • 번역 문맥: 최근 <b>${Math.round(CONTEXT_TTL_MS / 1000)}초 / 최대 ${CONTEXT_MAX_PAIRS}왕복</b> · 고유명사 ${customGlossary.length}개<br>
+        • Firebase 인증: <b>${getFirebaseAuthStatusLabel()}</b>${diagPreview}
       </div>
       <div class="modal-actions">
-        <button onclick="resetModelStatsAndClose()">순위 초기화</button>
+        <button onclick="resetModelStatsAndClose()">통계·오류 초기화</button>
         <button class="primary" onclick="closeModal()">닫기</button>
       </div>
     `);
@@ -3461,8 +3777,9 @@
   function resetModelStatsAndClose() {
     modelStats = createEmptyModelStats();
     saveModelStats();
+    clearDiagErrors();
     closeModal();
-    showToast("모델 통계 및 순위를 초기화했습니다.");
+    showToast("모델 통계·순위 및 오류 로그를 초기화했습니다.");
     checkServerInitStatus();
   }
 
@@ -3483,8 +3800,8 @@
     const enabled = isRealtimeSyncEnabled();
     const room = getSyncRoomCode();
     const statusText = configured
-      ? `방 코드: ${"•".repeat(Math.min(8, room.length))} (${enabled ? "실시간 켜짐 🟢" : "일시중지 ⏸️"})`
-      : "아직 동기화 방 코드가 설정되지 않았습니다.";
+      ? `방 코드: ${"•".repeat(Math.min(8, room.length))} (${enabled ? "실시간 켜짐 🟢" : "일시중지 ⏸️"})<br>Firebase 인증: <b>${getFirebaseAuthStatusLabel()}</b>`
+      : `아직 동기화 방 코드가 설정되지 않았습니다.<br>Firebase 인증: <b>${getFirebaseAuthStatusLabel()}</b>`;
 
     openModal(`
       <h3>🔗 클라우드 동기화 (MAUI 호환)</h3>
@@ -3509,9 +3826,11 @@
     localStorage.setItem("ft_sync_db_url", DEFAULT_SYNC_DB_URL);
     localStorage.setItem("ft_sync_room", room);
     localStorage.setItem("ft_sync_enabled", "1");
+    initFirebaseAuthForRoom(room);
     closeModal();
     showToast("☁️ 클라우드 연결 중...");
     try {
+      await ensureFirebaseAuth(false);
       const pulled = await pullSessionsFromCloud(true);
       if (!pulled) await pushSessionsToCloud();
       showToast(pulled ? "✅ 기존 클라우드 대화를 불러왔습니다!" : "✅ 동기화 연결 완료 (현재 대화 업로드됨)");
@@ -3556,6 +3875,7 @@
     localStorage.removeItem("ft_sync_enabled");
     localStorage.removeItem("ft_sync_room");
     localStorage.removeItem("ft_sync_ver");
+    resetLocalFirebaseAuthRefs();
     lastSyncVersion = 0;
     try { localStorage.setItem("ft_sessions_v1", JSON.stringify(sessions)); } catch {}
     closeModal();
@@ -3670,6 +3990,7 @@
   applyThemeAndFont();
   setSeatingLayout(seatingLayout, false);
   loadSessionsFromDisk();
+  initFirebaseAuthForRoom(getSyncRoomCode());
   if (isRealtimeSyncActive()) {
     pullSessionsFromCloud(true).catch(() => {});
   }
