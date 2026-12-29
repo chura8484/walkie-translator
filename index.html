@@ -3512,7 +3512,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 202;
+  const APP_VERSION = 203;
   const VIDEO_PRELOAD_MAX_BYTES = 80 * 1024 * 1024;
   const VIDEO_IDB_CACHE_MAX_BYTES = 150 * 1024 * 1024;
   const VIDEO_DL_STALL_TIMEOUT_MS = 30000;
@@ -3631,6 +3631,7 @@
   const LOAD_MORE_STEP = 20;
   const SUBTITLE_DISPLAY_MS = 7000;
   const POLL_FAST_MS = 900;
+  const POLL_UPLOAD_MS = 3500;
   const POLL_IDLE_MS = 4000;
   const SILENT_WAV_DATA_URL = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 
@@ -5052,6 +5053,7 @@
   const activeVideoAbortCtrls = new Set();
   const activeVideoXhrs = new Set();
   const videoBlobBufferMap = new WeakMap();
+  const VIDEO_MIN_MEASURED_BPS = 5 * 1024; // 5KB/s 하한 (저속 모바일망 10~25KB/s 정확한 속도·ETA 반영)
   let estimatedUploadBps = 500 * 1024; // 실측 전 내부 타임아웃용 보수적 기본값
   let hasMeasuredUploadBps = false; // 실제 조각 완료 또는 실측 progress 수신 전에는 가짜 속도/ETA 미표시
   let videoUploadAbortReason = "";
@@ -5426,14 +5428,14 @@
     if (videoUploadJobStartAt > 0 && sessionSent >= 256 * 1024) {
       const elapsedSec = Math.max(0.5, (Date.now() - videoUploadJobStartAt) / 1000);
       const liveBps = sessionSent / elapsedSec;
-      if (isFinite(liveBps) && liveBps > 20000) {
-        if (hasMeasuredUploadBps && estimatedUploadBps > 20000) {
-          return Math.max(30000, Math.min(25 * 1024 * 1024, estimatedUploadBps * 0.35 + liveBps * 0.65));
+      if (isFinite(liveBps) && liveBps >= VIDEO_MIN_MEASURED_BPS) {
+        if (hasMeasuredUploadBps && estimatedUploadBps >= VIDEO_MIN_MEASURED_BPS) {
+          return Math.max(VIDEO_MIN_MEASURED_BPS, Math.min(25 * 1024 * 1024, estimatedUploadBps * 0.35 + liveBps * 0.65));
         }
-        return Math.max(30000, Math.min(25 * 1024 * 1024, liveBps));
+        return Math.max(VIDEO_MIN_MEASURED_BPS, Math.min(25 * 1024 * 1024, liveBps));
       }
     }
-    return hasMeasuredUploadBps ? Math.max(30000, Number(estimatedUploadBps || 0)) : 0;
+    return hasMeasuredUploadBps ? Math.max(VIDEO_MIN_MEASURED_BPS, Number(estimatedUploadBps || 0)) : 0;
   }
 
   function computeUploadedBytesFromParts(totalSize, uploadedParts, partSize = R2_PART_SIZE) {
@@ -6699,7 +6701,7 @@
         stage: snap.stage,
         progressAt: lastRealVideoUploadEventAt
       }, { force: true });
-    }, 5000);
+    }, 8000);
   }
 
   function stopVideoUploadHeartbeat() {
@@ -6959,11 +6961,11 @@
   function recordMeasuredUploadSpeed(chunkBytes, elapsedSec) {
     if (!isFinite(chunkBytes) || chunkBytes <= 0 || !isFinite(elapsedSec) || elapsedSec <= 0) return 0;
     const measuredBps = chunkBytes / Math.max(0.25, elapsedSec);
-    if (isFinite(measuredBps) && measuredBps > 15000) {
+    if (isFinite(measuredBps) && measuredBps >= 2048) {
       if (hasMeasuredUploadBps) {
-        estimatedUploadBps = Math.max(30000, Math.min(20 * 1024 * 1024, estimatedUploadBps * 0.4 + measuredBps * 0.6));
+        estimatedUploadBps = Math.max(VIDEO_MIN_MEASURED_BPS, Math.min(20 * 1024 * 1024, estimatedUploadBps * 0.4 + measuredBps * 0.6));
       } else {
-        estimatedUploadBps = Math.max(30000, Math.min(20 * 1024 * 1024, measuredBps));
+        estimatedUploadBps = Math.max(VIDEO_MIN_MEASURED_BPS, Math.min(20 * 1024 * 1024, measuredBps));
         hasMeasuredUploadBps = true;
       }
     }
@@ -7005,15 +7007,15 @@
       });
 
       // 가짜 진행률 보간 타이머 제거: 실제 브라우저 onprogress 또는 조각 완료 응답만 정직하게 반영
-      // 무응답 감지 타임아웃: 느린 망(15~25KB/s)에서도 1MB 조각이 끊기지 않도록 45~120초 동적 허용
+      // 무응답 감지 타임아웃: 초저속 망(10~25KB/s)에서도 1MB 조각이 끊기지 않도록 45~150초 동적 허용
       const isSmallChunk = chunkTotal <= (1.5 * 1024 * 1024);
       const minNoProgMs = isSmallChunk ? 45000 : 95000;
-      const maxNoProgMs = isSmallChunk ? 120000 : 180000;
+      const maxNoProgMs = isSmallChunk ? 150000 : 210000;
       const stallTimer = setInterval(() => {
         if (finished) return;
         const limitMs = hasReliableMidProgress
           ? 35000
-          : Math.max(minNoProgMs, Math.min(maxNoProgMs, Math.ceil((chunkTotal / Math.max(20000, estimatedUploadBps)) * 2.8) * 1000));
+          : Math.max(minNoProgMs, Math.min(maxNoProgMs, Math.ceil((chunkTotal / Math.max(8000, estimatedUploadBps)) * 2.8) * 1000));
         if ((Date.now() - lastActivityAt) >= limitMs) {
           stalledBySelf = true;
           try { xhr.abort(); } catch {}
@@ -7610,11 +7612,11 @@
         if (videoQueuePaused || callState !== "idle") throw new Error("video_paused_for_call");
         inFlightLoaded.set(chunkNumber, 0);
         // iOS는 fetch PUT 우선(XHR 멈춤 회피), Android/PC는 XHR 우선 후 실패 시 fetch PUT 전환
-        // 느린 망(15~25KB/s)에서도 1MB 조각이 완료되도록 실측 속도 기반 75~150초 동적 타임아웃 적용
+        // 초저속 망(10~25KB/s)에서도 1MB 조각이 완료되도록 실측 속도 기반 75~180초 동적 타임아웃 적용
         const useFetch = preferFetchFirst ? (attempt === 0) : (attempt === 1);
         const dynamicFetchTimeoutMs = Math.max(
           75000,
-          Math.min(150000, Math.ceil((chunkLen / Math.max(18000, estimatedUploadBps)) * 3.0) * 1000)
+          Math.min(180000, Math.ceil((chunkLen / Math.max(8000, estimatedUploadBps)) * 3.0) * 1000)
         );
         try {
           res = useFetch
@@ -8137,7 +8139,7 @@
             doneParts: pInfo.doneParts,
             totalParts: pInfo.totalParts,
             bps: hasMeasuredUploadBps ? estimatedUploadBps : 0,
-            etaSec: hasMeasuredUploadBps ? Math.ceil(Math.max(0, pInfo.totalBytes - pInfo.doneBytes) / Math.max(30000, estimatedUploadBps)) : -1,
+            etaSec: hasMeasuredUploadBps ? Math.ceil(Math.max(0, pInfo.totalBytes - pInfo.doneBytes) / Math.max(VIDEO_MIN_MEASURED_BPS, estimatedUploadBps)) : -1,
             mode: pInfo.totalParts > 1 ? "x1" : "single",
             stage: `retry ${job.bgRetries}/6`,
             progressAt: lastRealVideoUploadEventAt
@@ -8161,6 +8163,8 @@
           videoRetryDelayTimer = null;
           processNextVideoJob();
         }, nextScheduleDelayMs);
+      } else if (roomPass && !document.hidden && !isPollingNow) {
+        scheduleNextPoll();
       }
     }
   }
@@ -10293,8 +10297,9 @@
     stopPolling();
     if (!roomPass) return;
     if (document.hidden && callState === "idle") return;
+    const uploadingVideo = Boolean(isProcessingVideoQueue && callState === "idle" && !isRecording && !isProcessing);
     const fast = isPartnerOnline() || callState !== "idle" || isRecording || isProcessing;
-    const delay = fast ? POLL_FAST_MS : POLL_IDLE_MS;
+    const delay = uploadingVideo ? POLL_UPLOAD_MS : (fast ? POLL_FAST_MS : POLL_IDLE_MS);
     pollTimer = setTimeout(pollRoom, delay);
   }
 
@@ -11015,20 +11020,31 @@
     }, 1500);
     heartbeatTimer = setInterval(() => {
       if (document.hidden && callState === "idle") return;
+      if (isProcessingVideoQueue && callState === "idle" && (Date.now() - lastPresenceHeartbeatAt) < 4800) {
+        return;
+      }
       sendHeartbeat();
     }, 2500);
   }
 
+  let lastPresenceHeartbeatAt = 0;
+  let isHeartbeatInFlight = false;
+
   async function sendHeartbeat() {
-    if (!roomPass) return;
+    if (!roomPass || isHeartbeatInFlight) return;
+    isHeartbeatInFlight = true;
+    const now = Date.now();
+    lastPresenceHeartbeatAt = now;
     try {
       await fetchWithTimeout(`${getRoomBaseUrl()}/presence.json?print=silent`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ [myRole]: Date.now() })
-      }, 5000);
+        body: JSON.stringify({ [myRole]: now })
+      }, isProcessingVideoQueue ? 8000 : 5000);
       trackFirebaseTraffic(260);
-    } catch {}
+    } catch {} finally {
+      isHeartbeatInFlight = false;
+    }
   }
 
   function getCompactClientInfo() {
@@ -11171,8 +11187,15 @@
   }
 
   function isPartnerOnline() {
-    const otherTs = roomState.presence?.[getOtherRole()] || 0;
-    return (Date.now() - otherTs) < 6000;
+    const otherRole = getOtherRole();
+    const otherTs = roomState.presence?.[otherRole] || 0;
+    const now = Date.now();
+    if ((now - otherTs) < 6000) return true;
+    const otherUp = roomState.uploadStatus?.[otherRole];
+    if (otherUp && otherUp.state === "uploading" && (now - Number(otherUp.updatedAt || 0)) < 15000) {
+      return true;
+    }
+    return false;
   }
 
   function updatePartnerStatusUI() {
@@ -22706,7 +22729,8 @@ ${getHonorificRule(msgLang)}
 
     isPollingNow = true;
     try {
-      const res = await fetchWithTimeout(`${getRoomBaseUrl()}.json`, { method: "GET" }, 6000);
+      const pollTimeoutMs = (isProcessingVideoQueue && callState === "idle") ? 12000 : 6000;
+      const res = await fetchWithTimeout(`${getRoomBaseUrl()}.json`, { method: "GET" }, pollTimeoutMs);
       if (res.ok) {
         const data = await readJsonAndTrackFirebase(res);
         if (data) {
