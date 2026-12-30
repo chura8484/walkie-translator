@@ -3516,7 +3516,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 205;
+  const APP_VERSION = 206;
   const VIDEO_PRELOAD_MAX_BYTES = 80 * 1024 * 1024;
   const VIDEO_IDB_CACHE_MAX_BYTES = 150 * 1024 * 1024;
   const VIDEO_DL_STALL_TIMEOUT_MS = 30000;
@@ -3566,6 +3566,7 @@
   const LIVE_PREROLL_MS = 450;
   const LIVE_WAV_SAMPLE_RATE = 16000;
   const LIVE_WAV_SAMPLE_RATE_LOWBW = 8000;
+  const LIVE_LOWBW_HOLD_MS = 3 * 60 * 1000;
   const LIVE_SUBTITLE_TTL_MS = 9000;
   const LIVE_SUBTITLE_MAX_LINES = 2;
   const LIVE_CONTEXT_MAX_ITEMS = 6;
@@ -3575,9 +3576,9 @@
   const LIVE_STT_WS_IDLE_CLOSE_MS = 85 * 1000;
   const LIVE_STT_WS_MAX_AGE_MS = 510 * 1000;
   const LIVE_STT_WS_FINAL_WAIT_MS = 1050;
-  const LIVE_STT_WS_FINAL_WAIT_MS_VI = 1900;
+  const LIVE_STT_WS_FINAL_WAIT_MS_LOWBW = 1850;
   const LIVE_STT_WS_SETTLE_MS = 280;
-  const LIVE_STT_WS_SETTLE_MS_VI = 420;
+  const LIVE_STT_WS_SETTLE_MS_LOWBW = 400;
   const LIVE_STT_WS_COOLDOWN_MS = 45 * 1000;
   const LIVE_SPEC_TRIGGER_MS = 350;
   const LIVE_SPEC_STABLE_MS = 140;
@@ -8553,6 +8554,9 @@
   let liveWsBusyUnlockTimer = null;
   let liveWsPrewarmTimer = null;
   let liveLastAudioFrameAt = 0;
+  let liveLowBwUntil = 0;
+  let liveWsActiveSampleRate = 0;
+  let liveFastWsTurns = 0;
   let liveWsTurnStartedOnSocket = false;
   let liveWsLastTextChangeAt = 0;
   let liveWsLastMergedText = "";
@@ -8595,6 +8599,7 @@
   let freezeStreakSec = 0;
   let videoFreezeStreakSec = 0;
   let outboundFreezeStreakSec = 0;
+  let outboundBwLimitStreakSec = 0;
   let noMediaStreakSec = 0;
   let healthyDecodeStreakSec = 0;
   let tcpQualityStage = 0;
@@ -17494,25 +17499,55 @@ Quy tắc:
     }
   }
 
-  function getLiveTargetSampleRate() {
-    if (myRole === "vi") return LIVE_WAV_SAMPLE_RATE_LOWBW;
+  function isLiveLowBwNow() {
+    if (Date.now() < liveLowBwUntil) return true;
+    if (activeCallNetMode === "tcp_low") return true;
     try {
       const c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-      const eff = String((c && c.effectiveType) || "").toLowerCase();
-      if (eff === "slow-2g" || eff === "2g" || eff === "3g") {
-        return LIVE_WAV_SAMPLE_RATE_LOWBW;
+      if (c) {
+        const eff = String(c.effectiveType || "").toLowerCase();
+        if (eff === "slow-2g" || eff === "2g" || eff === "3g") return true;
+        if (typeof c.downlink === "number" && c.downlink > 0 && c.downlink < 0.8) return true;
       }
     } catch {}
-    return LIVE_WAV_SAMPLE_RATE;
+    return false;
+  }
+
+  function syncLiveSpeechLowpassCutoff(targetRate = getLiveTargetSampleRate()) {
+    try {
+      if (!liveSpeechLpNode || !liveSampleRate) return;
+      const lpCutoff = targetRate <= LIVE_WAV_SAMPLE_RATE_LOWBW ? 3700 : 7500;
+      liveSpeechLpNode.frequency.value = Math.min(lpCutoff, Math.floor(liveSampleRate * 0.45));
+    } catch {}
+  }
+
+  function markLiveLowBwMode(holdMs = LIVE_LOWBW_HOLD_MS) {
+    const until = Date.now() + Math.max(30000, Number(holdMs || LIVE_LOWBW_HOLD_MS));
+    if (until > liveLowBwUntil) liveLowBwUntil = until;
+    liveFastWsTurns = 0;
+    syncLiveSpeechLowpassCutoff(LIVE_WAV_SAMPLE_RATE_LOWBW);
+  }
+
+  function clearLiveLowBwMode() {
+    liveLowBwUntil = 0;
+    liveFastWsTurns = 0;
+    syncLiveSpeechLowpassCutoff(getLiveTargetSampleRate());
+  }
+
+  function getLiveTargetSampleRate() {
+    return isLiveLowBwNow() ? LIVE_WAV_SAMPLE_RATE_LOWBW : LIVE_WAV_SAMPLE_RATE;
   }
 
   function getLiveSttSettleMs() {
-    return myRole === "vi" ? LIVE_STT_WS_SETTLE_MS_VI : LIVE_STT_WS_SETTLE_MS;
+    if (isLiveLowBwNow()) return LIVE_STT_WS_SETTLE_MS_LOWBW;
+    return myRole === "vi" ? 300 : LIVE_STT_WS_SETTLE_MS;
   }
 
   function getLiveSttFinalWaitMs() {
-    const base = myRole === "vi" ? LIVE_STT_WS_FINAL_WAIT_MS_VI : LIVE_STT_WS_FINAL_WAIT_MS;
-    // 저속 망(베트남 20KB/s 등)에서 송신 버퍼에 오디오가 남아 있으면 전송 완료까지 최대 +800ms 추가 대기
+    const base = isLiveLowBwNow()
+      ? LIVE_STT_WS_FINAL_WAIT_MS_LOWBW
+      : (myRole === "vi" ? 1200 : LIVE_STT_WS_FINAL_WAIT_MS);
+    // 송신 버퍼에 오디오가 남아 있으면 전송 완료까지 최대 +800ms 동적 추가 대기
     const buffered = (liveWs && typeof liveWs.bufferedAmount === "number") ? liveWs.bufferedAmount : 0;
     const extraMs = buffered > 0 ? Math.min(800, Math.round(buffered / 16)) : 0;
     return base + extraMs;
@@ -17997,6 +18032,7 @@ Quy tắc:
     liveWsAwaitingServerDone = false;
     liveWsDirtyTurn = false;
     liveWsTurnStartedOnSocket = false;
+    liveWsActiveSampleRate = 0;
     if (liveWs) {
       const wsRef = liveWs;
       liveWs = null;
@@ -18239,7 +18275,11 @@ Quy tắc:
 
   function flushLiveWsPcmBuffer(force = false) {
     if (!isLiveWsCurrentlyAllowed() || !liveWs || !liveWsTurnStartedOnSocket || liveWsPcmAccum.length === 0) return;
-    const targetRate = getLiveTargetSampleRate();
+    // 실제 송신 버퍼가 12KB 이상 밀리면 저속 업링크로 판정해 다음 발화부터 자동으로 8kHz 경량 전송 전환
+    if (typeof liveWs.bufferedAmount === "number" && liveWs.bufferedAmount >= 12 * 1024) {
+      markLiveLowBwMode();
+    }
+    const targetRate = liveWsActiveSampleRate || getLiveTargetSampleRate();
     const minChunkSec = targetRate <= LIVE_WAV_SAMPLE_RATE_LOWBW ? 0.16 : 0.10;
     const minSamples = Math.round(liveSampleRate * minChunkSec);
     if (!force && liveWsPcmAccumSamples < minSamples) return;
@@ -18510,24 +18550,26 @@ Quy tắc:
           liveWsSmoothGain = 1.0;
           liveWsTurnStartedOnSocket = false;
 
+          const targetRate = getLiveTargetSampleRate();
+          syncLiveSpeechLowpassCutoff(targetRate);
           if (isLiveWsCurrentlyAllowed() && !liveWsBusyTurn && !liveWsAwaitingServerDone) {
             liveWsFinalText = "";
             liveWsInterimText = "";
             liveWsLastMergedText = "";
             liveWsLastTextChangeAt = 0;
             liveWsLatestUsageMeta = null;
-            if (liveWsDirtyTurn) {
+            if (liveWsDirtyTurn || (liveWs && liveWsActiveSampleRate && liveWsActiveSampleRate !== targetRate)) {
               closeLiveSttWebSocket(false);
             }
             if (!liveWs || (liveWs.readyState !== WebSocket.OPEN && liveWs.readyState !== WebSocket.CONNECTING)) {
               openLiveSttWebSocket();
             }
-            const targetRate = getLiveTargetSampleRate();
             const turnReady = (liveWsSetupMode >= 2)
               ? Boolean(liveWs && (liveWsState === "ready" || liveWsState === "connecting"))
               : sendOrQueueLiveWsJson({ realtimeInput: { activityStart: {} } });
             if (turnReady) {
               liveWsTurnStartedOnSocket = true;
+              liveWsActiveSampleRate = targetRate;
               const preRollB64 = float32ChunksToPcm16Base64(liveSpeechPcmChunks, liveSampleRate, targetRate);
               if (preRollB64) {
                 sendOrQueueLiveWsJson({
@@ -18587,6 +18629,9 @@ Quy tắc:
     const myToken = ++liveEngineToken;
     liveVadActive = true;
     liveLastAudioFrameAt = Date.now();
+    liveLowBwUntil = 0;
+    liveWsActiveSampleRate = 0;
+    liveFastWsTurns = 0;
     liveWsDisabledForCall = false;
     liveWsCooldownUntil = 0;
     liveWsAwaitingServerDone = false;
@@ -19103,11 +19148,23 @@ ${recognizedText}`;
 
       if (meta.wsActive) {
         const wsWaitMs = Number(meta.wsWaitMs || getLiveSttFinalWaitMs());
+        const wsT0 = Date.now();
         const wsRaw = await waitForLiveWsFinalTranscript(myUtterId, wsWaitMs);
+        const wsElapsedMs = Date.now() - wsT0;
         const wsClean = stripRepeatedPrevLivePrefix(cleanWhisperText(wsRaw, { strictNoSpeech: false }));
         if (wsClean) {
           orig = wsClean;
           liveWsConsecFails = 0;
+          const wsBuffered = (liveWs && typeof liveWs.bufferedAmount === "number") ? liveWs.bufferedAmount : 0;
+          if (Date.now() < liveLowBwUntil && wsBuffered === 0 && wsElapsedMs <= 950) {
+            liveFastWsTurns++;
+            if (liveFastWsTurns >= 4) {
+              clearLiveLowBwMode();
+            }
+          }
+        } else {
+          // 실시간 WS 응답 누락·지연 시 일시적으로 8kHz 경량 모드로 내려 전송 지연 해소
+          markLiveLowBwMode(90 * 1000);
         }
       }
 
@@ -19115,12 +19172,17 @@ ${recognizedText}`;
       if (!orig) {
         abortHandedSpec();
         if (!isTranscribe1InCooldown()) {
+          const g1T0 = Date.now();
           try {
             cachedBase64Audio = await blobToBase64(audioBlob);
             const g1Res = await transcribeWithGemini1(cachedBase64Audio, cleanMime, slCode, {
               timeoutMs: isViSpeaker ? 7500 : 5500
             });
+            const g1ElapsedMs = Date.now() - g1T0;
             g1Ok = Boolean(g1Res && g1Res.ok);
+            if ((!g1Ok && (!g1Res || !g1Res.skipped)) || g1ElapsedMs >= 3800) {
+              markLiveLowBwMode(120 * 1000);
+            }
             if (g1Res && g1Res.hallucinationBlocked) {
               if (sentDraftToPartner) broadcastLiveSubtitleCancel(myUtterId);
               return;
@@ -19130,6 +19192,7 @@ ${recognizedText}`;
             }
           } catch {
             g1Ok = false;
+            markLiveLowBwMode(120 * 1000);
           }
         }
       }
@@ -23831,6 +23894,7 @@ ${getHonorificRule(msgLang)}
         const nextFam = getCallNetFamily();
         const switchedFamily = Boolean(nextFam && lastObservedCallNetFamily && nextFam !== lastObservedCallNetFamily);
         if (nextFam) lastObservedCallNetFamily = nextFam;
+        if (switchedFamily) clearLiveLowBwMode();
         const mem = loadRememberedCallSafeMem();
         if (!mem) updateCallDiagPrefsUI();
         if (roomPass && callState === "active") {
@@ -24142,6 +24206,7 @@ ${getHonorificRule(msgLang)}
     freezeStreakSec = 0;
     videoFreezeStreakSec = 0;
     outboundFreezeStreakSec = 0;
+    outboundBwLimitStreakSec = 0;
     noMediaStreakSec = 0;
     healthyDecodeStreakSec = 0;
     consecutiveReconnectFails = 0;
@@ -24255,6 +24320,7 @@ ${getHonorificRule(msgLang)}
     freezeStreakSec = 0;
     videoFreezeStreakSec = 0;
     outboundFreezeStreakSec = 0;
+    outboundBwLimitStreakSec = 0;
     noMediaStreakSec = 0;
     healthyDecodeStreakSec = 0;
 
@@ -24291,6 +24357,7 @@ ${getHonorificRule(msgLang)}
         let outVidFps = 0;
         let outVidFrames = -1;
         let outVidBytes = -1;
+        let outQualLimitReason = "";
         let rxTotal = 0;
         let txTotal = 0;
 
@@ -24317,6 +24384,9 @@ ${getHonorificRule(msgLang)}
               if (typeof report.frameHeight === "number" && report.frameHeight > 0) outVidH = report.frameHeight;
               if (typeof report.framesPerSecond === "number" && report.framesPerSecond > 0) outVidFps = report.framesPerSecond;
               if (typeof report.framesEncoded === "number") outVidFrames = report.framesEncoded;
+              if (typeof report.qualityLimitationReason === "string" && report.qualityLimitationReason) {
+                outQualLimitReason = report.qualityLimitationReason;
+              }
             }
           }
         });
@@ -24350,6 +24420,7 @@ ${getHonorificRule(msgLang)}
             freezeStreakSec = 0;
             videoFreezeStreakSec = 0;
             outboundFreezeStreakSec = 0;
+            outboundBwLimitStreakSec = 0;
             noMediaStreakSec = 0;
           } else {
             noMediaStreakSec++;
@@ -24415,6 +24486,26 @@ ${getHonorificRule(msgLang)}
           outboundFreezeStreakSec = 0;
         }
 
+        // 실시간 업링크 대역폭 부족 감지(Chrome/Safari 표준 qualityLimitationReason) -> 실제 느릴 때만 동적으로 화질 1단계 하향 + 음성 8kHz 전환
+        if (!isCamOff && iceConnectedNow && outQualLimitReason === "bandwidth") {
+          outboundBwLimitStreakSec++;
+          if (outboundBwLimitStreakSec >= 4) {
+            markLiveLowBwMode(150 * 1000);
+            if (tcpQualityStage > 0) {
+              tcpQualityStage = Math.max(0, tcpQualityStage - 1);
+              healthyDecodeStreakSec = 2;
+              applyVideoBitrateLimit();
+            }
+            outboundBwLimitStreakSec = 0;
+          }
+        } else {
+          outboundBwLimitStreakSec = 0;
+        }
+
+        if (freezeStreakSec >= 2 || outboundFreezeStreakSec >= 3) {
+          markLiveLowBwMode(120 * 1000);
+        }
+
         if (!inVidW || !inVidH) {
           if (remoteVideo && remoteVideo.videoWidth > 0 && remoteVideo.videoHeight > 0) {
             inVidW = remoteVideo.videoWidth;
@@ -24443,7 +24534,7 @@ ${getHonorificRule(msgLang)}
         const hudLine2 = `나 ${myQualTag} · 상대 ${remoteQualTag}`;
         updateCallNetHudUI(`${hudLine1}\n${hudLine2}`, hudModeCls);
 
-        // 정상 디코딩 유지 시: 배지 숨김 · 12초 연속 정상 시 성공 경로 기억 · 초반 저부하 출발 후 단계적 화질 상향
+        // 정상 디코딩 유지 시: 배지 숨김 · 12초 연속 정상 시 성공 경로 기억 · 대역폭 여유 있을 때 단계적 풀화질(720p/30fps) 자동 상향
         if (!isFreezingNow && healthyDecodeStreakSec >= 2) {
           const st = pc.iceConnectionState;
           const cst = pc.connectionState;
@@ -24455,37 +24546,39 @@ ${getHonorificRule(msgLang)}
             callSafeModeAttempts = 0;
             rememberCallSafeMode(activeCallNetMode);
           }
-          if (activeCallNetMode === "auto") {
-            if (healthyDecodeStreakSec === 6 && tcpQualityStage < 1) {
-              tcpQualityStage = 1;
-              applyVideoBitrateLimit();
-            } else if (healthyDecodeStreakSec === 16 && tcpQualityStage < 2) {
-              tcpQualityStage = 2;
-              applyVideoBitrateLimit();
-            }
-          } else if (activeCallNetMode === "udp_safe") {
-            if (healthyDecodeStreakSec === 8 && tcpQualityStage < 1) {
-              tcpQualityStage = 1;
-              applyVideoBitrateLimit();
-            } else if (healthyDecodeStreakSec === 20 && tcpQualityStage < 2) {
-              tcpQualityStage = 2;
-              applyVideoBitrateLimit();
-            }
-          } else if (activeCallNetMode === "tcp_safe") {
-            if (healthyDecodeStreakSec === 10 && tcpQualityStage < 1) {
-              tcpQualityStage = 1;
-              applyVideoBitrateLimit();
-            } else if (healthyDecodeStreakSec === 25 && tcpQualityStage < 2) {
-              tcpQualityStage = 2;
-              applyVideoBitrateLimit();
-            }
-          } else if (activeCallNetMode === "tcp_low") {
-            if (healthyDecodeStreakSec === 15 && tcpQualityStage < 1) {
-              tcpQualityStage = 1;
-              applyVideoBitrateLimit();
-            } else if (healthyDecodeStreakSec === 35 && tcpQualityStage < 2) {
-              tcpQualityStage = 2;
-              applyVideoBitrateLimit();
+          if (outboundBwLimitStreakSec === 0) {
+            if (activeCallNetMode === "auto") {
+              if (healthyDecodeStreakSec >= 6 && tcpQualityStage < 1) {
+                tcpQualityStage = 1;
+                applyVideoBitrateLimit();
+              } else if (healthyDecodeStreakSec >= 16 && tcpQualityStage < 2) {
+                tcpQualityStage = 2;
+                applyVideoBitrateLimit();
+              }
+            } else if (activeCallNetMode === "udp_safe") {
+              if (healthyDecodeStreakSec >= 8 && tcpQualityStage < 1) {
+                tcpQualityStage = 1;
+                applyVideoBitrateLimit();
+              } else if (healthyDecodeStreakSec >= 20 && tcpQualityStage < 2) {
+                tcpQualityStage = 2;
+                applyVideoBitrateLimit();
+              }
+            } else if (activeCallNetMode === "tcp_safe") {
+              if (healthyDecodeStreakSec >= 10 && tcpQualityStage < 1) {
+                tcpQualityStage = 1;
+                applyVideoBitrateLimit();
+              } else if (healthyDecodeStreakSec >= 25 && tcpQualityStage < 2) {
+                tcpQualityStage = 2;
+                applyVideoBitrateLimit();
+              }
+            } else if (activeCallNetMode === "tcp_low") {
+              if (healthyDecodeStreakSec >= 15 && tcpQualityStage < 1) {
+                tcpQualityStage = 1;
+                applyVideoBitrateLimit();
+              } else if (healthyDecodeStreakSec >= 35 && tcpQualityStage < 2) {
+                tcpQualityStage = 2;
+                applyVideoBitrateLimit();
+              }
             }
           }
           return;
@@ -24655,19 +24748,18 @@ ${getHonorificRule(msgLang)}
     try {
       const videoSender = pc.getSenders().find(s => s.track && s.track.kind === "video");
       if (!videoSender) return;
-      const isLowUpPeer = (myRole === "vi");
-      let maxBitrate = isLowUpPeer ? 850000 : 1400000;
-      let maxFramerate = isLowUpPeer ? 24 : 30;
+      let maxBitrate = 1400000;
+      let maxFramerate = 30;
       let scaleDown = 1;
 
-      // 모든 모드에서 연결 초반(stage 0) 저부하 출발 -> 안정화 후 단계 상향 (초반 키프레임 버퍼 멈춤 방지 + 음성인식 업로드 여유 확보)
+      // 양쪽 모두 초반(stage 0)만 가볍게 출발해 초기 멈춤을 막고, 망이 빠르면 1.4Mbps/30fps 풀화질까지 자동 상향(느려지면 워치독이 동적 하향)
       if (activeCallNetMode === "tcp_low") {
         if (tcpQualityStage >= 2) {
-          maxBitrate = isLowUpPeer ? 500000 : 650000;
+          maxBitrate = 650000;
           maxFramerate = 20;
           scaleDown = 1.5;
         } else if (tcpQualityStage === 1) {
-          maxBitrate = isLowUpPeer ? 340000 : 420000;
+          maxBitrate = 420000;
           maxFramerate = 18;
           scaleDown = 2;
         } else {
@@ -24677,46 +24769,45 @@ ${getHonorificRule(msgLang)}
         }
       } else if (activeCallNetMode === "tcp_safe") {
         if (tcpQualityStage >= 2) {
-          maxBitrate = isLowUpPeer ? 680000 : 1000000;
+          maxBitrate = 1000000;
           maxFramerate = 24;
           scaleDown = 1;
         } else if (tcpQualityStage === 1) {
-          maxBitrate = isLowUpPeer ? 480000 : 750000;
+          maxBitrate = 720000;
           maxFramerate = 22;
           scaleDown = 1.5;
         } else {
-          maxBitrate = isLowUpPeer ? 300000 : 400000;
+          maxBitrate = 380000;
           maxFramerate = 18;
           scaleDown = 2;
         }
       } else if (activeCallNetMode === "udp_safe") {
         if (tcpQualityStage >= 2) {
-          maxBitrate = isLowUpPeer ? 800000 : 1300000;
-          maxFramerate = isLowUpPeer ? 24 : 30;
+          maxBitrate = 1300000;
+          maxFramerate = 30;
           scaleDown = 1;
         } else if (tcpQualityStage === 1) {
-          maxBitrate = isLowUpPeer ? 560000 : 900000;
+          maxBitrate = 900000;
           maxFramerate = 24;
-          scaleDown = isLowUpPeer ? 1.5 : 1;
+          scaleDown = 1;
         } else {
-          maxBitrate = isLowUpPeer ? 340000 : 480000;
+          maxBitrate = 450000;
           maxFramerate = 20;
-          scaleDown = isLowUpPeer ? 2 : 1.5;
+          scaleDown = 1.5;
         }
       } else {
-        // auto 모드도 초반 6초간 550kbps(베트남측 360kbps)로 부드럽게 시작해 초기 버퍼 멈춤 제거
         if (tcpQualityStage >= 2) {
-          maxBitrate = isLowUpPeer ? 850000 : 1400000;
-          maxFramerate = isLowUpPeer ? 24 : 30;
+          maxBitrate = 1400000;
+          maxFramerate = 30;
           scaleDown = 1;
         } else if (tcpQualityStage === 1) {
-          maxBitrate = isLowUpPeer ? 600000 : 1000000;
+          maxBitrate = 1000000;
           maxFramerate = 24;
-          scaleDown = isLowUpPeer ? 1.5 : 1;
+          scaleDown = 1;
         } else {
-          maxBitrate = isLowUpPeer ? 360000 : 550000;
-          maxFramerate = isLowUpPeer ? 18 : 20;
-          scaleDown = isLowUpPeer ? 2 : 1.5;
+          maxBitrate = 500000;
+          maxFramerate = 20;
+          scaleDown = 1.5;
         }
       }
       const params = videoSender.getParameters();
