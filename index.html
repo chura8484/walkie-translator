@@ -25,7 +25,11 @@
       }
       if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-          navigator.serviceWorker.register("./sw.js").catch(function () {});
+          navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" })
+            .then(function (reg) {
+              if (reg && typeof reg.update === "function") reg.update().catch(function () {});
+            })
+            .catch(function () {});
         });
       }
     })();
@@ -3512,7 +3516,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 203;
+  const APP_VERSION = 204;
   const VIDEO_PRELOAD_MAX_BYTES = 80 * 1024 * 1024;
   const VIDEO_IDB_CACHE_MAX_BYTES = 150 * 1024 * 1024;
   const VIDEO_DL_STALL_TIMEOUT_MS = 30000;
@@ -3527,6 +3531,8 @@
   const R2_PART_SIZE = 5 * 1024 * 1024;
   const R2_CHUNK_THRESHOLD = 1 * 1024 * 1024;
   const R2_CHUNK_SIZE = 1 * 1024 * 1024;
+  const R2_CHUNK_SIZE_IOS = 256 * 1024;
+  const R2_CHUNK_SIZE_IOS_FALLBACK = 512 * 1024;
   const R2_CHUNK_MERGE_COUNT = 5;
   const VIDEO_STALL_TIMEOUT_MS = 40000;
   const VIDEO_AUTO_RESUME_MAX_AGE_MS = 30 * 60 * 1000;
@@ -5453,6 +5459,15 @@
     return Math.min(totalSize, sum);
   }
 
+  function getPreferredR2ChunkSize() {
+    return isIOSDevice() ? R2_CHUNK_SIZE_IOS : R2_CHUNK_SIZE;
+  }
+
+  function getR2MergeGroupSize(chunkSize) {
+    const cs = Math.max(64 * 1024, Number(chunkSize || R2_CHUNK_SIZE));
+    return Math.max(1, Math.round(R2_MULTIPART_THRESHOLD / cs));
+  }
+
   function computeUploadedBytesFromChunkNums(totalSize, chunkNums, chunkSize = R2_CHUNK_SIZE) {
     if (!Array.isArray(chunkNums) || chunkNums.length === 0) return 0;
     let sum = 0;
@@ -5470,8 +5485,9 @@
 
   function getJobUploadProgressInfo(jobOrRec) {
     const totalBytes = getVideoQueueRecordSize(jobOrRec);
+    const defaultChunkSize = getPreferredR2ChunkSize();
     if (!jobOrRec || totalBytes <= 0) {
-      return { totalBytes: 0, doneBytes: 0, doneParts: 0, totalParts: 1, partSize: R2_CHUNK_SIZE, isChunked: false };
+      return { totalBytes: 0, doneBytes: 0, doneParts: 0, totalParts: 1, partSize: defaultChunkSize, isChunked: false };
     }
     const isLegacy5Mb = Boolean(
       !jobOrRec.chunkSessionId &&
@@ -5487,12 +5503,13 @@
       const doneBytes = computeUploadedBytesFromParts(totalBytes, jobOrRec.uploadedParts, partSize);
       return { totalBytes, doneBytes, doneParts, totalParts, partSize, isChunked: false };
     }
-    const chunkSize = Number(jobOrRec.chunkSize || R2_CHUNK_SIZE);
-    const totalParts = totalBytes > R2_CHUNK_THRESHOLD ? Math.ceil(totalBytes / chunkSize) : 1;
+    const chunkSize = Number(jobOrRec.chunkSize || defaultChunkSize);
+    const chunkThreshold = Math.min(R2_CHUNK_THRESHOLD, chunkSize);
+    const totalParts = totalBytes > chunkThreshold ? Math.ceil(totalBytes / chunkSize) : 1;
     const upChunks = Array.isArray(jobOrRec.uploadedChunks) ? jobOrRec.uploadedChunks : [];
     const doneParts = Math.min(totalParts, upChunks.length);
     const doneBytes = computeUploadedBytesFromChunkNums(totalBytes, upChunks, chunkSize);
-    return { totalBytes, doneBytes, doneParts, totalParts, partSize: chunkSize, isChunked: totalBytes > R2_CHUNK_THRESHOLD };
+    return { totalBytes, doneBytes, doneParts, totalParts, partSize: chunkSize, isChunked: totalBytes > chunkThreshold };
   }
 
   function computeActiveUploadSnapshot() {
@@ -6370,7 +6387,7 @@
     let usePartSize = savedItem.partSize || R2_PART_SIZE;
     let useChunkSessionId = "";
     let useChunkMode = "";
-    let useChunkSize = Number(savedItem.chunkSize || R2_CHUNK_SIZE);
+    let useChunkSize = Number(savedItem.chunkSize || getPreferredR2ChunkSize());
     let useUploadedChunks = [];
     let useMergedParts = [];
 
@@ -6389,7 +6406,7 @@
       }
       useBlob = opts.fallbackBlob;
       usePartSize = R2_PART_SIZE;
-      useChunkSize = R2_CHUNK_SIZE;
+      useChunkSize = getPreferredR2ChunkSize();
     } else if (hasSavedBlob) {
       useBlob = savedMatBlob;
       useUploadId = savedItem.uploadId || "";
@@ -6422,7 +6439,7 @@
           usePartSize = R2_PART_SIZE;
           useChunkSessionId = "";
           useChunkMode = "";
-          useChunkSize = R2_CHUNK_SIZE;
+          useChunkSize = getPreferredR2ChunkSize();
           useUploadedChunks = [];
           useMergedParts = [];
         } else {
@@ -7474,10 +7491,11 @@
   async function uploadBlobToR2Chunked(job, videoKey, blob, contentType, onPct) {
     const relay = getMediaRelayUrl();
     const totalSize = Math.max(1, Number(blob.size || 0));
-    const chunkSize = R2_CHUNK_SIZE;
-    const totalChunks = Math.ceil(totalSize / chunkSize);
-    const mergeGroupSize = R2_CHUNK_MERGE_COUNT;
-    const totalGroups = Math.ceil(totalChunks / mergeGroupSize);
+    const hasExistingSession = Boolean(job && job.chunkSessionId && job.videoKey === videoKey && Number(job.chunkSize || 0) >= 64 * 1024);
+    let chunkSize = hasExistingSession ? Number(job.chunkSize) : getPreferredR2ChunkSize();
+    let totalChunks = Math.ceil(totalSize / chunkSize);
+    let mergeGroupSize = getR2MergeGroupSize(chunkSize);
+    let totalGroups = Math.ceil(totalChunks / mergeGroupSize);
     const cleanType = contentType || "video/mp4";
 
     let sessionId = "";
@@ -7486,13 +7504,8 @@
     const uploadedChunkSet = new Set();
     const mergedPartMap = new Map(); // groupIdx (1-based) -> etag
 
-    // 기존 1MB 이어올리기 체크포인트 복원
-    if (
-      job &&
-      job.chunkSessionId &&
-      job.videoKey === videoKey &&
-      Number(job.chunkSize || 0) === chunkSize
-    ) {
+    // 기존 조각 이어올리기 체크포인트 복원 (256KB/512KB/1MB 모두 호환)
+    if (hasExistingSession) {
       sessionId = job.chunkSessionId;
       chunkMode = job.chunkMode || chunkMode;
       uploadId = job.uploadId || "";
@@ -7539,6 +7552,14 @@
       uploadId = (startJson && startJson.uploadId) ? String(startJson.uploadId) : "";
       if (!sessionId || (chunkMode === "multipart" && !uploadId)) {
         throw new Error("ck_start_invalid");
+      }
+      // 워커가 아직 256KB(20조각 병합) 버전으로 배포되기 전이면 기존 워커가 허용하는 512KB(10조각)로 자동 안전 전환
+      const workerMaxMerge = Number((startJson && startJson.maxMergeChunks) || 10);
+      if (mergeGroupSize > workerMaxMerge && chunkSize < R2_CHUNK_SIZE_IOS_FALLBACK) {
+        chunkSize = R2_CHUNK_SIZE_IOS_FALLBACK;
+        totalChunks = Math.ceil(totalSize / chunkSize);
+        mergeGroupSize = getR2MergeGroupSize(chunkSize);
+        totalGroups = Math.ceil(totalChunks / mergeGroupSize);
       }
       if (job) {
         job.chunkSessionId = sessionId;
@@ -7612,10 +7633,11 @@
         if (videoQueuePaused || callState !== "idle") throw new Error("video_paused_for_call");
         inFlightLoaded.set(chunkNumber, 0);
         // iOS는 fetch PUT 우선(XHR 멈춤 회피), Android/PC는 XHR 우선 후 실패 시 fetch PUT 전환
-        // 초저속 망(10~25KB/s)에서도 1MB 조각이 완료되도록 실측 속도 기반 75~180초 동적 타임아웃 적용
+        // 초저속 망(10~25KB/s)에서도 256KB~1MB 조각이 안정적으로 완료되도록 동적 타임아웃 적용
         const useFetch = preferFetchFirst ? (attempt === 0) : (attempt === 1);
+        const minFetchTimeoutMs = chunkLen <= (384 * 1024) ? 45000 : 75000;
         const dynamicFetchTimeoutMs = Math.max(
-          75000,
+          minFetchTimeoutMs,
           Math.min(180000, Math.ceil((chunkLen / Math.max(8000, estimatedUploadBps)) * 3.0) * 1000)
         );
         try {
@@ -7897,7 +7919,8 @@
     };
 
     let ok = false;
-    if (blob.size > R2_CHUNK_THRESHOLD && !isLegacyResumeJob) {
+    const chunkThreshold = Math.min(R2_CHUNK_THRESHOLD, Number((job && job.chunkSize) || getPreferredR2ChunkSize()));
+    if (blob.size > chunkThreshold && !isLegacyResumeJob) {
       try {
         ok = await uploadBlobToR2Chunked(job, videoKey, blob, cleanMime, onPct);
       } catch (err) {
@@ -15437,7 +15460,9 @@ Quy tắc:
     const inCallNow = (callState !== "idle");
     const initState = inCallNow ? "paused" : "uploading";
     const totalB = fileOrBlob.size || 0;
-    const totalP = totalB > R2_CHUNK_THRESHOLD ? Math.ceil(totalB / R2_CHUNK_SIZE) : 1;
+    const initChunkSize = getPreferredR2ChunkSize();
+    const initChunkThreshold = Math.min(R2_CHUNK_THRESHOLD, initChunkSize);
+    const totalP = totalB > initChunkThreshold ? Math.ceil(totalB / initChunkSize) : 1;
     videoJobStatusMap[msgTs] = {
       state: initState,
       progress: 0,
@@ -15495,7 +15520,7 @@ Quy tắc:
       uploadedParts: [],
       chunkSessionId: "",
       chunkMode: "",
-      chunkSize: R2_CHUNK_SIZE,
+      chunkSize: initChunkSize,
       uploadedChunks: [],
       mergedParts: [],
       lastActivityAt: Date.now()
@@ -26166,18 +26191,28 @@ ${getHonorificRule(msgLang)}
 
     // 3-6) 푸시 알림 발송 실패
     if (cat === "push_send") {
-      const isExpired = /http_404|http_410/i.test(low);
+      const isExpired = /http_404|http_410|unregistered|expired/i.test(low);
+      const isAuthFail = /http_403|badjwttoken|vapid/i.test(low);
+      const isTimeout = /timeout|abort/i.test(low);
       return {
         known: true,
-        sevClass: "error-sev-warn",
-        badge: isExpired ? "🔔 푸시 구독 만료" : "🔔 푸시 발송 지연",
+        sevClass: isAuthFail ? "error-sev-media" : "error-sev-warn",
+        badge: isExpired
+          ? "🔔 푸시 구독 만료"
+          : (isAuthFail ? "🔔 푸시 인증 거부(403)" : (isTimeout ? "🔔 푸시 발송 시간초과" : "🔔 푸시 발송 지연")),
         catLabel,
         summary: isExpired
           ? "상대방 기기의 푸시 구독 토큰이 만료되어 알림이 전달되지 않았습니다."
-          : "푸시 중계 서버 통신이 일시적으로 지연되어 알림 전송에 실패했습니다.",
+          : (isAuthFail
+              ? "Apple/Google 푸시 서버가 VAPID 인증(sub/키)을 거부했습니다."
+              : (isTimeout
+                  ? "보내는 쪽 인터넷이 일시적으로 느려 푸시 서버 응답 시간이 초과되었습니다."
+                  : "푸시 중계 서버 통신이 일시적으로 지연되어 알림 전송에 실패했습니다.")),
         action: isExpired
           ? "상대방이 앱을 한 번 열거나 설정에서 푸시 알림을 껐다 켜면 새 토큰이 자동 등록됩니다."
-          : "일시적 네트워크 지연이며, 반복되면 상대방 기기의 배터리 절전/알림 설정을 확인해 주세요."
+          : (isAuthFail
+              ? "Cloudflare 워커의 VAPID 설정(sub 주소)이 최신 버전으로 배포되었는지 확인해 주세요."
+              : "일시적 네트워크 지연이며, 반복되면 상대방 기기의 알림·배터리 설정을 확인해 주세요.")
       };
     }
 
@@ -30235,6 +30270,7 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
         else body = "💬 Tin nhắn mới";
       }
 
+      const pushTtlSec = (kind === "call") ? 60 : 86400;
       const postPushOnce = async (subObj, useKeepalive) => {
         return await fetchWithTimeout(relay, {
           method: "POST",
@@ -30243,6 +30279,7 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
           body: JSON.stringify({
             subscription: subObj,
             urgency: "high",
+            ttl: pushTtlSec,
             payload: {
               title,
               body,
@@ -30255,7 +30292,7 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
               url: "./"
             }
           })
-        }, 6000);
+        }, 12000);
       };
 
       let lastErr = "";
@@ -30264,9 +30301,17 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
         try {
           const res = await postPushOnce(target.subscription, attempt === 0);
           if (res.ok) return;
-          lastErr = `http_${res.status}`;
+          let errBody = {};
+          try { errBody = await res.json(); } catch {}
+          const upstreamStatus = Number(errBody.upstreamStatus || errBody.status || res.status || 0);
+          const detailRaw = String(errBody.detail || errBody.error || "").replace(/\s+/g, " ").trim().slice(0, 70);
+          lastErr = `http_${upstreamStatus || res.status}${detailRaw ? `:${detailRaw}` : ""}`;
           // 구독 만료(404/410) 시 Firebase에서 상대방 최신 구독을 1회 재조회해 갱신된 토큰이 있으면 재발송
-          if ((res.status === 404 || res.status === 410) && !refreshedSub) {
+          const isExpiredStatus = (
+            res.status === 404 || res.status === 410 ||
+            upstreamStatus === 404 || upstreamStatus === 410
+          );
+          if (isExpiredStatus && !refreshedSub) {
             refreshedSub = true;
             const prevEndpoint = target.subscription.endpoint;
             const prevAuth = target.subscription.keys && target.subscription.keys.auth;
@@ -30283,7 +30328,8 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
             }
             break;
           }
-          if (res.status < 500 && res.status !== 408 && res.status !== 429) break;
+          const effStatus = upstreamStatus || res.status;
+          if (effStatus < 500 && effStatus !== 408 && effStatus !== 429) break;
         } catch (e) {
           lastErr = (e && e.name === "AbortError") ? "timeout" : ((e && e.message) ? String(e.message) : "network_error");
         }
@@ -30322,6 +30368,7 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
         role: myRole,
         kind: "msg",
         vibrate: pushVibrate,
+        sentAt: Date.now() + 30000,
         url: "./"
       };
 
@@ -30331,16 +30378,28 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
           type: "SCHEDULE_TEST_PUSH",
           delayMs: 30000,
           relay,
+          ttl: 86400,
           subscription: sub.toJSON(),
           payload
         });
       } else {
-        setTimeout(() => {
-          fetch(relay, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ subscription: sub.toJSON(), urgency: "high", payload })
-          }).catch(() => {});
+        setTimeout(async () => {
+          try {
+            const res = await fetch(relay, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ subscription: sub.toJSON(), urgency: "high", ttl: 86400, payload })
+            });
+            if (!res.ok) {
+              let errBody = {};
+              try { errBody = await res.json(); } catch {}
+              const st = Number(errBody.upstreamStatus || errBody.status || res.status || 0);
+              const dt = String(errBody.detail || errBody.error || "").slice(0, 70);
+              logAppError("push_send", `test -> ${myRole} | http_${st}${dt ? `:${dt}` : ""} | ${getCompactNetInfo()}`);
+            }
+          } catch (e) {
+            logAppError("push_send", `test -> ${myRole} | ${(e && e.message) || "network_error"} | ${getCompactNetInfo()}`);
+          }
         }, 30000);
       }
 
@@ -30350,6 +30409,22 @@ ${buildPureTranslateOutputInstruction(targetLang)}`;
     } catch (err) {
       alert("테스트 알림 실패: " + (err && err.message ? err.message : ""));
     }
+  }
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.addEventListener("message", (event) => {
+      const msg = event && event.data;
+      if (!msg || !msg.type) return;
+      if (msg.type === "PUSH_SUBSCRIPTION_CHANGED" && msg.subscription) {
+        if (pushEnabled && roomPass) {
+          syncMyPushSubToFirebase(msg.subscription).catch(() => {});
+        }
+      } else if (msg.type === "TEST_PUSH_RESULT" && !msg.ok) {
+        const st = Number(msg.status || 0);
+        const dt = String(msg.detail || "").replace(/\s+/g, " ").trim().slice(0, 70);
+        logAppError("push_send", `test -> ${myRole} | http_${st}${dt ? `:${dt}` : ""} | ${getCompactNetInfo()}`);
+      }
+    });
   }
 
   updatePushSettingsUI();
