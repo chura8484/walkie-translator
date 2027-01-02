@@ -3516,7 +3516,7 @@
 </footer>
 
 <script>
-  const APP_VERSION = 206;
+  const APP_VERSION = 207;
   const VIDEO_PRELOAD_MAX_BYTES = 80 * 1024 * 1024;
   const VIDEO_IDB_CACHE_MAX_BYTES = 150 * 1024 * 1024;
   const VIDEO_DL_STALL_TIMEOUT_MS = 30000;
@@ -4025,7 +4025,9 @@
       untranslatedHint: "⚠️ 미번역 메시지 (🌐 눌러서 번역)",
       noVoice: "목소리가 들리지 않아 취소되었습니다.",
       micDenied: "마이크 권한을 허용해 주세요.",
+      micDeniedIOS: "마이크 권한을 허용해 주세요.\n\n💡 아이폰에서 자꾸 풀릴 때:\n설정 → (앱) → Safari → 마이크 → \"허용\" 선택",
       camDenied: "카메라/마이크 권한을 허용해 주세요.",
+      camDeniedIOS: "카메라/마이크 권한을 허용해 주세요.\n\n💡 아이폰에서 자꾸 풀릴 때:\n설정 → (앱) → Safari → 카메라·마이크 → \"허용\" 선택",
       camStarting: "📷 카메라 켜는 중...",
       inAppWarn: "⚠️ 영상통화를 하려면 오른쪽 버튼을 눌러 Safari 또는 Chrome으로 열어주세요.",
       inAppVideoAlert: "영상통화를 하려면 Safari 또는 Chrome 브라우저로 접속해 주세요!",
@@ -4267,7 +4269,9 @@
       untranslatedHint: "⚠️ Tin nhắn chưa dịch",
       noVoice: "Không nghe thấy giọng nói nên đã hủy.",
       micDenied: "Vui lòng cấp quyền truy cập micro.",
+      micDeniedIOS: "Vui lòng cấp quyền truy cập micro.\n\n💡 Để iPhone không bị hỏi lại:\nCài đặt → (Ứng dụng) → Safari → Micrô → chọn \"Cho phép\"",
       camDenied: "Vui lòng cấp quyền truy cập camera và micro.",
+      camDeniedIOS: "Vui lòng cấp quyền truy cập camera và micro.\n\n💡 Để iPhone không bị hỏi lại:\nCài đặt → (Ứng dụng) → Safari → Camera & Micrô → chọn \"Cho phép\"",
       camStarting: "📷 Đang bật camera...",
       inAppWarn: "⚠️ Để gọi video, hãy bấm nút góc phải để mở bằng Safari hoặc Chrome nhé!",
       inAppVideoAlert: "Để gọi video, vui lòng mở trang này bằng trình duyệt Safari hoặc Chrome nhé!",
@@ -8549,6 +8553,10 @@
   let liveWsInterimText = "";
   let liveWsFinalText = "";
   let liveWsLatestUsageMeta = null;
+  let liveWsBilledPromptTokens = 0;
+  let liveWsBilledCandTokens = 0;
+  let liveWsBilledThoughtTokens = 0;
+  let heliumConsecNetFails = 0;
   let liveWsTurnWaiter = null;
   let liveWsBusyTurn = false;
   let liveWsBusyUnlockTimer = null;
@@ -17948,6 +17956,27 @@ Quy tắc:
     });
   }
 
+  function billLiveWsUsageDelta(usageMeta) {
+    if (!usageMeta || typeof usageMeta !== "object") return;
+    const pTok = Number(usageMeta.promptTokenCount || usageMeta.prompt_token_count || 0);
+    const cTok = Number(usageMeta.candidatesTokenCount || usageMeta.candidates_token_count || usageMeta.responseTokenCount || usageMeta.response_token_count || 0);
+    const tTok = Number(usageMeta.thoughtsTokenCount || usageMeta.thoughts_token_count || 0);
+    // BidiGenerateContent의 usageMetadata는 세션 누적치이므로 직전 청구치 대비 증가분(delta)만 합산
+    const deltaP = pTok >= liveWsBilledPromptTokens ? (pTok - liveWsBilledPromptTokens) : pTok;
+    const deltaC = cTok >= liveWsBilledCandTokens ? (cTok - liveWsBilledCandTokens) : cTok;
+    const deltaT = tTok >= liveWsBilledThoughtTokens ? (tTok - liveWsBilledThoughtTokens) : tTok;
+    if (pTok > 0) liveWsBilledPromptTokens = pTok;
+    if (cTok > 0) liveWsBilledCandTokens = cTok;
+    if (tTok > 0) liveWsBilledThoughtTokens = tTok;
+    if (deltaP <= 0 && deltaC <= 0 && deltaT <= 0) return;
+    trackGeminiUsageCost(LIVE_STT_WS_MODEL, {
+      isExactDelta: true,
+      promptTokenCount: deltaP,
+      candidatesTokenCount: deltaC,
+      thoughtsTokenCount: deltaT
+    });
+  }
+
   function resolveLiveWsTurnWaiter(textVal, fromExplicitFinish = false) {
     clearLiveWsBusyUnlockTimer();
     if (!liveWsTurnWaiter) return;
@@ -17956,7 +17985,7 @@ Quy tắc:
     if (w.timer) clearTimeout(w.timer);
     if (w.settleTimer) clearTimeout(w.settleTimer);
     if (liveWsLatestUsageMeta) {
-      trackGeminiUsageCost(LIVE_STT_WS_MODEL, liveWsLatestUsageMeta);
+      billLiveWsUsageDelta(liveWsLatestUsageMeta);
       liveWsLatestUsageMeta = null;
     }
     liveWsBusyTurn = false;
@@ -18057,6 +18086,9 @@ Quy tắc:
       liveWsLastTextChangeAt = 0;
       liveWsLatestUsageMeta = null;
     }
+    liveWsBilledPromptTokens = 0;
+    liveWsBilledCandTokens = 0;
+    liveWsBilledThoughtTokens = 0;
   }
 
   function handleLiveWsServerMessage(msg) {
@@ -18242,6 +18274,10 @@ Quy tắc:
         if (liveWsTurnWaiter) {
           resolveLiveWsTurnWaiter(mergeLiveTranscriptPiece(liveWsFinalText, liveWsInterimText), true);
         }
+        liveWsLatestUsageMeta = null;
+        liveWsBilledPromptTokens = 0;
+        liveWsBilledCandTokens = 0;
+        liveWsBilledThoughtTokens = 0;
 
         if (code === 1000 || myEngineToken !== liveEngineToken || !liveVadActive) return;
 
@@ -23254,6 +23290,10 @@ ${getHonorificRule(msgLang)}
     }
   });
 
+  function isMediaPermissionDeniedError(err) {
+    return Boolean(err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError"));
+  }
+
   async function acquireVideoStream(facingMode = "user") {
     const audioConstraints = {
       echoCancellation: true,
@@ -23270,7 +23310,9 @@ ${getHonorificRule(msgLang)}
         },
         audio: audioConstraints
       });
-    } catch {}
+    } catch (err) {
+      if (isMediaPermissionDeniedError(err)) throw err;
+    }
     try {
       return await navigator.mediaDevices.getUserMedia({
         video: {
@@ -23280,7 +23322,9 @@ ${getHonorificRule(msgLang)}
         },
         audio: audioConstraints
       });
-    } catch {}
+    } catch (err) {
+      if (isMediaPermissionDeniedError(err)) throw err;
+    }
     return await navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: facingMode } },
       audio: audioConstraints
@@ -23383,7 +23427,7 @@ ${getHonorificRule(msgLang)}
     } catch {
       isStartingCall = false;
       cleanupVideoCall(false);
-      alert(t().camDenied);
+      alert(isIOSDevice() ? t().camDeniedIOS : t().camDenied);
     }
   }
 
@@ -23473,7 +23517,7 @@ ${getHonorificRule(msgLang)}
     } catch (err) {
       isStartingCall = false;
       cleanupVideoCall(false);
-      alert(t().camDenied);
+      alert(isIOSDevice() ? t().camDeniedIOS : t().camDenied);
     }
   }
 
@@ -23573,7 +23617,7 @@ ${getHonorificRule(msgLang)}
       isStartingCall = false;
       await patchRoom({ "callMeta/status": "idle" });
       cleanupVideoCall(false);
-      alert(t().camDenied);
+      alert(isIOSDevice() ? t().camDeniedIOS : t().camDenied);
     }
   }
 
@@ -25720,20 +25764,21 @@ ${getHonorificRule(msgLang)}
 
   function estimateGeminiCallCostUsd(model, usageMeta) {
     const m = String(model || "").toLowerCase();
-    // 2026년 12월 Google AI Studio 유료 티어 공식 단가 (USD / 1M tokens)
+    // 2027년 Google AI Studio 유료 티어 공식 단가 (USD / 1M tokens)
     let inPerM = 0.30;
     let outPerM = 2.50;
     let defaultIn = 650;
     let defaultOut = 90;
     if (m.includes("transcribe-live")) {
-      inPerM = 2.50;
-      outPerM = 15.00;
+      // gemini-transcribe-live-1 공식 단가 (~$0.009/분)
+      inPerM = 3.50;
+      outPerM = 21.00;
       defaultIn = 100;  // ~4초 발화 (25 tok/s)
       defaultOut = 18;
     } else if (m.includes("transcribe")) {
-      // gemini-transcribe-1 공식 단가 (~$0.0032/분)
-      inPerM = 1.25;
-      outPerM = 7.50;
+      // gemini-transcribe-1 공식 단가 (~$0.005/분)
+      inPerM = 2.00;
+      outPerM = 12.00;
       defaultIn = 125;  // ~5초 음성 (25 tok/s)
       defaultOut = 20;
     } else if (m.includes("helium")) {
@@ -25756,14 +25801,25 @@ ${getHonorificRule(msgLang)}
 
     let inTok = defaultIn;
     let outTok = defaultOut;
+    let cachedInTok = 0;
     if (usageMeta && typeof usageMeta === "object") {
-      const pTok = Number(usageMeta.promptTokenCount || usageMeta.prompt_token_count || 0);
-      const cTok = Number(usageMeta.candidatesTokenCount || usageMeta.candidates_token_count || 0);
-      const tTok = Number(usageMeta.thoughtsTokenCount || usageMeta.thoughts_token_count || 0);
-      if (pTok > 0) inTok = pTok;
-      if (cTok > 0 || tTok > 0) outTok = cTok + tTok;
+      const pTok = Math.max(0, Number(usageMeta.promptTokenCount || usageMeta.prompt_token_count || 0));
+      const cTok = Math.max(0, Number(usageMeta.candidatesTokenCount || usageMeta.candidates_token_count || usageMeta.responseTokenCount || usageMeta.response_token_count || 0));
+      const tTok = Math.max(0, Number(usageMeta.thoughtsTokenCount || usageMeta.thoughts_token_count || 0));
+      const rawCached = Math.max(0, Number(usageMeta.cachedContentTokenCount || usageMeta.cached_content_token_count || 0));
+      if (usageMeta.isExactDelta) {
+        inTok = pTok;
+        outTok = cTok + tTok;
+      } else {
+        if (pTok > 0) inTok = pTok;
+        if (cTok > 0 || tTok > 0) outTok = cTok + tTok;
+      }
+      if (rawCached > 0 && inTok > 0) {
+        cachedInTok = Math.min(inTok, rawCached);
+      }
     }
-    return (inTok * inPerM + outTok * outPerM) / 1000000;
+    const billableInTok = Math.max(0, inTok - cachedInTok) + cachedInTok * 0.1;
+    return (billableInTok * inPerM + outTok * outPerM) / 1000000;
   }
 
   function getCombinedMonthlyCostUsd() {
@@ -26633,8 +26689,20 @@ ${getHonorificRule(msgLang)}
       };
     }
 
+    // 3-7) 보조 AI(Helium/Transcribe) 일시적 통신 지연 (화면 꺼짐/백그라운드 전환 등)
+    if ((cat === "ai_helium" || cat === "ai_stt_g1") && /timeout|\bnetwork\b|network_error|failed to fetch|load failed|abort/i.test(low)) {
+      return {
+        known: true,
+        sevClass: "error-sev-warn",
+        badge: "🟡 일시적 AI 통신 지연",
+        catLabel,
+        summary: "화면 꺼짐·앱 전환 또는 일시적인 네트워크 흔들림으로 보조 AI 요청이 중단되었습니다.",
+        action: "기본 번역·통역은 다른 모델로 자동 이어서 처리되므로 별도 조치 없이 사용하셔도 됩니다."
+      };
+    }
+
     // 4) 일시적 네트워크 / 타임아웃
-    if (/timeout|network_error|failed to fetch|load failed|network_save_failed|http_50[0234]|abort/i.test(low)) {
+    if (/timeout|\bnetwork\b|network_error|failed to fetch|load failed|network_save_failed|http_50[0234]|abort/i.test(low)) {
       return {
         known: true,
         sevClass: "error-sev-warn",
@@ -28214,7 +28282,10 @@ ${lines.join("\n")}`;
           const json = await res.json();
           const elapsed = Date.now() - t0;
           recordModelResult(model, true, elapsed);
-          if (isHeliumModel) recordExtraModelStat("helium", true, elapsed);
+          if (isHeliumModel) {
+            heliumConsecNetFails = 0;
+            recordExtraModelStat("helium", true, elapsed);
+          }
           trackGeminiUsageCost(model, json && json.usageMetadata);
           return json;
         }
@@ -28239,7 +28310,16 @@ ${lines.join("\n")}`;
           recordModelResult(model, false, elapsed, errTag);
           if (isHeliumModel) {
             recordExtraModelStat("helium", false, elapsed, errTag);
-            logAppError("ai_helium", `${model} ${errTag}`);
+            const isBgOrOffline = (typeof document !== "undefined" && document.hidden) || (typeof navigator !== "undefined" && navigator.onLine === false);
+            if (!isBgOrOffline) {
+              heliumConsecNetFails++;
+              const hasFallbackLeft = (i + 1) < fullPlan.length;
+              // 백그라운드/오프라인 단발 끊김이나 대체 모델이 이어받는 일시 실패는 오류 내역에서 제외하고, 포그라운드 연속 3회 실패 시에만 기록
+              if (heliumConsecNetFails >= 3 || !hasFallbackLeft) {
+                const errDetail = String((err && err.message) || "").replace(/\s+/g, " ").trim().slice(0, 80);
+                logAppError("ai_helium", `${model} ${errTag}${errDetail ? ` (${errDetail})` : ""}`);
+              }
+            }
           }
         }
         lastErr = err;
@@ -28389,7 +28469,8 @@ ${lines.join("\n")}`;
   }
 
   async function acquireVoiceMessageStream() {
-    const preferredMicId = await pickPreferredBuiltInMicDeviceId();
+    // iOS Safari/PWA에서는 getUserMedia 전 await(enumerateDevices 등)가 사용자 제스처 컨텍스트를 끊어 권한 팝업/거부가 유발될 수 있으므로 iOS는 즉시 호출
+    const preferredMicId = isIOSDevice() ? "" : await pickPreferredBuiltInMicDeviceId();
     // 통화 모드(블루투스 HFP 저음질) 진입을 막기 위해 echoCancellation·autoGainControl 해제, 주행 소음 억제(noiseSuppression)만 유지
     const idealAudio = {
       echoCancellation: false,
@@ -28403,12 +28484,14 @@ ${lines.join("\n")}`;
     }
     try {
       return await navigator.mediaDevices.getUserMedia({ audio: idealAudio });
-    } catch {
+    } catch (err) {
+      if (isMediaPermissionDeniedError(err)) throw err;
       try {
         return await navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: false }
         });
-      } catch {
+      } catch (err2) {
+        if (isMediaPermissionDeniedError(err2)) throw err2;
         return await navigator.mediaDevices.getUserMedia({ audio: true });
       }
     }
@@ -28550,9 +28633,9 @@ ${lines.join("\n")}`;
       isRecording = false;
       stopMeterAndStream();
       updateButtonUI();
-      const isDenied = err.name === "NotAllowedError" || err.name === "PermissionDeniedError";
+      const isDenied = isMediaPermissionDeniedError(err);
       reportDiag(isDenied ? "mic_denied" : "rec_err");
-      alert(isDenied ? t().micDenied : `Mic Error: ${err.message}`);
+      alert(isDenied ? (isIOSDevice() ? t().micDeniedIOS : t().micDenied) : `Mic Error: ${err.message}`);
     } finally {
       if (isStartingRecording) {
         isStartingRecording = false;
